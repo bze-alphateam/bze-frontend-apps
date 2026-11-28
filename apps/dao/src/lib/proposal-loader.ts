@@ -275,6 +275,11 @@ export interface MyVote {
     /** The weight a vote would count now; null when it is not known (not voting, or the read failed). */
     eligibleWeight: string | null;
     /**
+     * The wallet's weight in the DAO now (1 or 0 on a member list), from the same voting-power read; null when it
+     * is not known (not voting, or the read failed).
+     */
+    currentWeight: string | null;
+    /**
      * Stake DAOs while voting: the stake in a pinned source that does not count because the wallet joined or added
      * to it at or after the proposal's submit block. Empty when there is none or it could not be read.
      */
@@ -335,7 +340,8 @@ export async function loadMyVote(
     ]);
     const entry = power.ok ? power.value?.proposals.find((p) => p.proposal_id === model.id) : undefined;
     const notCounted = entry && model.daoType === 'DAO_TYPE_STAKE' ? await notCountedOf(deps, model, wallet, entry.shares) : [];
-    return {ballot, eligibleWeight: entry ? entry.eligible_weight : null, notCounted};
+    const currentWeight = power.ok && power.value ? power.value.current : null;
+    return {ballot, eligibleWeight: entry ? entry.eligible_weight : null, currentWeight, notCounted};
 }
 
 /** The line in Your vote for stake that does not count on this proposal. */
@@ -347,6 +353,28 @@ export const noWeightReason = (daoType: string | null, daoName?: string | null):
     daoType === 'DAO_TYPE_STAKE'
         ? 'You joined or added to your stake after this proposal started, so it counts 0 here. It counts on every proposal submitted from now on.'
         : `Only members of ${daoName || 'this DAO'} vote. Anyone can still settle a proposal when it's ready.`;
+
+/** Your vote when the wallet's weight on the proposal is 0: the pill and the line under it. */
+export interface NoWeightView {
+    pill: 'Not a member' | 'Joined after it started' | "Can't vote";
+    text: string;
+}
+
+/**
+ * Your vote with weight 0 on the proposal. On a member list the chain counts only members added before the
+ * proposal's submit block, so a wallet that is a member now (`currentWeight` above 0) was added after it
+ * started; an unknown or zero current weight is "Not a member". Stake DAOs always say why the stake counts 0.
+ */
+export const noWeightView = (daoType: string | null, daoName: string | null | undefined, currentWeight: string | null): NoWeightView => {
+    if (daoType === 'DAO_TYPE_STAKE') return {pill: "Can't vote", text: noWeightReason(daoType, daoName)};
+    if (currentWeight !== null && /^\d+$/.test(currentWeight) && BigInt(currentWeight) > BigInt(0)) {
+        return {
+            pill: 'Joined after it started',
+            text: `You became a member of ${daoName || 'this DAO'} after this proposal was submitted, so you can't vote on it. You can vote on every proposal submitted from now on.`,
+        };
+    }
+    return {pill: 'Not a member', text: noWeightReason(daoType, daoName)};
+};
 
 export const optionLabel = (option: DaoVoteOption | VoteFilter): string =>
     ({YES: 'Yes', NO: 'No', ABSTAIN: 'Abstain', VOTE_OPTION_UNSPECIFIED: 'None'} as const)[option];

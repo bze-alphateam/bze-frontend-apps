@@ -95,6 +95,30 @@ test.describe("a static-list proposal in voting", () => {
         await expect(page.getByTestId("my-ballot")).toContainText("Weight");
         await expect(page.getByTestId("change-vote")).toBeVisible();
     });
+
+    test("a member added after the proposal started is told so, not that they are not a member", async ({page, network}) => {
+        network.use("lcd", {path: `/bze/dao/ballot/8/${WALLET}`, status: 404, body: {code: 5, message: `no ballot of ${WALLET} on proposal 8`, details: []}});
+        network.use("lcd", {path: `/bze/dao/voting_power/2/${WALLET}`, status: 200, body: {current: "1", proposals: [{proposal_id: "8", eligible_weight: "0", shares: []}]}});
+        await installFakeKeplr(page, WALLET);
+        await page.goto("/proposal/8");
+        await connectWallet(page);
+
+        await expect(page.getByTestId("no-weight-pill")).toHaveText("Joined after it started");
+        await expect(page.getByTestId("vote-disabled-reason")).toHaveText("You became a member of Founders after this proposal was submitted, so you can't vote on it. You can vote on every proposal submitted from now on.");
+        await expect(page.getByTestId("your-vote")).not.toContainText("Not a member");
+        await expect(page.getByTestId("vote-option-yes")).toHaveCount(0);
+    });
+
+    test("a wallet that is not a member is told only members vote", async ({page, network}) => {
+        network.use("lcd", {path: `/bze/dao/ballot/8/${WALLET}`, status: 404, body: {code: 5, message: `no ballot of ${WALLET} on proposal 8`, details: []}});
+        network.use("lcd", {path: `/bze/dao/voting_power/2/${WALLET}`, status: 200, body: {current: "0", proposals: [{proposal_id: "8", eligible_weight: "0", shares: []}]}});
+        await installFakeKeplr(page, WALLET);
+        await page.goto("/proposal/8");
+        await connectWallet(page);
+
+        await expect(page.getByTestId("no-weight-pill")).toHaveText("Not a member");
+        await expect(page.getByTestId("vote-disabled-reason")).toHaveText("Only members of Founders vote. Anyone can still settle a proposal when it's ready.");
+    });
 });
 
 test.describe("a stake proposal in voting", () => {

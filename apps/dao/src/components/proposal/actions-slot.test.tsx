@@ -51,7 +51,7 @@ function Harness({input, onConnect, effects}: {input: ProposalActionsInput; onCo
     );
 }
 
-function renderActions(data: ProposalPageData, over: {wallet?: string | null; ballot?: DaoBallot | null; weight?: string | null; refresh?: () => Promise<"ok" | "gone" | "failed">; getProposal?: () => Promise<unknown>; effects?: string[]} = {}) {
+function renderActions(data: ProposalPageData, over: {wallet?: string | null; ballot?: DaoBallot | null; weight?: string | null; current?: string | null; refresh?: () => Promise<"ok" | "gone" | "failed">; getProposal?: () => Promise<unknown>; effects?: string[]} = {}) {
     const refresh = over.refresh ?? vi.fn(async () => "ok" as const);
     const onConnect = vi.fn();
     const deps = {chain: {getProposal: over.getProposal ?? (async () => RESPONSE)}} as unknown as ProposalDeps;
@@ -60,7 +60,7 @@ function renderActions(data: ProposalPageData, over: {wallet?: string | null; ba
         data,
         wallet: over.wallet === undefined ? ME : over.wallet,
         nowMs: Date.parse("2026-11-26T12:00:00Z"),
-        mine: {data: {ballot: over.ballot ?? null, eligibleWeight: over.weight === undefined ? "1" : over.weight, notCounted: []}, error: undefined, loading: false},
+        mine: {data: {ballot: over.ballot ?? null, eligibleWeight: over.weight === undefined ? "1" : over.weight, currentWeight: over.current === undefined ? "1" : over.current, notCounted: []}, error: undefined, loading: false},
         refresh,
         fingerprint: () => "VOTING",
         lookupTx: async () => "notfound",
@@ -128,9 +128,23 @@ describe("the proposal's actions", () => {
     });
 
     it("a wallet with no weight on a member list is told only members vote, and gets no vote buttons", () => {
-        renderActions(voting, {weight: "0"});
+        renderActions(voting, {weight: "0", current: "0"});
+        expect(screen.getByTestId("no-weight-pill")).toHaveTextContent("Not a member");
         expect(screen.getByTestId("vote-disabled-reason")).toHaveTextContent("Only members of Club vote. Anyone can still settle a proposal when it's ready.");
         expect(screen.queryByTestId("vote-option-yes")).not.toBeInTheDocument();
+    });
+
+    it("a member now with no weight here was added after the proposal started: said so, not 'Not a member', and no vote buttons", () => {
+        renderActions(voting, {weight: "0", current: "1"});
+        expect(screen.getByTestId("no-weight-pill")).toHaveTextContent("Joined after it started");
+        expect(screen.getByTestId("your-vote")).not.toHaveTextContent("Not a member");
+        expect(screen.getByTestId("vote-disabled-reason")).toHaveTextContent("You became a member of Club after this proposal was submitted, so you can't vote on it. You can vote on every proposal submitted from now on.");
+        expect(screen.queryByTestId("vote-option-yes")).not.toBeInTheDocument();
+    });
+
+    it("an unknown weight now on a member list stays 'Not a member'", () => {
+        renderActions(voting, {weight: "0", current: null});
+        expect(screen.getByTestId("no-weight-pill")).toHaveTextContent("Not a member");
     });
 
     it("vote and settle: the bars as they will be with this yes, two messages in one transaction", async () => {
