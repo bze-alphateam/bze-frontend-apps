@@ -50,6 +50,15 @@ describe("TallyPanel", () => {
         expect(within(yes).getByTestId("bar-text")).toHaveTextContent("Needs more than 50 %, so 3 of 5");
         expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-text")).toHaveTextContent("Needs at least 40 % of members");
         expect(within(panel).getByText("Expedited")).toBeInTheDocument();
+        expect(panel).toHaveTextContent("Counted against 5 members, the voting power when it was submitted");
+    });
+
+    it("a member list of one: '1 member', never '1 members'", () => {
+        wrap(<TallyPanel model={modelOf({expedited: true, pinned_denominator: "1", yes: "1", no: "0", abstain: "0"}, "DAO_TYPE_STATIC_LIST")} formatWeight={(a) => a} />);
+        const panel = screen.getByTestId("tally-panel");
+        expect(panel).toHaveTextContent("To settle early (expedite bars, against the 1 member)");
+        expect(panel).toHaveTextContent("Counted against 1 member, the voting power when it was submitted, and the rules it started with.");
+        expect(panel).not.toHaveTextContent("1 members");
     });
 });
 

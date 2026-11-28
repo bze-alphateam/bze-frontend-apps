@@ -4,7 +4,7 @@ import type {ReactNode} from 'react';
 import {Box, chakra, Flex, SimpleGrid} from '@chakra-ui/react';
 import {tallyView, type TallyBar} from '@/lib/proposal-tally';
 import type {ProposalModel} from '@/lib/proposal-model';
-import {spaced} from '@/lib/proposal-view';
+import {membersCount, spaced} from '@/lib/proposal-view';
 import {Caption, Card, Note, OPTION_COLOR, Pill, Swatch} from './ui';
 
 interface Props {
@@ -85,7 +85,9 @@ export const TallyPanel = ({model, formatWeight}: Props) => {
     const view = tallyView(config, tally, model.expedited);
     const memberList = model.daoType === 'DAO_TYPE_STATIC_LIST';
     const open = model.status === 'VOTING';
-    const denominator = tally ? (memberList ? `${tally.denominator} members` : formatWeight(tally.denominator)) : '';
+    const denominator = tally ? (memberList ? membersCount(tally.denominator) : formatWeight(tally.denominator)) : '';
+    // "against all 5 members", but "against the 1 member"
+    const againstAll = memberList && tally?.denominator === '1' ? `the ${denominator}` : `all ${denominator}`;
     const meter = (bar: TallyBar) => <Meter key={bar.id} bar={bar} memberList={memberList} denominator={denominator} open={open} />;
     const regular = view?.bars.filter((b) => b.id === 'quorum' || b.id === 'threshold') ?? [];
     // the board leads the expedite pair with the yes bar
@@ -121,7 +123,7 @@ export const TallyPanel = ({model, formatWeight}: Props) => {
             {tally && !view && <chakra.p m="0" fontSize="14px" color="fg.muted" data-testid="bars-missing">The voting rules pinned at submission are not known, so the bars cannot be drawn.</chakra.p>}
             {view && model.expedited && fast.length > 0 && (
                 <>
-                    <Group caption={`To settle early (expedite bars, against all ${denominator})`}>{fast.map(meter)}</Group>
+                    <Group caption={`To settle early (expedite bars, against ${againstAll})`}>{fast.map(meter)}</Group>
                     <Group caption="At the end of voting (regular bars)">{regular.map(meter)}</Group>
                 </>
             )}

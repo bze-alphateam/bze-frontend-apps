@@ -5,7 +5,7 @@ import {Button, chakra, Flex, SimpleGrid} from '@chakra-ui/react';
 import {LuCheck} from 'react-icons/lu';
 import {hgVariant, Shimmer} from '@bze/bze-ui-kit';
 import type {AsyncValue} from '@/hooks/useAsync';
-import {notCountedLine, noWeightReason, optionLabel, type MyVote} from '@/lib/proposal-loader';
+import {notCountedLine, noWeightView, optionLabel, type MyVote} from '@/lib/proposal-loader';
 import type {ProposalModel} from '@/lib/proposal-model';
 import type {VoteChoice} from '@/lib/proposal-actions';
 import {sourceLabel} from '@/lib/proposal-votes';
@@ -67,7 +67,7 @@ const VOTE_LABEL: Partial<Record<string, string>> = {YES: 'yes', NO: 'no', ABSTA
 
 /**
  * E2 / E4 "Your vote": what the connected wallet can do on this proposal, in one of the board's states (not
- * connected, no BZE for fees, can't vote / not a member, voted, not voted, vote and settle), the stake that
+ * connected, no BZE for fees, can't vote / not a member / a member added after it started, voted, not voted, vote and settle), the stake that
  * does not count here, the proposer's cancel and the Ledger line. The buttons open the vote dialogs.
  */
 export const YourVoteCard = ({actions, model, mine, formatWeight, onConnect}: Props) => {
@@ -146,9 +146,10 @@ export const YourVoteCard = ({actions, model, mine, formatWeight, onConnect}: Pr
     }
 
     if (ZERO.test(vote.weight)) {
+        const none = noWeightView(model.daoType, model.daoName, mine.data.currentWeight);
         return (
-            <Shell featured={false} pill={<Pill tone="neutral">{memberList ? 'Not a member' : "Can't vote"}</Pill>}>
-                <Text testId="vote-disabled-reason">{noWeightReason(model.daoType, model.daoName)}</Text>
+            <Shell featured={false} pill={<Pill tone="neutral" testId="no-weight-pill">{none.pill}</Pill>}>
+                <Text testId="vote-disabled-reason">{none.text}</Text>
                 {notCountedLines}
                 {cancel}
             </Shell>

@@ -10,7 +10,7 @@ import {optionLabel, type MyVote} from '@/lib/proposal-loader';
 import type {ProposalModel} from '@/lib/proposal-model';
 import {statusLabel} from '@/lib/proposal-status';
 import {tallyView} from '@/lib/proposal-tally';
-import {deadlineOf, dayOf, spaced, tallyWithYes} from '@/lib/proposal-view';
+import {deadlineOf, dayOf, membersCount, spaced, tallyWithYes} from '@/lib/proposal-view';
 import type {ProposalActions, ProposalDialog} from './actions-slot';
 import {SettleButton} from './state-card';
 import {TxPanel} from './tx-panel';
@@ -133,7 +133,7 @@ const VoteSettleForm = ({actions, model, mine, formatWeight, effects}: Omit<Prop
         <Flex direction="column" gap="16px" data-testid="vote-and-settle-dialog">
             {after && yes && turnout && (
                 <Flex direction="column" gap="10px" p="16px" borderRadius="14px" bgImage="linear-gradient(180deg, color-mix(in srgb, var(--chakra-colors-hg-success) 10%, transparent), color-mix(in srgb, var(--chakra-colors-hg-success) 2%, transparent))" borderWidth="1px" borderColor="hg.success/35">
-                    <chakra.strong fontSize="15px">{memberList ? `With your yes: ${after.yes} of ${after.denominator} members` : `With your yes: ${spaced(yes.achieved)} of all voting power`}</chakra.strong>
+                    <chakra.strong fontSize="15px">{memberList ? `With your yes: ${after.yes} of ${membersCount(after.denominator)}` : `With your yes: ${spaced(yes.achieved)} of all voting power`}</chakra.strong>
                     <Rows
                         labelWidth="1fr"
                         size="13px"

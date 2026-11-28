@@ -4,7 +4,7 @@ import {ScanUnavailableError} from "./dao-scan";
 import type {DaoProposalScan} from "./dao-proposal-scan";
 import {DaoModuleUnsupported} from "./dao-view-loader";
 import {
-    loadDaoRefs, loadMyVote, loadProposal, loadVotesPage, notCountedLine, refreshProposal,
+    loadDaoRefs, loadMyVote, loadProposal, loadVotesPage, notCountedLine, noWeightView, refreshProposal,
     type ProposalChain, type ProposalDeps,
 } from "./proposal-loader";
 import {CONFIG, PROPOSAL, RESPONSE, SCAN} from "@/test/proposal-fixtures";
@@ -234,13 +234,13 @@ describe("loadMyVote", () => {
 
     it("the ballot and the weight a vote would count on this proposal", async () => {
         const d = deps({getBallot: async () => ballot, getVotingPower: async () => ({current: "9", proposals: [{proposal_id: "8", eligible_weight: "1", shares: []}, {proposal_id: "7", eligible_weight: "0", shares: []}]})});
-        expect(await loadMyVote(d, model, "bze1me")).toEqual({ballot, eligibleWeight: "0", notCounted: []});
+        expect(await loadMyVote(d, model, "bze1me")).toEqual({ballot, eligibleWeight: "0", currentWeight: "9", notCounted: []});
         expect(d.chain.getStakes).not.toHaveBeenCalled();
     });
 
     it("no ballot is null; no weight is read once the proposal is not voting", async () => {
         const d = deps();
-        expect(await loadMyVote(d, {...model, status: "EXECUTED"}, "bze1me")).toEqual({ballot: null, eligibleWeight: null, notCounted: []});
+        expect(await loadMyVote(d, {...model, status: "EXECUTED"}, "bze1me")).toEqual({ballot: null, eligibleWeight: null, currentWeight: null, notCounted: []});
         expect(d.chain.getVotingPower).not.toHaveBeenCalled();
     });
 
@@ -250,7 +250,7 @@ describe("loadMyVote", () => {
 
     it("a failed voting-power read only leaves the weight unknown", async () => {
         const d = deps({getVotingPower: async () => { throw new Error("y"); }});
-        expect(await loadMyVote(d, model, "bze1me")).toEqual({ballot: null, eligibleWeight: null, notCounted: []});
+        expect(await loadMyVote(d, model, "bze1me")).toEqual({ballot: null, eligibleWeight: null, currentWeight: null, notCounted: []});
     });
 
     describe("the stake that does not count", () => {
@@ -284,7 +284,7 @@ describe("loadMyVote", () => {
 
         it("a read that fails leaves the list empty and the rest of the vote intact", async () => {
             const d = deps({getVotingPower: async () => power, getStakes: async () => { throw new Error("down"); }});
-            expect(await loadMyVote(d, stake, "bze1me")).toEqual({ballot: null, eligibleWeight: "300", notCounted: []});
+            expect(await loadMyVote(d, stake, "bze1me")).toEqual({ballot: null, eligibleWeight: "300", currentWeight: "0", notCounted: []});
             const e = deps({getVotingPower: async () => power, getStakes: async () => stakes, getJoinHeight: async () => { throw new Error("down"); }});
             expect((await loadMyVote(e, stake, "bze1me")).notCounted).toEqual([]);
         });
@@ -292,6 +292,38 @@ describe("loadMyVote", () => {
 
     it("the line says the wallet joined or added to the source", () => {
         expect(notCountedLine("12,000 HONEY", "Staking reward 12")).toBe("Your 12,000 HONEY in Staking reward 12 doesn't count here: you joined or added to it after this proposal started.");
+    });
+
+    it("a member list with the wallet in it now but weight 0 here: it was added after the proposal started", async () => {
+        const d = deps({getVotingPower: async () => ({current: "1", proposals: [{proposal_id: "7", eligible_weight: "0", shares: []}]})});
+        const mine = await loadMyVote(d, model, "bze1me");
+        expect(mine).toEqual({ballot: null, eligibleWeight: "0", currentWeight: "1", notCounted: []});
+        expect(noWeightView(model.daoType, "Club", mine.currentWeight)).toEqual({
+            pill: "Joined after it started",
+            text: "You became a member of Club after this proposal was submitted, so you can't vote on it. You can vote on every proposal submitted from now on.",
+        });
+    });
+});
+
+describe("noWeightView", () => {
+    const LIST = "DAO_TYPE_STATIC_LIST";
+
+    it("a member list wallet that is not a member now, or whose weight now is unknown, is not a member", () => {
+        const notMember = {pill: "Not a member", text: "Only members of Club vote. Anyone can still settle a proposal when it's ready."};
+        expect(noWeightView(LIST, "Club", "0")).toEqual(notMember);
+        expect(noWeightView(LIST, "Club", null)).toEqual(notMember);
+        expect(noWeightView(LIST, "Club", "x")).toEqual(notMember);
+    });
+
+    it("a member now was added after the proposal started; an unnamed DAO is 'this DAO'", () => {
+        expect(noWeightView(LIST, "Club", "1").pill).toBe("Joined after it started");
+        expect(noWeightView(LIST, null, "1").text).toBe("You became a member of this DAO after this proposal was submitted, so you can't vote on it. You can vote on every proposal submitted from now on.");
+    });
+
+    it("a stake DAO keeps its own reason whatever its stake now", () => {
+        const stake = {pill: "Can't vote", text: "You joined or added to your stake after this proposal started, so it counts 0 here. It counts on every proposal submitted from now on."};
+        expect(noWeightView("DAO_TYPE_STAKE", "Hive", "500")).toEqual(stake);
+        expect(noWeightView("DAO_TYPE_STAKE", "Hive", "0")).toEqual(stake);
     });
 });
 

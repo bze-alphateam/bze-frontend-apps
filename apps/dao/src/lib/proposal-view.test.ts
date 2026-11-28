@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {countdown, headerClock, pagePill, shortStampOf, spaced, stampOf, stateCard, tallyWithYes} from "./proposal-view";
+import {countdown, headerClock, membersCount, pagePill, shortStampOf, spaced, stampOf, stateCard, tallyWithYes} from "./proposal-view";
 import {tallyView} from "./proposal-tally";
 import {CONFIG} from "@/test/proposal-fixtures";
 import type {ScanOutcome} from "./proposal-model";
@@ -82,6 +82,8 @@ describe("stateCard", () => {
         const card = stateCard({...base, expediteSettleable: true, tally: {denominator: "5", yes: "4", no: "0", abstain: "0"}}, null, NOW, true)!;
         expect(card).toMatchObject({kind: "early", title: "Can settle early"});
         expect(card.text).toContain("(4 of 5 members said yes)");
+        const one = stateCard({...base, expediteSettleable: true, tally: {denominator: "1", yes: "1", no: "0", abstain: "0"}}, null, NOW, true)!;
+        expect(one.text).toContain("(1 of 1 member said yes)");
     });
 
     it("a failed execution: retry with the reason and the deadline; after it, mark expired", () => {
@@ -132,5 +134,14 @@ describe("tallyWithYes", () => {
         expect(tallyWithYes(t, {option: "YES", weight: "1"}, "1")).toEqual({denominator: "5", yes: "2", no: "1", abstain: "0"});
         expect(tallyWithYes(null, null, "1")).toBeNull();
         expect(tallyWithYes(t, null, "x")).toBeNull();
+    });
+});
+
+describe("membersCount", () => {
+    it("is singular for one member only", () => {
+        expect(membersCount("1")).toBe("1 member");
+        expect(membersCount(1)).toBe("1 member");
+        expect(membersCount("0")).toBe("0 members");
+        expect(membersCount("5")).toBe("5 members");
     });
 });
