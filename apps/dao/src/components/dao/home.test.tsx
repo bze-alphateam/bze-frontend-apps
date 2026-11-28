@@ -306,7 +306,7 @@ describe("filters and pages", () => {
         renderHome(deps(() => new Promise<ScanDaoList>(() => {})));
         await waitFor(() => expect(screen.getAllByTestId("dao-row-skeleton")).toHaveLength(4));
         expect(screen.getAllByTestId("dao-card-skeleton")).toHaveLength(4);
-        expect(screen.getByRole("columnheader", {name: "DAO"})).toBeInTheDocument();
+        expect(screen.getByRole("columnheader", {name: "DAO", hidden: true})).toBeInTheDocument();
         expect(screen.getByRole("group", {name: "DAO type"})).toBeInTheDocument();
     });
 });
