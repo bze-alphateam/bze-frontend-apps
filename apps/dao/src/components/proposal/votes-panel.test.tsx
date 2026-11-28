@@ -146,7 +146,7 @@ describe("VotesPanel", () => {
 
         fireEvent.click(screen.getByRole("button", {name: /^Yes/}));
         await waitFor(() => expect(votes).toHaveBeenLastCalledWith("7", {option: "yes", page: 1, limit: 20}));
-        fireEvent.click(screen.getByRole("tab", {name: /^All/}));
+        fireEvent.click(screen.getByRole("button", {name: /^All/}));
         await waitFor(() => expect(votes).toHaveBeenLastCalledWith("7", {option: null, page: 1, limit: 20}));
         await waitFor(() => expect(count()).toBe("1–20 of 60 votes"));
     });
