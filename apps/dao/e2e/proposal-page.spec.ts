@@ -158,7 +158,18 @@ test.describe("a stake proposal in voting", () => {
         await expect(panel.getByTestId("vote-filter-count")).toHaveText(["2", "1", "1", "0"]);
         await expect(panel).not.toContainText("From BZE Scan");
 
-        await page.getByRole("tab", {name: /^Yes/}).click();
+        // the board's segments: 32 px high, 12 px sides, the label and the count 6 px apart, in a 3 px-padded group
+        const yes = panel.getByTestId("vote-filter-yes");
+        await expect(yes).toHaveCSS("height", "32px");
+        await expect(yes).toHaveCSS("padding-left", "12px");
+        await expect(yes).toHaveCSS("padding-right", "12px");
+        await expect(yes).toHaveCSS("column-gap", "6px");
+        await expect(panel.getByTestId("vote-filter")).toHaveCSS("padding-top", "3px");
+        await expect(panel.getByTestId("vote-filter")).toHaveCSS("border-top-left-radius", "12px");
+        await expect(yes).toHaveCSS("border-top-left-radius", "9px");
+
+        await panel.getByRole("button", {name: /^Yes/}).click();
+        await expect(yes).toHaveAttribute("aria-pressed", "true");
         await expect(page.getByTestId("vote-row")).toHaveCount(1);
         await expect(page.getByTestId("vote-option")).toHaveText("Yes");
         await expect(panel.getByTestId("vote-filter-count")).toHaveText(["2", "1", "1", "0"]);

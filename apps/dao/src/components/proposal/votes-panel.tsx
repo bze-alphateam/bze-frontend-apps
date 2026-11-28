@@ -2,7 +2,7 @@
 
 import {useState} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
-import {Notice, SegmentedTabs, Shimmer} from '@bze/bze-ui-kit';
+import {Notice, Shimmer} from '@bze/bze-ui-kit';
 import {AddressLine} from '@/components/dao/page/panel';
 import {Pagination, PrevNext} from '@/components/ui/pagination';
 import {usePagedList} from '@/hooks/usePagedList';
@@ -12,6 +12,53 @@ import {filterCounts, votesCount, type VotesFilter} from '@/lib/proposal-votes';
 import {Card, OPTION_TONE, Pill} from './ui';
 
 const COLUMNS = {base: '1fr auto', md: '1fr 90px 140px'};
+
+/**
+ * The option filter (E2, as the E1 status filter): a 3 px-padded group, radius 12, with 32 px segments
+ * (padding 0 12 px, radius 9) whose label and count are separate, 6 px apart.
+ */
+const OptionFilter = ({value, counts, onChange}: {value: VotesFilter; counts: Record<VotesFilter, number | null>; onChange: (value: VotesFilter) => void}) => (
+    <Flex role="group" aria-label="Filter the votes" display="inline-flex" flexWrap="wrap" gap="2px" p="3px" borderRadius="12px" bg="hg.inset" borderWidth="1px" borderColor="hg.hairline" data-testid="vote-filter">
+        {FILTERS.map((option) => {
+            const on = option.value === value;
+            const count = counts[option.value];
+            return (
+                <chakra.button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => onChange(option.value)}
+                    display="inline-flex"
+                    alignItems="center"
+                    justifyContent="center"
+                    gap="6px"
+                    h="32px"
+                    paddingLeft="12px"
+                    paddingRight="12px"
+                    border="0"
+                    borderRadius="9px"
+                    fontSize="13px"
+                    fontWeight="600"
+                    whiteSpace="nowrap"
+                    cursor="pointer"
+                    bg={on ? 'hg.raised' : 'transparent'}
+                    color={on ? 'fg' : 'fg.muted'}
+                    boxShadow={on ? '0 1px 2px rgba(0,0,0,0.3)' : 'none'}
+                    focusVisibleRing="outside"
+                    _hover={on ? undefined : {color: 'fg'}}
+                    data-testid={`vote-filter-${option.value.toLowerCase()}`}
+                >
+                    <span data-testid="vote-filter-label">{option.label}</span>
+                    {count !== null && (
+                        <chakra.span fontSize="12px" fontWeight="700" fontVariantNumeric="tabular-nums" color={on ? 'hg.link' : 'hg.text.faint'} data-testid="vote-filter-count">
+                            {count.toLocaleString('en-US')}
+                        </chakra.span>
+                    )}
+                </chakra.button>
+            );
+        })}
+    </Flex>
+);
 
 interface Props {
     deps: ProposalDeps;
@@ -85,24 +132,7 @@ export const VotesPanel = ({deps, proposalId, daoType, formatWeight}: Props) => 
     // a member list counts votes, one per member: "1 vote"
     const weightText = (amount: string) => (memberList ? `${amount} ${amount === '1' ? 'vote' : 'votes'}` : formatWeight(amount));
 
-    const filters = (
-        <SegmentedTabs
-            aria-label="Filter the votes"
-            value={filter}
-            onChange={pickFilter}
-            options={FILTERS.map(({value, label}) => ({
-                value,
-                label: counts[value] === null ? label : (
-                    <chakra.span display="inline-flex" gap="6px" alignItems="center">
-                        {label}
-                        <chakra.span fontSize="12px" fontWeight="700" fontVariantNumeric="tabular-nums" color="hg.text.faint" data-testid="vote-filter-count">
-                            {(counts[value] as number).toLocaleString('en-US')}
-                        </chakra.span>
-                    </chakra.span>
-                ),
-            }))}
-        />
-    );
+    const filters = <OptionFilter value={filter} counts={counts} onChange={pickFilter} />;
 
     return (
         <Card id="votes" title="Votes" aside={filters} testId="votes-panel" gap="12px">
