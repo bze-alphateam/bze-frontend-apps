@@ -60,10 +60,17 @@ describe("VotesPanel", () => {
         fireEvent.click(within(screen.getByTestId("pager-desktop")).getByRole("button", {name: "Page 2", hidden: true}));
         await waitFor(() => expect(votes).toHaveBeenLastCalledWith("7", {option: null, page: 2, limit: 20}));
 
-        fireEvent.click(screen.getByRole("tab", {name: /^No/}));
+        fireEvent.click(screen.getByRole("button", {name: /^No/}));
         await waitFor(() => expect(votes).toHaveBeenLastCalledWith("7", {option: "no", page: 1, limit: 20}));
         // the counts stay while the filtered page loads, and after
         expect(screen.getAllByTestId("vote-filter-count")).toHaveLength(4);
+        // the label and the count are separate elements, so they never run together ("Yes150"); the pressed one is marked
+        const yes = screen.getByTestId("vote-filter-yes");
+        expect(Array.from(yes.children).map((c) => c.getAttribute("data-testid"))).toEqual(["vote-filter-label", "vote-filter-count"]);
+        expect(within(yes).getByTestId("vote-filter-label")).toHaveTextContent(/^Yes$/);
+        expect(within(yes).getByTestId("vote-filter-count")).toHaveTextContent(/^150$/);
+        expect(screen.getByTestId("vote-filter-no")).toHaveAttribute("aria-pressed", "true");
+        expect(screen.getByRole("group", {name: "Filter the votes"})).toBeInTheDocument();
     });
 
     it("no counts on the filter without Scan's option_counts", async () => {
@@ -126,7 +133,7 @@ describe("VotesPanel", () => {
         }));
         renderPanel(deps(votes), "DAO_TYPE_STATIC_LIST");
         await waitFor(() => expect(count()).toBe("1–20 of 45 votes"));
-        fireEvent.click(screen.getByRole("tab", {name: /^Yes/}));
+        fireEvent.click(screen.getByRole("button", {name: /^Yes/}));
         await waitFor(() => expect(count()).toBe("5 votes"));
     });
 
@@ -137,7 +144,7 @@ describe("VotesPanel", () => {
         fireEvent.click(within(screen.getByTestId("pager-desktop")).getByRole("button", {name: "Page 2", hidden: true}));
         await waitFor(() => expect(count()).toBe("21–40 of 60 votes"));
 
-        fireEvent.click(screen.getByRole("tab", {name: /^Yes/}));
+        fireEvent.click(screen.getByRole("button", {name: /^Yes/}));
         await waitFor(() => expect(votes).toHaveBeenLastCalledWith("7", {option: "yes", page: 1, limit: 20}));
         fireEvent.click(screen.getByRole("tab", {name: /^All/}));
         await waitFor(() => expect(votes).toHaveBeenLastCalledWith("7", {option: null, page: 1, limit: 20}));
@@ -153,7 +160,7 @@ describe("VotesPanel", () => {
         renderPanel(deps(votes));
         await waitFor(() => expect(votes).toHaveBeenCalledTimes(1));
 
-        fireEvent.click(screen.getByRole("tab", {name: /^No/}));
+        fireEvent.click(screen.getByRole("button", {name: /^No/}));
         await waitFor(() => expect(screen.getAllByTestId("vote-row")).toHaveLength(1));
         releaseAll({items: rows(0, 4), next_cursor: null, weight_denom: null, total: 4, option_counts: {yes: 3, no: 1, abstain: 0}});
         await new Promise((r) => setTimeout(r, 20));
