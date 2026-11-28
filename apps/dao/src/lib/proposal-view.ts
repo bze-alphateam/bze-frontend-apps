@@ -106,6 +106,9 @@ export function headerClock(p: Pick<ProposalModel, 'status' | 'votingEnded' | 'v
 /** "37.7 %", the page's way of writing a share (a space before the sign). */
 export const spaced = (percent: string): string => percent.replace(/%$/, ' %');
 
+/** A member count as words: "1 member", "5 members". */
+export const membersCount = (n: string | number): string => `${n} ${String(n) === '1' ? 'member' : 'members'}`;
+
 /** The card at the top of the page: what happens next, or how it ended. */
 export interface StateCard {
     kind: 'settle' | 'early' | 'retry' | 'expire' | 'finished' | 'archived';
@@ -161,7 +164,7 @@ export function stateCard(
     }
     if (kind === 'early') {
         let said = '';
-        if (memberList && p.tally) said = ` (${p.tally.yes} of ${p.tally.denominator} members said yes)`;
+        if (memberList && p.tally) said = ` (${p.tally.yes} of ${membersCount(p.tally.denominator)} said yes)`;
         else {
             const yes = view?.bars.find((b) => b.id === 'expedite-yes');
             if (yes) said = ` (${spaced(yes.achieved)} of all voting power said yes)`;
