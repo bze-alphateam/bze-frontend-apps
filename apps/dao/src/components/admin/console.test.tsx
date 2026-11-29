@@ -24,6 +24,7 @@ import {DAO, DAO_ADDRESS, OTHER, PARAMS, STAKE_DAO, THIRD, WALLET} from "@/test/
 import type {NominationChain} from "@/lib/admin/nomination";
 import type {DaoView} from "@/lib/dao-view-loader";
 import type {Relations} from "@/lib/propose/relations";
+import type {SubDaoLookup} from "@/lib/sub-dao-created";
 import {Console} from "./console";
 
 const full = (over: Partial<Dao> = {}): Dao => ({...DAO, created_at: "1790000000", admin_seq: "1", pending_admin_seq: "0", ...over}) as Dao;
@@ -48,7 +49,7 @@ const chainOf = (over: Partial<NominationChain> = {}): NominationChain => ({
     ...over,
 });
 
-function renderConsole(dao: Dao, over: {wallet?: string | null; relations?: Relations; chain?: NominationChain; lookupTx?: (hash: string) => Promise<TxLanding>; view?: Partial<DaoView>} = {}) {
+function renderConsole(dao: Dao, over: {wallet?: string | null; relations?: Relations; chain?: NominationChain; lookupTx?: (hash: string) => Promise<TxLanding>; view?: Partial<DaoView>; subDaoLookup?: SubDaoLookup} = {}) {
     const refresh = vi.fn(async () => "ok" as const);
     render(
         <ChakraProvider value={defaultSystem}>
@@ -61,6 +62,7 @@ function renderConsole(dao: Dao, over: {wallet?: string | null; relations?: Rela
                 refresh={refresh}
                 fingerprint={() => `${dao.admin}|${dao.pending_admin}`}
                 lookupTx={over.lookupTx ?? (async () => "notfound")}
+                subDaoLookup={over.subDaoLookup}
             />
         </ChakraProvider>,
     );
@@ -466,5 +468,38 @@ describe("accept a nomination", () => {
         expect(await screen.findByTestId("accept-card")).toBeInTheDocument();
         expect(screen.queryByTestId("stale-card")).toBeNull();
         expect(getController).toHaveBeenCalled();
+    });
+});
+
+describe("after a run that created SubDAOs", () => {
+    const created = (id: string, admin: string) => ({type: "bze.dao.EventDaoCreated", attributes: [{key: "id", value: `"${id}"`}, {key: "address", value: '"bze1new"'}, {key: "admin", value: `"${admin}"`}, {key: "type", value: '"DAO_TYPE_STAKE"'}]});
+    const lookup = (events: unknown[]): SubDaoLookup => ({
+        txEvents: vi.fn(async () => events),
+        daosByAdmin: vi.fn(async () => []),
+        getDao: vi.fn(async (id: string) => ({id, name: "Bounty Board"})),
+    });
+
+    it("stays with a note that links the new DAO, read from the transaction", async () => {
+        landed();
+        const subDaoLookup = lookup([created("21", DAO_ADDRESS)]);
+        renderConsole(administered, {subDaoLookup});
+        await addPay("1");
+        await userEvent.click(screen.getByTestId("execute-submit"));
+        const note = await screen.findByTestId("sub-dao-created-note");
+        expect(note).toHaveTextContent("Created Bounty Board");
+        expect(note).toHaveTextContent("Founders runs it.");
+        expect(screen.getByTestId("created-sub-dao-link")).toHaveTextContent("Open Bounty Board");
+        expect(screen.getByTestId("created-sub-dao-link")).toHaveAttribute("href", "/dao/21");
+        expect(subDaoLookup.txEvents).toHaveBeenCalledWith("H1");
+        expect(push).not.toHaveBeenCalled();
+    });
+
+    it("goes back to the DAO page when the run created none (or the lookup fails)", async () => {
+        landed();
+        renderConsole(administered, {subDaoLookup: lookup([created("21", OTHER)])});
+        await addPay("1");
+        await userEvent.click(screen.getByTestId("execute-submit"));
+        await waitFor(() => expect(push).toHaveBeenCalledWith("/dao/4"));
+        expect(screen.queryByTestId("sub-dao-created-note")).toBeNull();
     });
 });
