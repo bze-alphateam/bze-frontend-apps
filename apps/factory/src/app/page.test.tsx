@@ -35,7 +35,7 @@ describe("Home: What are you building today?", () => {
         ["market", "Create a DEX market", "/create/market", ["Liquidity pool", "Order book"]],
         ["rewards", "Create staking rewards", "/create/rewards", ["Simple reward", "Compounded reward"]],
         ["grow", "Grow a community", "/create/grow", ["Airdrop", "Raffle"]],
-        ["dao", "Create a DAO", "/dao/new", []],
+        ["dao", "Create a DAO", "/dao/new", ["Member list", "Token stakers"]],
     ])("the %s tile is a link to its starting point", (id, title, href, chips) => {
         renderPage();
         const link = tile(id);

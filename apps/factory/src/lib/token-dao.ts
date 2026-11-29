@@ -146,3 +146,23 @@ export function tokenRowState(e: Pick<TokenElectorate, 'hasSources' | 'live' | '
     if (!e.live) return { text: 'Nobody stakes it yet', tone: 'warn' as const }
     return { text: stakedText, tone: 'good' as const }
 }
+
+/** Who votes in a new DAO: the stakers of a factory token, or a fixed member list. */
+export type DaoVoters = 'stakers' | 'members'
+
+const DAO_VOTERS: readonly DaoVoters[] = ['stakers', 'members']
+
+/**
+ * Who votes, as the `/dao/new` link says: a token (`?denom=`) always means its stakers; otherwise
+ * `?type=stakers` or `?type=members`. Anything else leaves the choice to the user.
+ */
+export function readDaoVoters(query: { get(name: string): string | null }): DaoVoters | undefined {
+    if (query.get('denom')) return 'stakers'
+    const type = query.get('type')
+    return DAO_VOTERS.find(v => v === type)
+}
+
+/** `/dao/new` with who votes already chosen (`?type=`). */
+export function daoNewHref(voters: DaoVoters): string {
+    return `${DAO_NEW_PATH}?${new URLSearchParams({ type: voters }).toString()}`
+}
