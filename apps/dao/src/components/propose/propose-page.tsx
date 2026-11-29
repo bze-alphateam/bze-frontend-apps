@@ -8,7 +8,7 @@ import {LuArrowLeft} from 'react-icons/lu';
 import {useChain} from '@interchain-kit/react';
 import type {DaoVotingPowerResponse} from '@bze/bze-ui-kit';
 import {
-    buildSubmitProposalMsg, getChainName, getDexApp, getTxEvents, getTxLanding, PageContainer, PageState, Shimmer, useBalances, useBZETx,
+    buildSubmitProposalMsg, getChainName, getDexApp, getTxEvents, getTxLanding, PageContainer, PageState, Shimmer, useBalances, useBZETx, useToast,
 } from '@bze/bze-ui-kit';
 import {useAsync} from '@/hooks/useAsync';
 import {useProposalRedirect} from '@/hooks/useProposalRedirect';
@@ -27,14 +27,14 @@ import {describeAll} from '@/lib/propose/describe';
 import {browserStorage, clearDraft, loadDraft, saveDraft} from '@/lib/propose/draft';
 import {proposerStatus} from '@/lib/propose/eligibility';
 import {loadRelations, splitStaleNominations, type RelationDeps, type Relations} from '@/lib/propose/relations';
-import {shortcutDraft, shortcutInDraft, shortcutOf, type Shortcut} from '@/lib/propose/shortcuts';
+import {prefilledToast, shortcutDraft, shortcutInDraft, shortcutOf, type Shortcut} from '@/lib/propose/shortcuts';
 import {useCoinFormat} from '@/components/dao/page/use-coin-format';
 import {Unsupported} from '@/components/dao/unsupported';
 import {ActionsList} from './actions-list';
 import {useActionContext} from './use-action-context';
 import {Basics} from './basics';
 import {SizeMeter} from './review';
-import {SHORTCUT_NOTE, ShortcutsBar} from './shortcuts-bar';
+import {SHORTCUT_NOTE, ShortcutApplied, ShortcutsBar} from './shortcuts-bar';
 import {SubmitArea} from './submit-area';
 
 const newKey = (): string => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -45,6 +45,7 @@ const Composer = ({deps, view, relations, wallet, sign}: {deps: DaoViewDeps; vie
     const router = useRouter();
     const pathname = usePathname();
     const coins = useCoinFormat();
+    const {toast} = useToast();
     const {getBalanceByDenom, isLoading: balancesLoading} = useBalances();
     const storage = useMemo(() => browserStorage(), []);
 
@@ -59,13 +60,13 @@ const Composer = ({deps, view, relations, wallet, sign}: {deps: DaoViewDeps; vie
             allowSummary: Number(params?.max_summary_len ?? '0') > 0,
         });
         const shortcut = typeof window === 'undefined' ? null : shortcutOf(window.location.search);
-        if (saved) return {draft: saved, restored: true, shortcut};
+        if (saved) return {draft: saved, restored: true, shortcut, prefilled: null};
         // the same rule as the buttons: a DAO that cannot take a proposal now (no voters, full) gets no shortcut
         const blocked = wallet && params
             ? proposerStatus({dao, params, wallet, power: {ok: false}, openCount: openProposals.ok ? openProposals.value.length : null, sources})
             : null;
         const prefilled = shortcut ? shortcutDraft(shortcut, dao, wallet, newKey, blocked) : null;
-        return {draft: prefilled, restored: false, shortcut};
+        return {draft: prefilled, restored: false, shortcut, prefilled: prefilled !== null ? shortcut : null};
     });
     const restored = opening.restored ? opening.draft : null;
 
@@ -116,6 +117,14 @@ const Composer = ({deps, view, relations, wallet, sign}: {deps: DaoViewDeps; vie
         if (opening.shortcut !== null) router.replace(pathname);
     }, [opening.shortcut, router, pathname]);
 
+    // a shortcut link that filled the form says so, once per load (a restored draft never does)
+    const linkToastShown = useRef(false);
+    useEffect(() => {
+        if (opening.prefilled === null || linkToastShown.current) return;
+        linkToastShown.current = true;
+        toast.info(prefilledToast(opening.prefilled, dao.name));
+    }, [opening.prefilled, dao.name, toast]);
+
     useEffect(() => {
         if (finished.current) return;
         saveDraft(storage, dao.id, {title, summary, expedited, actions: drafts});
@@ -142,7 +151,8 @@ const Composer = ({deps, view, relations, wallet, sign}: {deps: DaoViewDeps; vie
         if (!prefilled || drafts.length + prefilled.actions.length > maxActions) return;
         setDrafts([...drafts, ...prefilled.actions]);
         setTitle((t) => (t.trim() === '' ? prefilled.title : t));
-    }, [dao, wallet, status, maxActions, drafts]);
+        toast.info(prefilledToast(shortcut, dao.name));
+    }, [dao, wallet, status, maxActions, drafts, toast]);
 
     if (!params || !ctx || !composition) {
         return <PageState kind="error" title="The rules of the chain did not load" description="The proposal limits could not be read, so a proposal cannot be checked." />;
@@ -163,6 +173,7 @@ const Composer = ({deps, view, relations, wallet, sign}: {deps: DaoViewDeps; vie
     return (
         <Flex wrap="wrap" gap="24px" align="flex-start" data-testid="composer">
             <Flex flex="999 1 560px" minW="0" direction="column" gap="20px">
+                <ShortcutsBar dao={dao} wallet={wallet} status={status} applied={applied} full={full} onApply={applyShortcut} />
                 <chakra.section
                     aria-label="The proposal"
                     bg="hg.card"
@@ -177,7 +188,7 @@ const Composer = ({deps, view, relations, wallet, sign}: {deps: DaoViewDeps; vie
                     minW="0"
                     data-testid="proposal-card"
                 >
-                    <ShortcutsBar dao={dao} wallet={wallet} status={status} applied={applied} full={full} onApply={applyShortcut} />
+                    {applied !== null && <ShortcutApplied shortcut={applied} daoName={dao.name} />}
                     <Basics
                         dao={dao} params={params} title={title} summary={summary} expedited={expedited}
                         onTitle={setTitle} onSummary={setSummary} onExpedited={setExpedited}
