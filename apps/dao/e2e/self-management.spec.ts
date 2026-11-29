@@ -337,11 +337,11 @@ test.describe("the join / leave shortcuts", () => {
         await connectWallet(page);
 
         await expect(page.getByTestId("proposal-title")).toHaveValue(/^Add bze1.* as a member$/);
+        await expect(page.getByText("Form prefilled to request joining Founders. Review it and submit.")).toBeVisible();
         await expect(page.getByTestId("action-preview")).toContainText("Add bze1");
         await expect(page.getByTestId("action-preview")).toContainText("(you)");
         await expect(page.getByTestId("shortcut-applied")).toContainText("Request to join Founders");
         await expect(page.getByTestId("shortcut-note")).toContainText("anyone can submit proposals");
-        await expect(page.getByText("Form prefilled to request joining Founders. Review it and submit.")).toBeVisible();
     });
 
     test("Request to join is not offered when only members can submit", async ({page, network}) => {
