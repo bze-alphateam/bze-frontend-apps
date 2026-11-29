@@ -58,3 +58,15 @@ describe("describeBuilt", () => {
         });
     });
 });
+
+describe("a SubDAO built by the composer", () => {
+    it("reads back as the proposal page will: Create a SubDAO with its summary", async () => {
+        const {buildCreateDaoMsg} = await import("@bze/bze-ui-kit");
+        const msg = buildCreateDaoMsg({
+            creator: DAO_ADDRESS, admin: DAO_ADDRESS, type: "DAO_TYPE_STAKE", name: "Bounty Board", description: "",
+            config: {...CONFIG, min_quorum: "0.400000000000000000", threshold: "0.500000000000000000", voting_period: "604800s", allow_expedite: false},
+            members: [], electorate: {sr_ids: [], dr_denom: ""},
+        });
+        expect(describeBuilt(msg, DAO, fmt)).toEqual({type: "create_sub_dao", parent: DAO_ADDRESS, name: "Bounty Board", daoType: "DAO_TYPE_STAKE", members: 0, sources: 0, rules: "Simple majority"});
+    });
+});

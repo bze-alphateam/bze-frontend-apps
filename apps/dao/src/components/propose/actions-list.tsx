@@ -7,6 +7,7 @@ import type {DaoCoin} from '@bze/bze-ui-kit';
 import {composeAction, type ComposedAction} from '@/lib/actions/compose-action';
 import {availableActions, findAction} from '@/lib/actions/registry';
 import {ACCEPT_ID} from '@/lib/actions/admin';
+import {CREATE_SUB_DAO_ID} from '@/lib/actions/create-sub-dao';
 import {innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID} from '@/lib/actions/sub-dao';
 import type {ActionContext, ActionDraft, ActionEntry, ActionFields} from '@/lib/actions/types';
 import {tryDescribe} from '@/lib/propose/describe';
@@ -203,7 +204,8 @@ export const ActionsList = (props: Props) => (props.staged ? <StagedList {...pro
 /** Every action's form open in the list (the admin console's). */
 const InlineList = ({drafts, composed: given, ctx, maxActions, formatCoin, onChange, nested = false, wording, staleNominations = []}: Props) => {
     const [picking, setPicking] = useState(false);
-    const entries = availableActions(ctx.dao, ctx);
+    // "Create a SubDAO" needs its wizard dialog, which only the staged list (composer, admin console) opens
+    const entries = availableActions(ctx.dao, ctx).filter((e) => e.id !== CREATE_SUB_DAO_ID);
     const composed = given ?? drafts.map((draft) => composeAction(draft, ctx, findAction));
     const full = drafts.length >= maxActions;
 

@@ -111,3 +111,14 @@ describe("the unsent draft", () => {
         expect(browserStorage()).toBe(window.localStorage);
     });
 });
+
+describe("a Create a SubDAO action in the draft", () => {
+    it("comes back with its wizard fields, so the card and Edit work after a reload", async () => {
+        const {findAction} = await import("@/lib/actions/registry");
+        const isKnown = (type: string) => findAction(type) !== undefined;
+        const fields = {args: JSON.stringify({creator: "bze1dao", admin: "bze1dao", name: "Bounty Board"}), draft: JSON.stringify({name: "Bounty Board", votersLater: true})};
+        const s = memory();
+        saveDraft(s, "4", {title: "Start the Bounty Board", summary: "", expedited: false, actions: [{key: "x", type: "create-sub-dao", fields}]});
+        expect(loadDraft(s, "4", isKnown, newKey)?.actions).toEqual([{key: expect.any(String), type: "create-sub-dao", fields}]);
+    });
+});
