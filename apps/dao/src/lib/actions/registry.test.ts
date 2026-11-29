@@ -8,7 +8,7 @@ describe("the action registry", () => {
     it("lists every entry once, in the order the picker shows them", () => {
         expect(ids([...ACTION_ENTRIES])).toEqual([
             "pay", "update-metadata", "update-rules", "update-members", "update-electorate",
-            "nominate-admin", "withdraw-nomination", "accept-nomination", "sub-dao-admin", "sub-dao-execute", "custom",
+            "nominate-admin", "withdraw-nomination", "accept-nomination", "create-sub-dao", "sub-dao-admin", "sub-dao-execute", "custom",
         ]);
         expect(new Set(ids([...ACTION_ENTRIES])).size).toBe(ACTION_ENTRIES.length);
     });
@@ -18,16 +18,16 @@ describe("the action registry", () => {
         expect(findAction("nope")).toBeUndefined();
     });
 
-    it("offers a self-owned member-list DAO pay, rename, rules, members, nominate and custom", () => {
-        expect(ids(availableActions(DAO, ctxWith()))).toEqual(["pay", "update-metadata", "update-rules", "update-members", "nominate-admin", "custom"]);
+    it("offers a self-owned member-list DAO pay, rename, rules, members, nominate, create a SubDAO and custom", () => {
+        expect(ids(availableActions(DAO, ctxWith()))).toEqual(["pay", "update-metadata", "update-rules", "update-members", "nominate-admin", "create-sub-dao", "custom"]);
     });
 
     it("offers a stake DAO the electorate instead of the members", () => {
-        expect(ids(availableActions(STAKE_DAO, ctxWith({dao: STAKE_DAO})))).toEqual(["pay", "update-metadata", "update-rules", "update-electorate", "nominate-admin", "custom"]);
+        expect(ids(availableActions(STAKE_DAO, ctxWith({dao: STAKE_DAO})))).toEqual(["pay", "update-metadata", "update-rules", "update-electorate", "nominate-admin", "create-sub-dao", "custom"]);
     });
 
     it("hides the admin handover from a DAO that has an admin: its admin hands it over", () => {
-        expect(ids(availableActions(ADMINISTERED_DAO, ctxWith({dao: ADMINISTERED_DAO})))).toEqual(["pay", "update-metadata", "update-rules", "update-members", "custom"]);
+        expect(ids(availableActions(ADMINISTERED_DAO, ctxWith({dao: ADMINISTERED_DAO})))).toEqual(["pay", "update-metadata", "update-rules", "update-members", "create-sub-dao", "custom"]);
     });
 
     it("offers the withdraw only while a nomination is pending", () => {

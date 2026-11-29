@@ -1,4 +1,5 @@
 import {acceptEntry, nominateEntry, withdrawEntry} from './admin';
+import {createSubDaoEntry} from './create-sub-dao';
 import {customEntry} from './custom';
 import {electorateEntry} from './electorate';
 import {membersEntry} from './members';
@@ -26,6 +27,7 @@ export const ACTION_ENTRIES: readonly ActionEntry[] = [
     nominateEntry,
     withdrawEntry,
     acceptEntry,
+    createSubDaoEntry,
     subAdminEntry,
     // the entry that runs other entries as a sub-DAO looks them up here, once the list exists
     createSubExecuteEntry((id) => findAction(id)),

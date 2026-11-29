@@ -232,6 +232,65 @@ test.describe("the DAOs this DAO administers", () => {
     });
 });
 
+test.describe("creating a SubDAO", () => {
+    test("the wizard in a dialog: Founders runs it, no voters yet, the fee from the treasury, then one card", async ({page, network}) => {
+        network.use("lcd", {
+            path: `/cosmos/bank/v1beta1/spendable_balances/${DAO_2_ADDRESS}`,
+            status: 200,
+            body: {balances: [{denom: "ubze", amount: "250000000000"}], pagination: {next_key: null, total: "1"}},
+        });
+        await openComposer(page);
+        await page.getByTestId("add-action").click();
+        const group = page.getByTestId("action-picker").getByTestId("picker-group-subdaos");
+        await expect(group.getByTestId("add-create-sub-dao")).toContainText("A new DAO that Founders runs.");
+        await group.getByTestId("add-create-sub-dao").click();
+
+        const dialog = page.getByTestId("sub-dao-dialog");
+        await expect(dialog).toContainText("Create a SubDAO");
+        await expect(dialog).toContainText("Added to this proposal. Created when it passes.");
+        await expect(dialog.getByTestId("subdao-run-by")).toContainText("Run by Founders");
+        await expect(dialog.getByTestId("step-admin")).toHaveCount(0);
+        await dialog.getByTestId("type-stake").click();
+        await dialog.getByRole("button", {name: /^Continue$/}).click();
+        await dialog.getByPlaceholder("Hive Council").fill("Bounty Board");
+        await dialog.getByRole("button", {name: /^Continue$/}).click();
+        await expect(dialog.getByTestId("voters-later")).toContainText("None yet, Founders runs it");
+        await dialog.getByRole("button", {name: /^Continue$/}).click();
+        await dialog.getByRole("button", {name: /Continue to review/}).click();
+
+        await expect(dialog.getByTestId("review-voters")).toHaveText("None yet, Founders runs it");
+        await expect(dialog.getByTestId("fee-amount")).toHaveText("Paid from Founders's treasury: 50,000 TBZE, is burned");
+        await expect(dialog.getByTestId("fee-balance")).toContainText("Treasury holds 250,000 TBZE ✓ enough");
+        await dialog.getByRole("button", {name: "Add to proposal"}).click();
+        await expect(page.getByTestId("sub-dao-dialog")).toHaveCount(0);
+
+        const row = page.getByTestId("action-row");
+        await expect(row.getByTestId("action-card-title")).toHaveText("Create a SubDAO");
+        await expect(row.getByTestId("action-preview")).toContainText("Bounty Board · Stakers · no voters yet");
+        await expect(row.getByTestId("sub-dao-run-by")).toHaveText("Run by Founders · 50,000 TBZE fee from the treasury");
+
+        // Edit reopens the wizard on its Review
+        await row.getByTestId("action-edit").click();
+        await expect(page.getByTestId("sub-dao-dialog").getByTestId("review")).toBeVisible();
+        await page.getByTestId("sub-dao-dialog").getByRole("button", {name: "Save changes"}).click();
+        await expect(page.getByTestId("action-row")).toHaveCount(1);
+        await expect(page.getByTestId("submit-proposal")).toBeEnabled();
+    });
+
+    test("closing a filled-in wizard asks first", async ({page}) => {
+        await openComposer(page);
+        await add(page, "create-sub-dao");
+        const dialog = page.getByTestId("sub-dao-dialog");
+        await dialog.getByRole("button", {name: /^Continue$/}).click();
+        await dialog.getByPlaceholder("Hive Council").fill("Grants Desk");
+        await dialog.getByTestId("sub-dao-dialog-close").click();
+        await expect(page.getByTestId("sub-dao-discard")).toContainText("Discard this SubDAO?");
+        await page.getByTestId("sub-dao-discard-confirm").click();
+        await expect(page.getByTestId("sub-dao-dialog")).toHaveCount(0);
+        await expect(page.getByTestId("action-row")).toHaveCount(0);
+    });
+});
+
 test.describe("accepting a nomination as this DAO", () => {
     // DAO 4 "Stakers club" nominated Founders; it is run by "Meadow DAO", which changed its admin (sequence 3) after
     // the nomination was made (sequence 2): the chain would refuse the acceptance (1135)

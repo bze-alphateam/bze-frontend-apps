@@ -1,11 +1,12 @@
 'use client';
 
 import {useEffect, useMemo, useState, type ReactNode} from 'react';
+import type {EncodeObject} from '@bze/bzejs/types';
 import {Button, chakra, Flex} from '@chakra-ui/react';
 import {useChain} from '@interchain-kit/react';
 import {getChainName, getExplorerTxURL} from '../../constants/chain';
 import {getChainNativeAssetDenom} from '../../constants/assets';
-import {Dao, DaoParams} from '../../types/dao';
+import {Dao, DaoCoin, DaoParams} from '../../types/dao';
 import {DaoModuleNotSupportedError, getDaoByAddress, getDaoParams} from '../../query/dao';
 import {getDaoStakeSources, getTxEvents, getTxLanding, type TxLanding} from '../../query/dao_sources';
 import {useAssets} from '../../hooks/useAssets';
@@ -18,28 +19,39 @@ import {useTxFeeDenom} from '../../hooks/useTxFeeDenom';
 import {FeeEstimateRow} from '../fee-estimate';
 import {prettyAmount, uAmountToBigNumberAmount} from '../../utils/amount';
 import {DaoCreated, FetchTxEvents} from '../../utils/dao/created';
+import BigNumber from 'bignumber.js';
+import {buildCreateDaoMsg} from '../../utils/dao/msgs';
 import {
     adminOf,
     buildCreateDaoFromDraft,
     CREATE_DAO_STEPS,
+    CREATE_SUBDAO_STEPS,
+    CreateDaoArgs,
     CreateDaoContext,
     CreateDaoDraft,
     CreateDaoLocked,
     CreateDaoPreset,
     CreateDaoStep,
+    DAO_RULE_PRESETS,
     daoCreationFeeText,
+    daoFeeDestinationText,
     describeProposalMoney,
     freeProposalsWarning,
     withPresetDeposit,
     initialDraft,
+    initialSubDaoDraft,
     memberRows,
     presetRules,
     restoreDraft,
     rulesSentence,
     rulesToConfig,
     stakingDenomOf,
+    subDaoArgsFromDraft,
+    subDaoHasNoVoters,
     validateCreateDaoStep,
+    validateSubDaoStep,
     validMembers,
+    withoutVotersDeposit,
 } from '../../utils/dao/create';
 import {
     DaoStakeSource,
@@ -50,6 +62,7 @@ import {
 import {hgVariant} from '../../theme/variants';
 import {Notice, PageState} from '../hive-glow/status';
 import {Shimmer} from '../hive-glow/cards';
+import {InfoTip} from '../info-tip';
 import {Choice, Field, TextArea, TextInput} from './dao-form-parts';
 import {DaoRulesForm} from './dao-rules-form';
 import {DaoSourcePicker} from './dao-source-picker';
@@ -73,21 +86,54 @@ export const defaultCreateDaoServices: CreateDaoServices = {
     getTxLanding,
 };
 
-export interface CreateDaoFlowProps {
+/**
+ * The flow of a SubDAO: a DAO another DAO creates, by proposal or from its admin console. The parent DAO is the
+ * creator and the admin (no Admin step), a Stakers SubDAO may start with no voters, the creation fee comes from the
+ * parent's treasury, and nothing is signed here: the last button hands the message to the host.
+ */
+export interface SubDaoMode {
+    /** The parent DAO: creator and admin of the new DAO; its treasury pays the fee. */
+    parent: {name: string; address: string};
+    /** What the parent's treasury holds, per token; null when it could not be read. */
+    treasury: DaoCoin[] | null;
+    /** What the rest of the proposal already spends from the treasury, per token (base units). */
+    otherSpend?: DaoCoin[];
+    /** The actions run at once, in the transaction that is signed (an admin console): a short treasury blocks adding. */
+    runsNow?: boolean;
+    /** Opens on Review (Edit of a SubDAO already added, with its `draft`). */
+    startAt?: 'review';
+    /** The last button; default "Add to proposal". */
+    addLabel?: string;
+    onAdd: (added: SubDaoAdded) => void;
+}
+
+/** What a SubDAO flow hands back: the message the parent runs, its fields as plain JSON, and the draft to reopen it with. */
+export interface SubDaoAdded {
+    msg: EncodeObject;
+    args: CreateDaoArgs;
+    draft: CreateDaoDraft;
+}
+
+interface FlowBaseProps {
     /** Fills the form in beforehand (the Factory's stake DAO of a token). */
     preset?: CreateDaoPreset;
     /** What the host fixes: the type step, the staking token (the token itself, not a flag). */
     locked?: CreateDaoLocked;
     /** Who fixed it, for "Set by …" on a locked step. Default "the app". */
     lockedBy?: string;
-    /** Called once the DAO exists. The host routes to it. */
-    onCreated: (created: DaoCreated) => void;
     /** An unsent draft the host kept. Every field the `preset` fills in, and a locked type or token, wins over it; the rest of the draft is kept. */
     draft?: CreateDaoDraft;
     /** The draft changed; `undefined` once the DAO was created, so the host can forget it. */
     onDraftChange?: (draft: CreateDaoDraft | undefined) => void;
     services?: Partial<CreateDaoServices>;
 }
+
+export type CreateDaoFlowProps = FlowBaseProps & (
+    /** Signed by the wallet, which pays the fee. Called once the DAO exists: the host routes to it. */
+    | {subDao?: undefined; onCreated: (created: DaoCreated) => void}
+    /** A SubDAO: nothing is signed here. */
+    | {subDao: SubDaoMode; onCreated?: undefined}
+);
 
 const STEP_TITLES: Record<CreateDaoStep, string> = {type: 'Type', name: 'Name', voters: 'Voters', admin: 'Admin', rules: 'Rules', review: 'Review'};
 
@@ -96,7 +142,9 @@ type Loaded<T> = {status: 'idle'} | {status: 'loading'} | {status: 'error'; mess
 /**
  * The guided Create-DAO flow: type, name, voters, admin, rules, review, then one MsgCreateDao
  * signed in direct mode. It draws steps only (no page title), in the host app's colours, so a
- * host mounts it inside its own page: the DAO app at `/create`, the Factory with a stake preset.
+ * host mounts it inside its own page: the Factory, with a stake preset or a member list. With
+ * `subDao` it is the flow of a DAO another DAO creates (the DAO app's proposal action): no Admin
+ * step, and the message goes back to the host instead of being signed.
  */
 export const CreateDaoFlow = (props: CreateDaoFlowProps) => {
     const services = useMemo<CreateDaoServices>(() => ({...defaultCreateDaoServices, ...props.services}), [props.services]);
@@ -125,20 +173,23 @@ export const CreateDaoFlow = (props: CreateDaoFlowProps) => {
                 <Button size="xs" variant="outline" onClick={() => { setParams({status: 'loading'}); setAttempt(a => a + 1); }}>Retry</Button>
             </Notice>;
     }
+    if (props.subDao) return <SubDaoWizard {...props} subDao={props.subDao} services={services} params={params.data}/>;
+    const onCreated = props.onCreated;
+    if (!onCreated) return null;
     if (!address) {
         return <Notice status="info" title="Connect your wallet">You sign the creation with your wallet, and it pays the creation fee. Connect it to start.</Notice>;
     }
 
-    return <Wizard {...props} services={services} params={params.data} creator={address}/>;
+    return <WalletWizard {...props} onCreated={onCreated} services={services} params={params.data} creator={address}/>;
 };
 
-const StepCard = ({n, title, state, summary, onEdit, locked, children}: {
-    n: number; title: string; state: 'done' | 'current' | 'todo'; summary?: ReactNode; onEdit?: () => void; locked?: string; children?: ReactNode;
+const StepCard = ({n, total, title, state, summary, onEdit, locked, children}: {
+    n: number; total: number; title: string; state: 'done' | 'current' | 'todo'; summary?: ReactNode; onEdit?: () => void; locked?: string; children?: ReactNode;
 }) => {
     if (state === 'current') {
         return (
             <chakra.section aria-label={title} display="flex" flexDirection="column" gap="18px" p={{base: '20px', md: '28px'}} borderRadius="hg.lg" borderWidth="1px" borderColor="app.border" bg="hg.card" data-testid={`step-${title.toLowerCase()}`} data-state="current">
-                <chakra.span fontSize="12px" fontWeight="700" letterSpacing="0.08em" textTransform="uppercase" color="app.fg">Step {n} of 6 · {title}</chakra.span>
+                <chakra.span fontSize="12px" fontWeight="700" letterSpacing="0.08em" textTransform="uppercase" color="app.fg">Step {n} of {total} · {title}</chakra.span>
                 {children}
             </chakra.section>
         );
@@ -169,21 +220,186 @@ const Nav = ({onBack, backLabel = 'Back', onNext, nextLabel = 'Continue', error,
     </Flex>
 );
 
-interface WizardProps extends CreateDaoFlowProps {
+/** What the Review step ends with: the money box, then the notices and the buttons. Drawn by the mode (wallet or SubDAO). */
+interface FinishParts {
+    fee: ReactNode;
+    footer: ReactNode;
+}
+
+interface FinishInput {
+    draft: CreateDaoDraft;
+    ctx: CreateDaoContext;
+    reviewError: string | undefined;
+    back: () => void;
+}
+
+interface WizardProps extends FlowBaseProps {
     services: CreateDaoServices;
     params: DaoParams;
     creator: string;
+    subDao?: SubDaoMode;
+    /** The DAO exists or may: the steps can no longer be edited. */
+    done: boolean;
+    finish: (input: FinishInput) => FinishParts;
 }
 
-const Wizard = ({preset, locked, lockedBy = 'the app', onCreated, draft: savedDraft, onDraftChange, services, params, creator}: WizardProps) => {
+/** The wallet's flow: the wallet signs and pays the fee. */
+const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) => void; services: CreateDaoServices; params: DaoParams; creator: string}) => {
+    const {onCreated, onDraftChange, services, params} = props;
+    const {denomTicker, denomDecimals} = useAssets();
+    const {tx} = useBZETx();
+    const {submit, check, status, error: submitError, txHash} = useCreateDao({tx, fetchTxEvents: services.fetchTxEvents, getTxLanding: services.getTxLanding});
+    const fee = params.dao_creation_fee;
+    const hasFee = /[1-9]/.test(fee.amount);
+    const gas = useGasFeeEstimate('create-dao');
+    const estimate = useFeeEstimate(hasFee ? {denom: fee.denom, amount: fee.amount} : undefined, {gasFee: gas.estimate});
+    const {denom: txFeeDenom} = useTxFeeDenom();
+    // what the chain will really take (fee token or BZE) and the balance it is taken from
+    const payDenom = estimate.resolvedFee?.denom ?? fee.denom;
+    const {balance} = useBalance(payDenom);
+    const feeText = daoCreationFeeText({fee, destination: params.dao_creation_fee_destination, txFeeDenom, decimalsOf: denomDecimals, tickerOf: denomTicker});
+    const cannotPay = hasFee && !estimate.isLoading && estimate.method === 'insufficient';
+    const done = status === 'created' || status === 'unread' || status === 'pending';
+
+    const end = (result: {status: string; created?: DaoCreated}) => {
+        // the DAO exists, so the draft is spent, whether or not its id could be read
+        if (result.status === 'created' || result.status === 'unread') onDraftChange?.(undefined);
+        if (result.status === 'created' && result.created) onCreated(result.created);
+    };
+
+    const finish = ({draft, ctx, reviewError, back}: FinishInput): FinishParts => {
+        const create = async () => {
+            const built = buildCreateDaoFromDraft(draft, ctx);
+            if ('error' in built) return;
+            end(await submit(built.msg));
+        };
+        return {
+            fee: (
+                <Flex direction="column" gap="8px" p="16px" borderRadius="hg.md" bg="hg.inset" data-testid="review-fee">
+                    <chakra.span fontSize="12px" fontWeight="700" letterSpacing="0.12em" textTransform="uppercase" color="fg.muted">What leaves your wallet</chakra.span>
+                    {hasFee && <FeeEstimateRow txKind="create-dao" fee={{denom: fee.denom, amount: fee.amount}} label="Creation fee" description={`A one-time payment to create the DAO. It ${feeText.destination}.`}/>}
+                    <chakra.span fontSize="14px" data-testid="fee-amount">{hasFee ? <><strong>{feeText.amount}</strong>, {feeText.destination}</> : 'No creation fee'}</chakra.span>
+                    {hasFee && <chakra.span fontSize="13px" color="fg.muted">Paid in: {feeText.paidIn} {feeText.transferFeeNote}</chakra.span>}
+                    <chakra.span fontSize="14px" data-testid="fee-balance">
+                        You hold {prettyAmount(uAmountToBigNumberAmount(balance.amount, denomDecimals(payDenom)))} {denomTicker(payDenom)}{' '}
+                        {hasFee && (cannotPay ? <chakra.span color="hg.danger">not enough</chakra.span> : <chakra.span color="hg.success">✓ enough</chakra.span>)}
+                    </chakra.span>
+                </Flex>
+            ),
+            footer: (
+                <>
+                    {status === 'unread' && (
+                        <Notice status="success" title="The DAO was created">
+                            The transaction went through, but its number could not be read.{' '}
+                            {txHash && <a href={getExplorerTxURL(txHash)} target="_blank" rel="noreferrer">View the transaction</a>} Find the DAO in the list of all DAOs.
+                        </Notice>
+                    )}
+                    {status === 'pending' && (
+                        <Notice status="warning" title="Waiting for the chain">
+                            The transaction was sent but is not confirmed yet. It may still land, so it cannot be sent again.{' '}
+                            {txHash && <><a href={getExplorerTxURL(txHash)} target="_blank" rel="noreferrer">View the transaction</a>{' '}</>}
+                            <Button size="xs" variant="outline" onClick={async () => end(await check())} data-testid="check-tx">Check again</Button>
+                            {submitError && <><br/>{submitError}</>}
+                        </Notice>
+                    )}
+                    {status === 'failed' && submitError && <Notice status="danger" title="The DAO was not created" >{submitError}</Notice>}
+                    <Nav
+                        onBack={done ? undefined : back}
+                        onNext={create}
+                        nextLabel={status === 'signing' ? 'Waiting for your wallet…' : `Create DAO${hasFee ? ` · pay ${feeText.amount}` : ''}`}
+                        error={reviewError}
+                        disabled={status === 'signing' || done || cannotPay}
+                    />
+                </>
+            ),
+        };
+    };
+
+    return <Wizard {...props} done={done} finish={finish}/>;
+};
+
+const sumOf = (coins: readonly DaoCoin[] | null | undefined, denom: string): BigNumber =>
+    (coins ?? []).filter(c => c.denom === denom).reduce((total, c) => total.plus(c.amount), new BigNumber(0));
+
+/** A SubDAO's flow: nothing is signed, the fee comes from the parent's treasury, the last button hands the message back. */
+const SubDaoWizard = (props: FlowBaseProps & {subDao: SubDaoMode; services: CreateDaoServices; params: DaoParams}) => {
+    const {subDao, params} = props;
+    const {denomTicker, denomDecimals} = useAssets();
+    const {parent} = subDao;
+    const fee = params.dao_creation_fee;
+    const hasFee = /[1-9]/.test(fee.amount);
+    const coin = (denom: string, amount: BigNumber.Value) => `${prettyAmount(uAmountToBigNumberAmount(new BigNumber(amount).toFixed(0), denomDecimals(denom)))} ${denomTicker(denom)}`;
+    const feeAmount = coin(fee.denom, fee.amount);
+    const destination = daoFeeDestinationText(params.dao_creation_fee_destination);
+    const held = subDao.treasury === null ? null : sumOf(subDao.treasury, fee.denom);
+    const others = sumOf(subDao.otherSpend, fee.denom);
+    const spends = others.plus(hasFee ? fee.amount : 0);
+    const short = hasFee && held !== null && spends.gt(held);
+    const blocked = short && !!subDao.runsNow;
+
+    const finish = ({draft, ctx, reviewError, back}: FinishInput): FinishParts => {
+        const add = () => {
+            const built = subDaoArgsFromDraft(draft, ctx);
+            if ('error' in built) return;
+            subDao.onAdd({msg: buildCreateDaoMsg(built.args), args: built.args, draft});
+        };
+        const shortText = others.gt(0)
+            ? `with the fee this proposal spends ${coin(fee.denom, spends)}, the treasury holds ${coin(fee.denom, held ?? 0)}`
+            : `the treasury holds ${coin(fee.denom, held ?? 0)} and the fee is ${feeAmount}`;
+        return {
+            fee: (
+                <Flex direction="column" gap="6px" p="16px" borderRadius="hg.md" bg="hg.inset" data-testid="review-fee">
+                    <chakra.span fontSize="14px" data-testid="fee-amount">
+                        {hasFee
+                            ? <>{`Paid from ${parent.name}'s treasury${subDao.runsNow ? ' now' : ''}: `}<strong>{feeAmount}</strong>{`, ${destination}`}</>
+                            : 'No creation fee'}
+                    </chakra.span>
+                    {hasFee && (
+                        <chakra.span fontSize="13px" color="fg.muted" data-testid="fee-balance">
+                            {held === null
+                                ? 'The treasury could not be read right now.'
+                                : <>{`Treasury holds ${coin(fee.denom, held)} `}{short ? <chakra.span color="hg.warning">not enough</chakra.span> : <chakra.span color="hg.success">✓ enough</chakra.span>}</>}
+                        </chakra.span>
+                    )}
+                </Flex>
+            ),
+            footer: (
+                <>
+                    {short && !subDao.runsNow && (
+                        <Notice status="warning">
+                            <span data-testid="treasury-short">{`Not enough today: ${shortText}. If it is still short when it passes, the actions fail and anyone can retry until the deadline.`}</span>
+                        </Notice>
+                    )}
+                    {blocked && (
+                        <Notice status="danger">
+                            <span data-testid="treasury-short">{`The treasury holds ${coin(fee.denom, held ?? 0)}; ${others.gt(0) ? `with the fee these actions spend ${coin(fee.denom, spends)}` : `the fee is ${feeAmount}`}. Add funds first: this runs now, all or nothing.`}</span>
+                        </Notice>
+                    )}
+                    <Nav onBack={back} onNext={add} nextLabel={subDao.addLabel ?? 'Add to proposal'} error={reviewError} disabled={blocked}/>
+                </>
+            ),
+        };
+    };
+
+    return <Wizard {...props} creator={parent.address} done={false} finish={finish}/>;
+};
+
+const Wizard = ({preset, locked, lockedBy = 'the app', draft: savedDraft, onDraftChange, services, params, creator, subDao, done, finish}: WizardProps) => {
     const {denomTicker, denomDecimals} = useAssets();
     const nativeDenom = getChainNativeAssetDenom();
     const lockedStakingDenom = locked?.stakingDenom;
-    const [draft, setDraft] = useState<CreateDaoDraft>(() =>
-        restoreDraft(savedDraft, initialDraft({creator, preset, locked, ctx: {decimalsOf: denomDecimals, nativeDenom}}), locked, preset));
-    const [step, setStep] = useState<CreateDaoStep>(locked?.type ? 'name' : 'type');
-    const [attempt, setAttempt] = useState(draft.type === 'DAO_TYPE_STAKE' ? 1 : 0);
-    const [sources, setSources] = useState<Loaded<DaoStakeSource[]>>({status: draft.type === 'DAO_TYPE_STAKE' ? 'loading' : 'idle'});
+    const steps = subDao ? CREATE_SUBDAO_STEPS : CREATE_DAO_STEPS;
+    const validate = subDao ? validateSubDaoStep : validateCreateDaoStep;
+    const [draft, setDraft] = useState<CreateDaoDraft>(() => {
+        const ctx = {decimalsOf: denomDecimals, nativeDenom};
+        const base = subDao ? initialSubDaoDraft({parent: creator, ctx}) : initialDraft({creator, preset, locked, ctx});
+        return restoreDraft(savedDraft, base, locked, preset);
+    });
+    const [step, setStep] = useState<CreateDaoStep>(subDao?.startAt === 'review' && savedDraft ? 'review' : locked?.type ? 'name' : 'type');
+    // a SubDAO that starts with no voters reads no rewards until they are wanted
+    const wantsSources = draft.type === 'DAO_TYPE_STAKE' && !(subDao && subDaoHasNoVoters(draft));
+    const [attempt, setAttempt] = useState(wantsSources ? 1 : 0);
+    const [sources, setSources] = useState<Loaded<DaoStakeSource[]>>({status: wantsSources ? 'loading' : 'idle'});
 
     useEffect(() => {
         if (attempt === 0) return;
@@ -207,22 +423,25 @@ const Wizard = ({preset, locked, lockedBy = 'the app', onCreated, draft: savedDr
         tickerOf: denomTicker,
     };
     const stake = draft.type === 'DAO_TYPE_STAKE';
-    const sourcesPending = stake && sources.status !== 'ready';
+    // a SubDAO that starts with no voters needs no rewards read
+    const noVoters = !!subDao && subDaoHasNoVoters(draft);
+    const sourcesPending = stake && !noVoters && sources.status !== 'ready';
     const errorOf = (s: CreateDaoStep): string | undefined => {
         if (sourcesPending && (s === 'voters' || s === 'admin' || s === 'review')) return sources.status === 'error' ? 'The rewards could not be read.' : 'Loading the rewards…';
-        return validateCreateDaoStep(s, draft, ctx);
+        return validate(s, draft, ctx);
     };
 
     const patch = (p: Partial<CreateDaoDraft>) => setDraft(d => ({...d, ...p}));
-    const idx = CREATE_DAO_STEPS.indexOf(step);
+    const idx = steps.indexOf(step);
     // the Token community deposit is paid in the staking token, known once the voters are picked
+    // (a SubDAO with no voters yet has none: its preset asks no deposit)
     const goTo = (s: CreateDaoStep) => {
-        if (s === 'rules' || s === 'review') setDraft(d => withPresetDeposit(d, stakingDenomOf(d, ctx)));
+        if (s === 'rules' || s === 'review') setDraft(d => (subDao ? withoutVotersDeposit(withPresetDeposit(d, stakingDenomOf(d, ctx))) : withPresetDeposit(d, stakingDenomOf(d, ctx))));
         setStep(s);
     };
-    const next = () => goTo(CREATE_DAO_STEPS[idx + 1]);
-    const back = () => goTo(CREATE_DAO_STEPS[Math.max(idx - 1, locked?.type ? 1 : 0)]);
-    const stateOf = (s: CreateDaoStep) => (s === step ? 'current' : CREATE_DAO_STEPS.indexOf(s) < idx ? 'done' : 'todo') as 'done' | 'current' | 'todo';
+    const next = () => goTo(steps[idx + 1]);
+    const back = () => goTo(steps[Math.max(idx - 1, locked?.type ? 1 : 0)]);
+    const stateOf = (s: CreateDaoStep) => (s === step ? 'current' : steps.indexOf(s) < idx ? 'done' : 'todo') as 'done' | 'current' | 'todo';
 
     const chooseType = (type: CreateDaoDraft['type']) => {
         if (type === draft.type) return;
@@ -232,7 +451,7 @@ const Wizard = ({preset, locked, lockedBy = 'the app', onCreated, draft: savedDr
             type,
             ...(keepPreset ? {} : {presetId, rules: presetRules(presetId, type === 'DAO_TYPE_STAKE' ? lockedStakingDenom : undefined)}),
         });
-        if (type === 'DAO_TYPE_STAKE' && sources.status === 'idle') {
+        if (type === 'DAO_TYPE_STAKE' && sources.status === 'idle' && !(subDao && draft.votersLater)) {
             setSources({status: 'loading'});
             setAttempt(a => a + 1);
         }
@@ -244,15 +463,24 @@ const Wizard = ({preset, locked, lockedBy = 'the app', onCreated, draft: savedDr
     const members = memberRows(draft.membersText);
     const parsed = rulesToConfig(draft.rules, ctx);
     const voters = stake ? 'voting power' : 'members';
+    const presetName = draft.presetId === 'custom' ? 'Custom rules' : DAO_RULE_PRESETS.find(p => p.id === draft.presetId)?.name ?? 'Custom rules';
+    // the rewards are read only when they are wanted (a SubDAO that starts with no voters never reads them)
+    const loadSources = () => {
+        if (sources.status !== 'idle') return;
+        setSources({status: 'loading'});
+        setAttempt(a => a + 1);
+    };
 
     const summaries: Record<CreateDaoStep, ReactNode> = {
         type: stake ? 'Stakers' : 'Member list',
         name: draft.name,
-        voters: stake
-            ? `${summary.count} reward${summary.count === 1 ? '' : 's'}${summary.stakingDenom ? ` staking ${denomTicker(summary.stakingDenom)}` : ''}`
-            : `${validMembers(draft.membersText).length} members`,
+        voters: noVoters
+            ? 'None yet'
+            : stake
+                ? `${summary.count} reward${summary.count === 1 ? '' : 's'}${summary.stakingDenom ? ` staking ${denomTicker(summary.stakingDenom)}` : ''}`
+                : `${validMembers(draft.membersText).length} members`,
         admin: draft.adminChoice === 'voters' ? 'Nobody: its voters decide' : draft.adminChoice === 'me' ? 'You, for now' : draft.adminAddress,
-        rules: 'config' in parsed ? rulesSentence(parsed.config, voters) : '',
+        rules: subDao ? presetName : 'config' in parsed ? rulesSentence(parsed.config, voters) : '',
         review: '',
     };
 
@@ -270,39 +498,21 @@ const Wizard = ({preset, locked, lockedBy = 'the app', onCreated, draft: savedDr
     }, [services, adminTyped, adminValid]);
     const adminIsDao = adminValid && adminDao?.address === adminTyped ? adminDao.dao : null;
 
-    const {tx} = useBZETx();
-    const {submit, check, status, error: submitError, txHash} = useCreateDao({tx, fetchTxEvents: services.fetchTxEvents, getTxLanding: services.getTxLanding});
-    const fee = params.dao_creation_fee;
-    const hasFee = /[1-9]/.test(fee.amount);
-    const gas = useGasFeeEstimate('create-dao');
-    const estimate = useFeeEstimate(hasFee ? {denom: fee.denom, amount: fee.amount} : undefined, {gasFee: gas.estimate});
-    const {denom: txFeeDenom} = useTxFeeDenom();
-    // what the chain will really take (fee token or BZE) and the balance it is taken from
-    const payDenom = estimate.resolvedFee?.denom ?? fee.denom;
-    const {balance} = useBalance(payDenom);
-    const feeText = daoCreationFeeText({fee, destination: params.dao_creation_fee_destination, txFeeDenom, decimalsOf: denomDecimals, tickerOf: denomTicker});
-    const cannotPay = hasFee && !estimate.isLoading && estimate.method === 'insufficient';
-
-    const finish = (result: {status: string; created?: DaoCreated}) => {
-        // the DAO exists, so the draft is spent, whether or not its id could be read
-        if (result.status === 'created' || result.status === 'unread') onDraftChange?.(undefined);
-        if (result.status === 'created' && result.created) onCreated(result.created);
-    };
-    const create = async () => {
-        const built = buildCreateDaoFromDraft(draft, ctx);
-        if ('error' in built) return;
-        finish(await submit(built.msg));
-    };
-
     const reviewError = errorOf('review');
     const denoms = [...new Set([nativeDenom, ...(stakingDenom ? [stakingDenom] : []), ...(stake && lockedStakingDenom ? [lockedStakingDenom] : [])])];
-    const done = status === 'created' || status === 'unread' || status === 'pending';
+    const parentName = subDao?.parent.name ?? '';
 
     return (
-        <Flex direction="column" gap="12px" data-testid="create-dao-flow">
-            {CREATE_DAO_STEPS.map((s, i) => {
+        <Flex direction="column" gap="12px" data-testid="create-dao-flow" data-mode={subDao ? 'subdao' : 'wallet'}>
+            {subDao && (
+                <Flex align="center" gap="10px" p="10px 14px" borderRadius="hg.md" bg="hg.inset" borderWidth="1px" borderColor="hg.hairline" fontSize="14px" data-testid="subdao-run-by">
+                    <chakra.span>Run by <strong>{parentName}</strong></chakra.span>
+                    <InfoTip label="About Run by" align="start" testId="subdao-run-by-tip">{`${parentName}'s proposals act for it, without its own vote. Hand it to its voters later from Manage.`}</InfoTip>
+                </Flex>
+            )}
+            {steps.map((s, i) => {
                 const state = stateOf(s);
-                const common = {n: i + 1, title: STEP_TITLES[s], state, summary: summaries[s], onEdit: done ? undefined : () => goTo(s)};
+                const common = {n: i + 1, total: steps.length, title: STEP_TITLES[s], state, summary: summaries[s], onEdit: done ? undefined : () => goTo(s)};
                 if (s === 'type') {
                     return (
                         <StepCard key={s} {...common} locked={locked?.type ? lockedBy : undefined}>
@@ -341,8 +551,19 @@ const Wizard = ({preset, locked, lockedBy = 'the app', onCreated, draft: savedDr
                     return (
                         <StepCard key={s} {...common}>
                             <chakra.h2 m="0" fontSize="22px" fontWeight="700">{stake ? 'Whose stake votes?' : 'Who are the members?'}</chakra.h2>
+                            {stake && subDao && (
+                                <Flex direction="column" gap="10px" role="radiogroup" aria-label="Voters">
+                                    <Choice type="radio" name="subdao-voters" testId="voters-later" checked={noVoters} onChange={() => patch({votersLater: true})} title={`None yet, ${parentName} runs it`} badge="Default">
+                                        Add voters later by proposal.
+                                    </Choice>
+                                    <Choice type="radio" name="subdao-voters" testId="voters-now" checked={!noVoters} onChange={() => { patch({votersLater: false}); loadSources(); }} title="Pick staking rewards now">
+                                        Same picker as in the Factory.
+                                    </Choice>
+                                </Flex>
+                            )}
                             {stake ? (
-                                sources.status === 'loading' ? <Shimmer h="160px" borderRadius="16px" aria-hidden/>
+                                noVoters ? null
+                                : sources.status === 'loading' || sources.status === 'idle' ? <Shimmer h="160px" borderRadius="16px" aria-hidden/>
                                 : sources.status === 'error'
                                     ? <Notice status="danger" title="Could not read the rewards">{sources.message}{' '}
                                         <Button size="xs" variant="outline" onClick={() => { setSources({status: 'loading'}); setAttempt(a => a + 1); }}>Retry</Button></Notice>
@@ -357,7 +578,13 @@ const Wizard = ({preset, locked, lockedBy = 'the app', onCreated, draft: savedDr
                                     />
                             ) : (
                                 <>
-                                    <Field label="Members" hint={`One address per line, or paste a list. Up to ${params.max_static_members} members. You are added first; remove yourself if you only set it up.`}>
+                                    <Field
+                                        label="Members"
+                                        hint={subDao
+                                            ? `One address per line, or paste a list. At least one member, up to ${params.max_static_members}.`
+                                            : `One address per line, or paste a list. Up to ${params.max_static_members} members. You are added first; remove yourself if you only set it up.`}
+                                        tip={subDao ? 'The chain needs at least one member for a member list, even when another DAO runs it. A Stakers SubDAO can start with none.' : undefined}
+                                    >
                                         <TextArea rows={6} value={draft.membersText} onChange={(e) => patch({membersText: e.target.value})} placeholder="bze1…" style={{fontFamily: 'monospace'}} aria-label="Members"/>
                                     </Field>
                                     <chakra.label fontSize="13px" color="fg.muted">
@@ -436,15 +663,23 @@ const Wizard = ({preset, locked, lockedBy = 'the app', onCreated, draft: savedDr
                 const config = 'config' in parsed ? parsed.config : undefined;
                 const money = config ? describeProposalMoney(config, {decimalsOf: denomDecimals, tickerOf: denomTicker}) : {cost: '', deposit: ''};
                 const freeWarning = config ? freeProposalsWarning(config, params.max_open_proposals) : null;
+                const end = finish({draft, ctx, reviewError, back});
+                const shortMember = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
                 const rowsText: [string, ReactNode][] = [
                     ['Type', stake ? 'Stakers: voting power = stake' : 'Member list: one vote per member'],
                     ['Name', draft.name],
                     ...(draft.description ? [['Description', <chakra.span key="d" whiteSpace="pre-wrap">{draft.description}</chakra.span>] as [string, ReactNode]] : []),
-                    ['Voters', stake
-                        ? `${summary.count} reward${summary.count === 1 ? '' : 's'}${summary.stakingDenom ? ` staking ${denomTicker(summary.stakingDenom)}` : ''}${summary.count === 0 ? ': to be set up later' : ''}`
-                        : `${validMembers(draft.membersText).length}: ${validMembers(draft.membersText).map(a => a.toLowerCase() === creator.toLowerCase() ? 'you' : `${a.slice(0, 6)}…${a.slice(-4)}`).join(', ')}`],
-                    ['Admin', draft.adminChoice === 'voters' ? 'None: the DAO governs itself' : adminIsDao ? `DAO #${adminIsDao.id} · ${adminIsDao.name}` : adminOf(draft, creator) === creator ? 'You' : adminOf(draft, creator)],
-                    ['Rules', config ? rulesSentence(config, voters) : ''],
+                    ['Voters', noVoters
+                        ? `None yet, ${parentName} runs it`
+                        : stake
+                            ? `${summary.count} reward${summary.count === 1 ? '' : 's'}${summary.stakingDenom ? ` staking ${denomTicker(summary.stakingDenom)}` : ''}${summary.count === 0 ? ': to be set up later' : ''}`
+                            : `${validMembers(draft.membersText).length}: ${validMembers(draft.membersText).map(a => !subDao && a.toLowerCase() === creator.toLowerCase() ? 'you' : shortMember(a)).join(', ')}`],
+                    subDao
+                        ? ['Run by', parentName]
+                        : ['Admin', draft.adminChoice === 'voters' ? 'None: the DAO governs itself' : adminIsDao ? `DAO #${adminIsDao.id} · ${adminIsDao.name}` : adminOf(draft, creator) === creator ? 'You' : adminOf(draft, creator)],
+                    ['Rules', !config ? '' : subDao
+                        ? <chakra.span key="r" display="inline-flex" alignItems="center" gap="6px">{presetName}<InfoTip label="About the rules" align="start">{rulesSentence(config, voters)}</InfoTip></chakra.span>
+                        : rulesSentence(config, voters)],
                     ['Proposals', draft.rules.openSubmission ? 'Anyone can submit' : stake ? 'Stakers only' : 'Members only'],
                     ...(config ? ([['Proposal cost', money.cost], ['Proposal deposit', money.deposit]] as [string, ReactNode][]) : []),
                 ];
@@ -459,40 +694,10 @@ const Wizard = ({preset, locked, lockedBy = 'the app', onCreated, draft: savedDr
                                 </Flex>
                             ))}
                         </chakra.dl>
-                        <Flex direction="column" gap="8px" p="16px" borderRadius="hg.md" bg="hg.inset" data-testid="review-fee">
-                            <chakra.span fontSize="12px" fontWeight="700" letterSpacing="0.12em" textTransform="uppercase" color="fg.muted">What leaves your wallet</chakra.span>
-                            {hasFee && <FeeEstimateRow txKind="create-dao" fee={{denom: fee.denom, amount: fee.amount}} label="Creation fee" description={`A one-time payment to create the DAO. It ${feeText.destination}.`}/>}
-                            <chakra.span fontSize="14px" data-testid="fee-amount">{hasFee ? <><strong>{feeText.amount}</strong>, {feeText.destination}</> : 'No creation fee'}</chakra.span>
-                            {hasFee && <chakra.span fontSize="13px" color="fg.muted">Paid in: {feeText.paidIn} {feeText.transferFeeNote}</chakra.span>}
-                            <chakra.span fontSize="14px" data-testid="fee-balance">
-                                You hold {prettyAmount(uAmountToBigNumberAmount(balance.amount, denomDecimals(payDenom)))} {denomTicker(payDenom)}{' '}
-                                {hasFee && (cannotPay ? <chakra.span color="hg.danger">not enough</chakra.span> : <chakra.span color="hg.success">✓ enough</chakra.span>)}
-                            </chakra.span>
-                        </Flex>
+                        {end.fee}
                         {freeWarning && <Notice status="warning" title="Free proposals">{freeWarning}</Notice>}
                         <Notice status="info">Permanent: the DAO, its address and its type can never be deleted. Members, rules and admin can change later by proposal.</Notice>
-                        {status === 'unread' && (
-                            <Notice status="success" title="The DAO was created">
-                                The transaction went through, but its number could not be read.{' '}
-                                {txHash && <a href={getExplorerTxURL(txHash)} target="_blank" rel="noreferrer">View the transaction</a>} Find the DAO in the list of all DAOs.
-                            </Notice>
-                        )}
-                        {status === 'pending' && (
-                            <Notice status="warning" title="Waiting for the chain">
-                                The transaction was sent but is not confirmed yet. It may still land, so it cannot be sent again.{' '}
-                                {txHash && <><a href={getExplorerTxURL(txHash)} target="_blank" rel="noreferrer">View the transaction</a>{' '}</>}
-                                <Button size="xs" variant="outline" onClick={async () => finish(await check())} data-testid="check-tx">Check again</Button>
-                                {submitError && <><br/>{submitError}</>}
-                            </Notice>
-                        )}
-                        {status === 'failed' && submitError && <Notice status="danger" title="The DAO was not created" >{submitError}</Notice>}
-                        <Nav
-                            onBack={done ? undefined : back}
-                            onNext={create}
-                            nextLabel={status === 'signing' ? 'Waiting for your wallet…' : `Create DAO${hasFee ? ` · pay ${feeText.amount}` : ''}`}
-                            error={reviewError}
-                            disabled={status === 'signing' || done || cannotPay}
-                        />
+                        {end.footer}
                     </StepCard>
                 );
             })}

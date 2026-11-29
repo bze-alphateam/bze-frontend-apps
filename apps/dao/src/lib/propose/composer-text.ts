@@ -1,5 +1,5 @@
 import type {Dao, DaoCoin} from '@bze/bze-ui-kit';
-import type {MsgAction} from '../proposal-describe';
+import {subDaoSummary, type MsgAction} from '../proposal-describe';
 import {shortAddress} from '../format';
 
 const n = (value: number): string => value.toLocaleString('en-US');
@@ -99,6 +99,8 @@ export function cardDetail(action: MsgAction, ctx: CardTextContext): Segment[] {
             return [{text: 'Become the admin of '}, {text: ctx.daoName(action.daoId), strong: true}];
         case 'admin_execute':
             return [{text: plural(action.actions.length, 'action'), strong: true}, {text: ` as ${ctx.daoName(action.daoId)}`}];
+        case 'create_sub_dao':
+            return [{text: action.name, strong: true}, {text: ` · ${subDaoSummary(action)}`}];
         case 'other':
             return [{text: action.title, strong: true}];
     }

@@ -113,6 +113,40 @@ describe("WhatItDoes", () => {
     });
 });
 
+describe("WhatItDoes: a SubDAO", () => {
+    const ctx = {formatCoin: (c: {amount: string; denom: string}) => `${c.amount} ${c.denom}`, nameOf: (a: string) => (a === "bze1dao" ? "Hive Council" : undefined), daoOf: () => undefined};
+    const create: MsgAction = {type: "create_sub_dao", parent: "bze1dao", name: "Bounty Board", daoType: "DAO_TYPE_STAKE", members: 0, sources: 0, rules: "Simple majority"};
+    const fee = "50,000 BZE from the treasury; it is burned";
+
+    it("before it runs: Creates SubDAO <name>, its summary, who runs it and the fee", () => {
+        wrap(<WhatItDoes actions={[create]} raw={[]} memberCount={null} voting subDaos={{state: "pending", fee}} {...ctx} />);
+        expect(screen.getByTestId("action-title")).toHaveTextContent("Creates SubDAO Bounty Board");
+        expect(screen.getByTestId("sub-dao-summary")).toHaveTextContent("Stakers · no voters yet · Simple majority · run by Hive Council");
+        expect(screen.getByTestId("sub-dao-fee")).toHaveTextContent("Fee: 50,000 BZE from the treasury; it is burned");
+        expect(screen.queryByTestId("sub-dao-done")).toBeNull();
+    });
+
+    it("after it runs: Created SubDAO <name>, linked to the new DAO, with Done", () => {
+        const second: MsgAction = {...create, name: "Grants Desk"};
+        wrap(<WhatItDoes actions={[create, {type: "update_members", add: ["bze1a"], remove: []}, second]} raw={[]} memberCount={null} voting={false} subDaos={{state: "executed", fee, created: [{id: "21"}, null]}} {...ctx} />);
+        const [first, , last] = screen.getAllByTestId("action");
+        expect(within(first).getByTestId("action-title")).toHaveTextContent("Created SubDAO Bounty Board");
+        expect(within(first).getByTestId("created-sub-dao-link")).toHaveAttribute("href", "/dao/21");
+        expect(within(first).getByTestId("sub-dao-done")).toHaveTextContent("Done");
+        expect(within(first).getByTestId("sub-dao-created")).toHaveTextContent("Now listed under SubDAOs on Hive Council's Overview.");
+        // the second one could not be found: no link
+        expect(within(last).getByTestId("action-title")).toHaveTextContent("Created SubDAO Grants Desk");
+        expect(within(last).queryByTestId("created-sub-dao-link")).toBeNull();
+        expect(within(last).getByTestId("sub-dao-created")).toHaveTextContent("Find it under SubDAOs on Hive Council's Overview.");
+    });
+
+    it("when it failed: Not run", () => {
+        wrap(<WhatItDoes actions={[create]} raw={[]} memberCount={null} voting={false} subDaos={{state: "failed", fee}} {...ctx} />);
+        expect(screen.getByTestId("action-title")).toHaveTextContent("Creates SubDAO Bounty Board");
+        expect(screen.getByTestId("sub-dao-not-run")).toHaveTextContent("Not run");
+    });
+});
+
 describe("TimelinePanel and MoneyPanel", () => {
     it("the timeline: Submitted by the proposer with its block, the next step marked, the settle and the retry window still to come", () => {
         wrap(<TimelinePanel data={dataOf({msgs: [{"@type": "/cosmos.bank.v1beta1.MsgSend"}] as never})} nowMs={NOW} />);

@@ -1,11 +1,19 @@
 import {ACCEPT_ID} from '@/lib/actions/admin';
+import {CREATE_SUB_DAO_ID} from '@/lib/actions/create-sub-dao';
 import {SUB_ADMIN_ID, SUB_EXECUTE_ID} from '@/lib/actions/sub-dao';
 
-/** The picker's groups, by entry id; an entry in none of them goes to the first. */
+export const SUBDAOS_GROUP = 'SubDAOs';
+export const OTHER_DAOS_GROUP = 'Other DAOs';
+
+/**
+ * The picker's groups, by entry id; an entry in none of them goes to the first. SubDAOs: "Create a SubDAO", then one
+ * "Manage <name> (SubDAO)" row per SubDAO. Other DAOs: one Accept row per nomination (hidden when there is none).
+ */
 export const PICKER_GROUPS: {title: string; ids: readonly string[]}[] = [
     {title: 'Basics', ids: ['pay', 'custom']},
     {title: 'This DAO', ids: ['update-metadata', 'update-rules', 'update-members', 'update-electorate', 'nominate-admin', 'withdraw-nomination']},
-    {title: 'Other DAOs', ids: [ACCEPT_ID, SUB_ADMIN_ID, SUB_EXECUTE_ID]},
+    {title: SUBDAOS_GROUP, ids: [CREATE_SUB_DAO_ID, SUB_ADMIN_ID, SUB_EXECUTE_ID]},
+    {title: OTHER_DAOS_GROUP, ids: [ACCEPT_ID]},
 ];
 
 export const SUB_IDS: readonly string[] = [SUB_ADMIN_ID, SUB_EXECUTE_ID];
