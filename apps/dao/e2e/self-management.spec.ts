@@ -56,16 +56,23 @@ test.describe("members", () => {
         await add(page, "update-members");
 
         await expect(page.getByTestId("action-editor")).toContainText("MsgUpdateMembers · member lists only");
-        await page.getByTestId("members-add").fill(WALLET);
-        await expect(page.getByTestId("action-error")).toContainText("is already a member");
+        // one row to start with, set to Add
+        await expect(page.getByTestId(/^member-row-\d+$/)).toHaveCount(1);
+        await expect(page.getByTestId("member-row-kind-0")).toHaveValue("add");
+        await page.getByTestId("member-row-address-0").fill(WALLET);
+        await expect(page.getByTestId("member-row-error-0")).toHaveText("Already a member.");
 
-        await page.getByTestId("members-add").fill(STRANGER);
-        await page.getByTestId("members-remove").fill(STRANGER);
-        await expect(page.getByTestId("action-error")).toContainText("both added and removed");
+        await page.getByTestId("member-row-address-0").fill(STRANGER);
+        await page.getByTestId("member-row-add").click();
+        await page.getByTestId("member-row-kind-1").selectOption("remove");
+        await page.getByTestId("member-row-address-1").fill(STRANGER);
+        await expect(page.getByTestId("member-row-error-1")).toHaveText("This address is already in another row.");
 
-        await page.getByTestId("members-remove").fill("");
+        await page.getByTestId("member-row-remove-1").click();
+        await expect(page.getByTestId(/^member-row-\d+$/)).toHaveCount(1);
         await expect(page.getByTestId("action-error")).toHaveCount(0);
-        await expect(page.getByTestId("members-result")).toContainText("Result: 3 members (1 to 128).");
+        await expect(page.getByTestId("member-row-error-0")).toHaveCount(0);
+        await expect(page.getByTestId("members-result")).toHaveText("Result: 3 members (1–128)");
         await expect(page.getByTestId("action-warning")).toContainText("only on proposals submitted after");
         await commit(page);
 
@@ -79,7 +86,11 @@ test.describe("members", () => {
     test("removing every member is refused", async ({page}) => {
         await openComposer(page);
         await add(page, "update-members");
-        await page.getByTestId("members-remove").fill(`${WALLET}\nbze1qqq3kg3fxqmnu32v2ddxz6r0we7cfzujuzps7g`);
+        await page.getByTestId("member-row-kind-0").selectOption("remove");
+        await page.getByTestId("member-row-address-0").fill(WALLET);
+        await page.getByTestId("member-row-add").click();
+        await page.getByTestId("member-row-kind-1").selectOption("remove");
+        await page.getByTestId("member-row-address-1").fill("bze1qqq3kg3fxqmnu32v2ddxz6r0we7cfzujuzps7g");
         await expect(page.getByTestId("action-error")).toContainText("at least one member");
     });
 });
@@ -108,8 +119,11 @@ test.describe("rename and rules", () => {
         await openComposer(page);
         await add(page, "update-rules");
 
-        await expect(page.getByTestId("rules-note")).toContainText("Prefilled with today's rules");
-        await expect(page.getByTestId("action-editor")).toContainText("Proposals already open keep the rules they started with.");
+        await expect(page.getByTestId("rules-note")).toHaveCount(0);
+        await expect(page.getByTestId("rules-sentence")).toHaveCount(0);
+        await expect(page.getByTestId("rules-applies")).toHaveText("Applies to proposals submitted after this one passes.");
+        await page.getByRole("button", {name: "About Quorum (% of all voting power)"}).click();
+        await expect(page.getByTestId("rules-form").getByRole("status")).toHaveText("Share of all members that must vote.");
         await page.getByTestId("rules-form").locator("input[inputmode=decimal]").first().fill("0");
         await expect(page.getByTestId("action-error")).toContainText("quorum must be above 0%");
 

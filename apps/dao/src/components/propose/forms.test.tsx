@@ -1,0 +1,183 @@
+import {useState} from "react";
+import {describe, expect, it, vi} from "vitest";
+import {fireEvent, render, screen} from "@testing-library/react";
+import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
+import {ctxWith, DAO_ADDRESS, FOURTH, OTHER, THIRD, WALLET} from "@/test/composer-fixtures";
+import {membersEntry} from "@/lib/actions/members";
+import {rulesEntry} from "@/lib/actions/rules";
+import type {ActionContext, ActionFields} from "@/lib/actions/types";
+import {MembersForm, RulesForm} from "./forms";
+
+// DAO members: WALLET and OTHER
+
+/** A form as the composer drives it: the fields live in state, and every change is reported. */
+const Harness = ({form: Form, initial, ctx, onFields}: {
+    form: typeof MembersForm;
+    initial: ActionFields;
+    ctx: ActionContext;
+    onFields?: (fields: ActionFields) => void;
+}) => {
+    const [fields, setFields] = useState(initial);
+    return (
+        <ChakraProvider value={defaultSystem}>
+            <Form
+                fields={fields}
+                onChange={(next) => { setFields(next); onFields?.(next); }}
+                ctx={ctx}
+                error={membersEntry.validate(fields, ctx)}
+                renderActions={() => null}
+            />
+        </ChakraProvider>
+    );
+};
+
+const renderMembers = (initial: ActionFields = {add: "", remove: ""}, ctx = ctxWith()) => {
+    const onFields = vi.fn();
+    const view = render(<Harness form={MembersForm} initial={initial} ctx={ctx} onFields={onFields} />);
+    return {...view, onFields, last: () => onFields.mock.lastCall?.[0] as ActionFields};
+};
+
+const rows = () => screen.queryAllByTestId(/^member-row-\d+$/);
+const typeAddress = (i: number, value: string) => fireEvent.change(screen.getByTestId(`member-row-address-${i}`), {target: {value}});
+const pickKind = (i: number, value: "add" | "remove") => fireEvent.change(screen.getByTestId(`member-row-kind-${i}`), {target: {value}});
+const kindOf = (i: number) => (screen.getByTestId(`member-row-kind-${i}`) as HTMLSelectElement).value;
+const addressOf = (i: number) => (screen.getByTestId(`member-row-address-${i}`) as HTMLInputElement).value;
+
+describe("the members form: one row per address", () => {
+    it("starts with one empty Add row, mono with the bze1… placeholder", () => {
+        renderMembers();
+        expect(rows()).toHaveLength(1);
+        expect(kindOf(0)).toBe("add");
+        expect(addressOf(0)).toBe("");
+        expect(screen.getByTestId("member-row-address-0").getAttribute("placeholder")).toBe("bze1…");
+        expect(screen.queryByRole("textbox", {name: /^Add$|^Remove$/})).toBeNull();
+    });
+
+    it("adds a row with + Add another, and an empty row stays out of the lists", () => {
+        const {last} = renderMembers();
+        typeAddress(0, THIRD);
+        fireEvent.click(screen.getByTestId("member-row-add"));
+        expect(rows()).toHaveLength(2);
+        expect(kindOf(1)).toBe("add");
+        expect(last()).toEqual({add: THIRD, remove: ""});
+
+        typeAddress(1, FOURTH);
+        expect(last()).toEqual({add: `${THIRD}\n${FOURTH}`, remove: ""});
+    });
+
+    it("removes a row, and removing the last one leaves one empty Add row", () => {
+        const {last} = renderMembers({add: `${THIRD}\n${FOURTH}`, remove: ""});
+        expect(rows()).toHaveLength(2);
+        fireEvent.click(screen.getByTestId("member-row-remove-0"));
+        expect(rows()).toHaveLength(1);
+        expect(addressOf(0)).toBe(FOURTH);
+        expect(last()).toEqual({add: FOURTH, remove: ""});
+
+        fireEvent.click(screen.getByTestId("member-row-remove-0"));
+        expect(rows()).toHaveLength(1);
+        expect(kindOf(0)).toBe("add");
+        expect(addressOf(0)).toBe("");
+        expect(last()).toEqual({add: "", remove: ""});
+    });
+
+    it("switching a row to Remove moves its address to the remove list", () => {
+        const {last} = renderMembers();
+        typeAddress(0, OTHER);
+        pickKind(0, "remove");
+        expect(last()).toEqual({add: "", remove: OTHER});
+        expect(screen.queryByTestId("member-row-error-0")).toBeNull();
+    });
+
+    it.each([
+        ["an invalid address", "add" as const, "cosmos1abc", "Not a valid BZE address."],
+        ["Remove of someone who isn't a member", "remove" as const, THIRD, "Not a member."],
+        ["Add of someone who already is", "add" as const, WALLET, "Already a member."],
+        ["Add of the DAO itself", "add" as const, DAO_ADDRESS, "The DAO cannot be a member of itself."],
+    ])("shows %s under that row", (_, kind, address, message) => {
+        renderMembers();
+        pickKind(0, kind);
+        typeAddress(0, address);
+        expect(screen.getByTestId("member-row-error-0").textContent).toBe(message);
+        // the row says it: the same problem is not repeated under the form
+        expect(screen.queryByTestId("action-error")).toBeNull();
+    });
+
+    it("shows the same address twice under the second row, whatever its kind", () => {
+        renderMembers();
+        typeAddress(0, THIRD);
+        fireEvent.click(screen.getByTestId("member-row-add"));
+        pickKind(1, "remove");
+        typeAddress(1, THIRD.toUpperCase());
+        expect(screen.queryByTestId("member-row-error-0")).toBeNull();
+        expect(screen.getByTestId("member-row-error-1").textContent).toBe("This address is already in another row.");
+    });
+
+    it("keeps the form's other problems under the form", () => {
+        renderMembers({add: "", remove: `${WALLET}\n${OTHER}`});
+        expect(screen.getByTestId("action-error").textContent).toMatch(/at least one member/);
+    });
+
+    it("reads a restored draft back as rows, adds first", () => {
+        const {onFields} = renderMembers({add: `${THIRD}, ${FOURTH}`, remove: OTHER});
+        expect(rows()).toHaveLength(3);
+        expect([kindOf(0), kindOf(1), kindOf(2)]).toEqual(["add", "add", "remove"]);
+        expect([addressOf(0), addressOf(1), addressOf(2)]).toEqual([THIRD, FOURTH, OTHER]);
+        expect(onFields).not.toHaveBeenCalled();
+    });
+
+    it("reads the Leave shortcut draft as one Remove row with the wallet", () => {
+        renderMembers({add: "", remove: WALLET});
+        expect(rows()).toHaveLength(1);
+        expect(kindOf(0)).toBe("remove");
+        expect(addressOf(0)).toBe(WALLET);
+        expect(screen.queryByTestId("member-row-error-0")).toBeNull();
+    });
+
+    it("rows round-trip to the draft's two lists, which the action builds from", () => {
+        const {last} = renderMembers({add: "", remove: WALLET});
+        fireEvent.click(screen.getByTestId("member-row-add"));
+        typeAddress(1, THIRD);
+        expect(last()).toEqual({add: THIRD, remove: WALLET});
+        expect(membersEntry.build(last(), ctxWith()).value).toMatchObject({add: [THIRD], remove: [WALLET]});
+    });
+
+    it("shows a short result line, the vote rules behind its tip", () => {
+        renderMembers({add: THIRD, remove: ""});
+        expect(screen.getByTestId("members-result").textContent).toBe("Result: 3 members (1–128)");
+        const tip = screen.getByRole("button", {name: "About member changes"});
+        expect(screen.queryByRole("status")).toBeNull();
+        fireEvent.click(tip);
+        const text = screen.getByRole("status").textContent ?? "";
+        expect(text).toContain("votes on open proposals drop to 0");
+        expect(text).toContain("vote only on proposals submitted after they join");
+    });
+
+    it("says 1 member in the singular", () => {
+        renderMembers({add: "", remove: WALLET});
+        expect(screen.getByTestId("members-result").textContent).toBe("Result: 1 member (1–128)");
+    });
+});
+
+describe("the change-the-rules form", () => {
+    const renderRules = () => render(
+        <ChakraProvider value={defaultSystem}>
+            <RulesForm fields={rulesEntry.initialFields(ctxWith())} onChange={vi.fn()} ctx={ctxWith()} renderActions={() => null} />
+        </ChakraProvider>,
+    );
+
+    it("has no intro note and one short faint line on when the rules apply", () => {
+        renderRules();
+        expect(screen.queryByTestId("rules-note")).toBeNull();
+        expect(document.body.textContent).not.toContain("Prefilled with today");
+        expect(document.body.textContent).not.toContain("Proposals already open keep the rules");
+        expect(screen.getByTestId("rules-applies").textContent).toBe("Applies to proposals submitted after this one passes.");
+        expect(screen.queryByTestId("rules-sentence")).toBeNull();
+    });
+
+    it("its explanations open on click", () => {
+        renderRules();
+        const tip = screen.getByRole("button", {name: "About Quorum (% of all voting power)"});
+        fireEvent.click(tip);
+        expect(screen.getByRole("status").textContent).toBe("Share of all members that must vote.");
+    });
+});

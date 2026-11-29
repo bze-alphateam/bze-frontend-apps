@@ -1,14 +1,15 @@
 'use client';
 
-import type {ReactNode} from 'react';
+import {useState, type ReactNode} from 'react';
 import {chakra, Field, Flex, Input, NativeSelect, Textarea} from '@chakra-ui/react';
+import {LuPlus, LuX} from 'react-icons/lu';
 import {
-    DAO_MAX_NAME_BYTES, Notice, utf8Length, DaoRulesForm, DaoSourcePicker, daoSourceRows, rulesFromConfig, summarizeDaoElectorate, toggleDaoSource,
+    DAO_MAX_NAME_BYTES, InfoTip, Notice, utf8Length, DaoRulesForm, DaoSourcePicker, daoSourceRows, rulesFromConfig, summarizeDaoElectorate, toggleDaoSource,
     type DaoRulePresetId, type DaoRulesDraft, type DaoStakeSource,
 } from '@bze/bze-ui-kit';
 import {electorateOf, electorateToFields} from '@/lib/actions/electorate';
 import {rulesFromFields, rulesToFields} from '@/lib/actions/rules';
-import {memberLists} from '@/lib/actions/members';
+import {emptyMemberRow, memberLists, memberRowErrors, memberRowsFrom, memberRowsToFields, rowsMatchFields, type MemberRow, type MemberRowKind} from '@/lib/actions/members';
 import {innerFromField, SUB_ADMIN_MODES, subContext, type SubAdminMode} from '@/lib/actions/sub-dao';
 import {bytesLine} from '@/lib/propose/composer-text';
 import {NeutralNote} from './neutral-note';
@@ -88,7 +89,6 @@ export const RulesForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
 
     return (
         <Flex direction="column" gap="12px">
-            <Note testId="rules-note">Prefilled with today&apos;s rules; the same form as creation. The whole set is sent, and the action card lists only what changes.</Note>
             {read.ok ? (
                 <DaoRulesForm
                     presetId={read.presetId}
@@ -108,33 +108,108 @@ export const RulesForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
                     <chakra.button type="button" color="hg.link" fontWeight="600" cursor="pointer" onClick={() => onChange(rulesToFields('custom', rulesFromConfig(ctx.dao.config, decimalsOf)))} data-testid="rules-reset">Start again</chakra.button>
                 </Flex>
             )}
-            <NeutralNote>Proposals already open keep the rules they started with. The new rules apply to proposals submitted after this one passes.</NeutralNote>
+            <Faint testId="rules-applies">Applies to proposals submitted after this one passes.</Faint>
             <Problem error={error} />
         </Flex>
     );
 };
 
 export const MembersForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
+    // The rows are a view on the two newline-joined lists of the draft: they are kept while they say the same
+    // (an empty row has no place in the lists), and read again from the fields when those change elsewhere.
+    const [typed, setTyped] = useState<MemberRow[]>(() => memberRowsFrom(fields));
+    const rows = rowsMatchFields(typed, fields) ? typed : memberRowsFrom(fields);
+    const update = (next: MemberRow[]) => {
+        const kept = next.length > 0 ? next : [emptyMemberRow()];
+        setTyped(kept);
+        onChange({...fields, ...memberRowsToFields(kept)});
+    };
+    const patchRow = (i: number, patch: Partial<MemberRow>) => update(rows.map((r, j) => (j === i ? {...r, ...patch} : r)));
+    const rowErrors = memberRowErrors(rows, ctx);
+
     const {add, remove} = memberLists(fields);
     const now = new Set(ctx.dao.members.map((m) => m.toLowerCase()));
     add.forEach((a) => now.add(a.toLowerCase()));
     remove.forEach((r) => now.delete(r.toLowerCase()));
     return (
-        <Flex direction="column" gap="16px">
-            <chakra.div display="grid" gridTemplateColumns={{base: '1fr', md: 'repeat(2, minmax(0, 1fr))'}} gap="12px">
-                <Field.Root>
-                    <Field.Label {...label}>Add</Field.Label>
-                    <Textarea {...textareaProps} {...monoProps} rows={2} placeholder="bze1…" value={fields.add ?? ''} onChange={(e) => onChange({...fields, add: e.target.value})} data-testid="members-add" />
-                </Field.Root>
-                <Field.Root>
-                    <Field.Label {...label}>Remove</Field.Label>
-                    <Textarea {...textareaProps} {...monoProps} rows={2} placeholder="bze1…" value={fields.remove ?? ''} onChange={(e) => onChange({...fields, remove: e.target.value})} data-testid="members-remove" />
-                </Field.Root>
-            </chakra.div>
-            <Faint testId="members-result">
-                {`Result: ${now.size} member${now.size === 1 ? '' : 's'} (1 to ${ctx.params.max_static_members}). One address per line (commas and spaces also separate). Removed members' votes on proposals still in voting drop to 0 at once. Added members vote only on proposals submitted after they join.`}
-            </Faint>
-            <Problem error={error} />
+        <Flex direction="column" gap="12px">
+            <Flex direction="column" gap="10px" data-testid="member-rows">
+                {rows.map((row, i) => (
+                    <Flex key={i} direction="column" gap="4px" data-testid={`member-row-${i}`}>
+                        <Flex gap="8px" align="center">
+                            <NativeSelect.Root w="128px" flex="none">
+                                <NativeSelect.Field
+                                    {...inputProps}
+                                    value={row.kind}
+                                    onChange={(e) => patchRow(i, {kind: e.target.value as MemberRowKind})}
+                                    aria-label={`Row ${i + 1}: add or remove`}
+                                    data-testid={`member-row-kind-${i}`}
+                                >
+                                    <option value="add">Add</option>
+                                    <option value="remove">Remove</option>
+                                </NativeSelect.Field>
+                                <NativeSelect.Indicator />
+                            </NativeSelect.Root>
+                            <Input
+                                {...inputProps}
+                                {...monoProps}
+                                flex="1"
+                                minW="0"
+                                placeholder="bze1…"
+                                value={row.address}
+                                onChange={(e) => patchRow(i, {address: e.target.value})}
+                                aria-label={`Row ${i + 1}: address`}
+                                aria-invalid={rowErrors[i] ? true : undefined}
+                                data-testid={`member-row-address-${i}`}
+                            />
+                            <chakra.button
+                                type="button"
+                                flex="none"
+                                w="40px"
+                                h="40px"
+                                display="inline-flex"
+                                alignItems="center"
+                                justifyContent="center"
+                                borderRadius="10px"
+                                color="fg.muted"
+                                cursor="pointer"
+                                _hover={{color: 'fg', bg: 'hg.inset'}}
+                                aria-label={`Remove row ${i + 1}`}
+                                onClick={() => update(rows.filter((_, j) => j !== i))}
+                                data-testid={`member-row-remove-${i}`}
+                            >
+                                <LuX aria-hidden />
+                            </chakra.button>
+                        </Flex>
+                        {rowErrors[i] && (
+                            <chakra.span fontSize="12px" fontWeight="500" color="hg.danger.text" role="alert" data-testid={`member-row-error-${i}`}>{rowErrors[i]}</chakra.span>
+                        )}
+                    </Flex>
+                ))}
+            </Flex>
+            <chakra.button
+                type="button"
+                alignSelf="flex-start"
+                display="inline-flex"
+                alignItems="center"
+                gap="6px"
+                color="hg.link"
+                fontSize="14px"
+                fontWeight="600"
+                cursor="pointer"
+                onClick={() => update([...rows, emptyMemberRow()])}
+                data-testid="member-row-add"
+            >
+                <LuPlus aria-hidden /> Add another
+            </chakra.button>
+            <Flex align="center" gap="4px">
+                <Faint testId="members-result">{`Result: ${now.size} member${now.size === 1 ? '' : 's'} (1–${ctx.params.max_static_members})`}</Faint>
+                <InfoTip label="About member changes" testId="members-result-tip">
+                    Removed members&apos; votes on open proposals drop to 0. Added members vote only on proposals submitted after they join.
+                </InfoTip>
+            </Flex>
+            {/* a row's own problem shows under that row; the rest (no change, too many or too few members) here */}
+            {!rowErrors.some(Boolean) && <Problem error={error} />}
         </Flex>
     );
 };
