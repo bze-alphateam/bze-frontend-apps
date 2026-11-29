@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {describe, expect, it, vi} from "vitest";
-import {fireEvent, render, screen, waitFor} from "@testing-library/react";
+import {act, fireEvent, render, screen, waitFor} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {OTHER, THIRD} from "@/test/composer-fixtures";
 import type {DaoSearchAnswer, DaoSearchClient, FoundDao} from "@/lib/dao-search";
@@ -72,6 +72,25 @@ describe("the nominee field", () => {
     it("a restored nominee that is a DAO shows its name at once", async () => {
         render(<Harness search={client()} start={OTHER} />);
         expect(await screen.findByTestId("nominee-picked-name")).toHaveTextContent("Hive Council");
+    });
+
+    it("fast keystrokes search once, for the last text; a field that goes away mid-delay never searches", async () => {
+        vi.useFakeTimers();
+        try {
+            const search = client();
+            const view = render(<Harness search={search} />);
+            for (const text of ["hi", "hiv", "hive"]) fireEvent.change(screen.getByTestId("nominee"), {target: {value: text}});
+            await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+            expect(search.search).toHaveBeenCalledTimes(1);
+            expect(search.search).toHaveBeenCalledWith("hive");
+
+            fireEvent.change(screen.getByTestId("nominee"), {target: {value: "meadow"}});
+            view.unmount();
+            await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+            expect(search.search).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("with Scan down it says to paste the address", async () => {

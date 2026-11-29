@@ -1,5 +1,5 @@
 import type {Dao} from '@bze/bze-ui-kit';
-import {isNominationStale, type NominationChain} from './admin/nomination';
+import {isNominationStale, type NominationChain, type NominationDaoRef} from './admin/nomination';
 import type {MsgAction} from './proposal-describe';
 
 /** What telling a stale accept needs from the chain: the nominating DAO, and the reads of `isNominationStale`. */
@@ -10,8 +10,8 @@ export interface StaleAcceptDeps {
 
 /** A nomination that went out of date: the DAO that runs the nominating DAO (`parent`, who has to nominate again) and the one whose admin changed. */
 export interface StaleAccept {
-    parent: string;
-    changed: string;
+    parent: NominationDaoRef;
+    changed: NominationDaoRef;
 }
 
 /**
@@ -33,15 +33,16 @@ export async function loadStaleAccepts(deps: StaleAcceptDeps, status: string, ac
         }
         if (!nominating || nominating.pending_admin === '' || nominating.pending_admin !== accept.nominee) return;
         const staleness = await isNominationStale(deps.nominations, nominating);
-        if (staleness.stale) found.set(accept.daoId, {parent: staleness.parent.name, changed: staleness.changed.name});
+        if (staleness.stale) found.set(accept.daoId, {parent: staleness.parent, changed: staleness.changed});
     }));
     return found;
 }
 
 /** The failed card's text when an accept's nomination went out of date (F7): retrying cannot help. */
 export function staleRetryText(nominating: string, stale: StaleAccept): string {
-    const who = stale.changed === stale.parent ? `${stale.parent}, which runs ${nominating},` : `${stale.changed}, which controls ${stale.parent},`;
-    return `It passed, but the nomination went out of date: ${who} changed its admin. Retrying won't help; ${stale.parent} has to nominate again.`;
+    // by id: two DAOs may share a name
+    const who = stale.changed.id === stale.parent.id ? `${stale.parent.name}, which runs ${nominating},` : `${stale.changed.name}, which controls ${stale.parent.name},`;
+    return `It passed, but the nomination went out of date: ${who} changed its admin. Retrying won't help; ${stale.parent.name} has to nominate again.`;
 }
 
 /** Why Retry is off for such a proposal (decision 6). */

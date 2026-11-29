@@ -126,7 +126,7 @@ describe("WhatItDoes", () => {
         });
 
         it("a nomination that went out of date: a Stale pill, and what it would have done", () => {
-            wrap(<WhatItDoes actions={[accept]} raw={[]} memberCount={null} voting={false} staleAccepts={new Map([["9", {parent: "Meadow DAO", changed: "Meadow DAO"}]])} {...named} />);
+            wrap(<WhatItDoes actions={[accept]} raw={[]} memberCount={null} voting={false} staleAccepts={new Map([["9", {parent: {id: "12", name: "Meadow DAO"}, changed: {id: "12", name: "Meadow DAO"}}]])} {...named} />);
             expect(screen.getByTestId("accept-stale")).toHaveTextContent("Stale");
             expect(screen.getByTestId("accept-line")).toHaveTextContent("Hive Council's proposals would act for Wax Works, its treasury included.");
         });

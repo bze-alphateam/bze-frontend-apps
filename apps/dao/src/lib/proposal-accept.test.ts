@@ -26,7 +26,7 @@ const deps = (meadowSeq: string, over: Partial<StaleAcceptDeps> = {}, chain: Par
 
 describe("loadStaleAccepts", () => {
     it("finds a failed accept whose nomination went out of date: the DAO that runs the nominating DAO changed its admin", async () => {
-        expect(await loadStaleAccepts(deps("6"), "EXECUTION_FAILED", [accept])).toEqual(new Map([["9", {parent: "Meadow DAO", changed: "Meadow DAO"}]]));
+        expect(await loadStaleAccepts(deps("6"), "EXECUTION_FAILED", [accept])).toEqual(new Map([["9", {parent: {id: "12", name: "Meadow DAO"}, changed: {id: "12", name: "Meadow DAO"}}]]));
     });
 
     it("leaves a nomination that is still valid alone", async () => {
@@ -48,10 +48,15 @@ describe("loadStaleAccepts", () => {
 
 describe("staleRetryText", () => {
     it("says who changed its admin, that retrying won't help, and who has to nominate again", () => {
-        expect(staleRetryText("Pollen Fund", {parent: "Meadow DAO", changed: "Meadow DAO"}))
+        expect(staleRetryText("Pollen Fund", {parent: {id: "12", name: "Meadow DAO"}, changed: {id: "12", name: "Meadow DAO"}}))
             .toBe("It passed, but the nomination went out of date: Meadow DAO, which runs Pollen Fund, changed its admin. Retrying won't help; Meadow DAO has to nominate again.");
-        expect(staleRetryText("Pollen Fund", {parent: "Meadow DAO", changed: "Guild"}))
+        expect(staleRetryText("Pollen Fund", {parent: {id: "12", name: "Meadow DAO"}, changed: {id: "15", name: "Guild"}}))
             .toBe("It passed, but the nomination went out of date: Guild, which controls Meadow DAO, changed its admin. Retrying won't help; Meadow DAO has to nominate again.");
         expect(RETRY_OFF).toBe("Retry is off: it would fail the same way.");
+    });
+
+    it("tells two DAOs that share a name apart by id: the one above the parent is named as such", () => {
+        expect(staleRetryText("Pollen Fund", {parent: {id: "12", name: "Meadow DAO"}, changed: {id: "15", name: "Meadow DAO"}}))
+            .toBe("It passed, but the nomination went out of date: Meadow DAO, which controls Meadow DAO, changed its admin. Retrying won't help; Meadow DAO has to nominate again.");
     });
 });

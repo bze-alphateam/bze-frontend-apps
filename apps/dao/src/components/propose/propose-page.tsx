@@ -276,7 +276,8 @@ export const ProposePage = ({id, deps = liveDaoViewDeps, relationDeps = liveRela
     // what the actions need to know about the DAO's relations is read before the composer opens: a saved draft is checked against it once
     const dao = data?.state === 'ok' ? data.view.dao : null;
     const relations = useAsync(dao ? `${id}:${reload}:relations` : null, () => loadRelations(relationDeps, dao!, nominationChain));
-    const waitingForWallet = !address && typeof window !== 'undefined' && shortcutOf(window.location.search) !== null;
+    // a shortcut link (join / leave / accept) waits for a wallet: it prepares a proposal that wallet submits
+    const waitingForWallet = !address && typeof window !== 'undefined' && (shortcutOf(window.location.search) !== null || acceptShortcutOf(window.location.search) !== null);
 
     return (
         <DaoSearchProvider value={daoSearch}>

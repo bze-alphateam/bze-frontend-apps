@@ -322,6 +322,34 @@ describe("accepting a nomination", () => {
         }
     });
 
+    it("an accept link waits for a wallet: the connect state, no form and no toast", async () => {
+        nav.address = undefined;
+        window.history.replaceState(null, "", "/dao/4/propose?shortcut=accept&dao=9");
+        try {
+            renderPage(pageDao(), {nominating: [pollen], meadowSeq: "5"});
+            expect(await screen.findByTestId("shortcut-needs-wallet")).toBeTruthy();
+            expect(screen.queryByTestId("composer")).toBeNull();
+            expect(toast.info).not.toHaveBeenCalled();
+            expect(nav.replace).not.toHaveBeenCalled();
+        } finally {
+            window.history.replaceState(null, "", "/");
+        }
+    });
+
+    it("a saved draft wins over an accept link: no toast, and the link is said not to be applied", async () => {
+        window.localStorage.setItem("bze-dao:proposal-draft:4", JSON.stringify({v: 1, title: "Something else", summary: "", expedited: false, actions: [{type: "update-members", fields: {add: "", remove: WALLET}}]}));
+        window.history.replaceState(null, "", "/dao/4/propose?shortcut=accept&dao=9");
+        try {
+            renderPage(pageDao(), {nominating: [pollen], meadowSeq: "5"});
+            expect(await screen.findByTestId("draft-restored")).toHaveTextContent("so the shortcut you followed was not applied");
+            expect(screen.getByTestId("proposal-title")).toHaveValue("Something else");
+            expect(screen.getAllByTestId("action-card-title").map((t) => t.textContent)).not.toContain("Become the admin of Pollen Fund");
+            expect(toast.info).not.toHaveBeenCalled();
+        } finally {
+            window.history.replaceState(null, "", "/");
+        }
+    });
+
     it("an accept link for a stale or unknown nomination prefills nothing and says nothing", async () => {
         for (const link of ["/dao/4/propose?shortcut=accept&dao=9", "/dao/4/propose?shortcut=accept&dao=77"]) {
             toast.info.mockReset();

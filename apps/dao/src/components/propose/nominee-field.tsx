@@ -1,6 +1,6 @@
 'use client';
 
-import {createContext, useContext, useRef, useState, type ReactNode} from 'react';
+import {createContext, useContext, useEffect, useRef, useState, type ReactNode} from 'react';
 import {chakra, CloseButton, Flex, Input, type InputProps} from '@chakra-ui/react';
 import {LuSearch} from 'react-icons/lu';
 import {useAsync} from '@/hooks/useAsync';
@@ -39,6 +39,10 @@ export const NomineeField = ({value, onChange, inputStyle, placeholder = 'Search
     const [typed, setTyped] = useState(value);
     const [term, setTerm] = useState('');
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // a search still waiting for its delay never runs once the field is gone
+    useEffect(() => () => {
+        if (timer.current) clearTimeout(timer.current);
+    }, []);
 
     const address = value.trim();
     const lookup = !!search && /^bze1/i.test(address) && !noLookup.some((a) => a.toLowerCase() === address.toLowerCase());
