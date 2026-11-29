@@ -4,7 +4,7 @@ import {useState, type ReactNode} from 'react';
 import {chakra, Field, Flex, Input, NativeSelect, Textarea} from '@chakra-ui/react';
 import {LuPlus, LuX} from 'react-icons/lu';
 import {
-    DAO_MAX_NAME_BYTES, InfoTip, Notice, utf8Length, DaoRulesForm, DaoSourcePicker, daoSourceRows, rulesFromConfig, summarizeDaoElectorate, toggleDaoSource,
+    canonicalAddress, DAO_MAX_NAME_BYTES, InfoTip, Notice, parseMemberTokens, utf8Length, DaoRulesForm, DaoSourcePicker, daoSourceRows, rulesFromConfig, summarizeDaoElectorate, toggleDaoSource,
     type DaoRulePresetId, type DaoRulesDraft, type DaoStakeSource,
 } from '@bze/bze-ui-kit';
 import {electorateOf, electorateToFields} from '@/lib/actions/electorate';
@@ -114,28 +114,44 @@ export const RulesForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
     );
 };
 
+/** A row of the form with its own React key, kept while the row lives (a removed row never hands its key on to the next). */
+type KeyedRow = MemberRow & {id: number};
+let lastRowId = 0;
+const keyed = (row: MemberRow): KeyedRow => ({...row, id: ++lastRowId});
+
 export const MembersForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
     // The rows are a view on the two newline-joined lists of the draft: they are kept while they say the same
     // (an empty row has no place in the lists), and read again from the fields when those change elsewhere.
-    const [typed, setTyped] = useState<MemberRow[]>(() => memberRowsFrom(fields));
-    const rows = rowsMatchFields(typed, fields) ? typed : memberRowsFrom(fields);
-    const update = (next: MemberRow[]) => {
-        const kept = next.length > 0 ? next : [emptyMemberRow()];
+    const [typed, setTyped] = useState<KeyedRow[]>(() => memberRowsFrom(fields).map(keyed));
+    // rows read again from the fields get keys from their place (stable across renders, never a counter key)
+    const rows = rowsMatchFields(typed, fields) ? typed : memberRowsFrom(fields).map((row, i) => ({...row, id: -(i + 1)}));
+    const update = (next: KeyedRow[]) => {
+        const kept = next.length > 0 ? next : [keyed(emptyMemberRow())];
         setTyped(kept);
         onChange({...fields, ...memberRowsToFields(kept)});
     };
     const patchRow = (i: number, patch: Partial<MemberRow>) => update(rows.map((r, j) => (j === i ? {...r, ...patch} : r)));
+    // Several addresses pasted into one row become one row each, of the same kind.
+    const pasteInto = (i: number, input: HTMLInputElement, text: string): boolean => {
+        const value = input.value.slice(0, input.selectionStart ?? input.value.length) + text + input.value.slice(input.selectionEnd ?? input.value.length);
+        const tokens = parseMemberTokens(value);
+        if (tokens.length < 2) return false;
+        const row = rows[i];
+        update([...rows.slice(0, i), {...row, address: tokens[0]}, ...tokens.slice(1).map((address) => keyed({kind: row.kind, address})), ...rows.slice(i + 1)]);
+        return true;
+    };
     const rowErrors = memberRowErrors(rows, ctx);
 
+    // the count takes only real addresses: a half-typed or invalid row changes nothing
     const {add, remove} = memberLists(fields);
     const now = new Set(ctx.dao.members.map((m) => m.toLowerCase()));
-    add.forEach((a) => now.add(a.toLowerCase()));
-    remove.forEach((r) => now.delete(r.toLowerCase()));
+    add.filter((a) => canonicalAddress(a)).forEach((a) => now.add(a.toLowerCase()));
+    remove.filter((r) => canonicalAddress(r)).forEach((r) => now.delete(r.toLowerCase()));
     return (
         <Flex direction="column" gap="12px">
             <Flex direction="column" gap="10px" data-testid="member-rows">
                 {rows.map((row, i) => (
-                    <Flex key={i} direction="column" gap="4px" data-testid={`member-row-${i}`}>
+                    <Flex key={row.id} direction="column" gap="4px" data-testid={`member-row-${i}`}>
                         <Flex gap="8px" align="center">
                             <NativeSelect.Root w="128px" flex="none">
                                 <NativeSelect.Field
@@ -158,6 +174,7 @@ export const MembersForm = ({fields, onChange, ctx, error}: ActionFormProps) => 
                                 placeholder="bze1…"
                                 value={row.address}
                                 onChange={(e) => patchRow(i, {address: e.target.value})}
+                                onPaste={(e) => { if (pasteInto(i, e.currentTarget, e.clipboardData.getData('text'))) e.preventDefault(); }}
                                 aria-label={`Row ${i + 1}: address`}
                                 aria-invalid={rowErrors[i] ? true : undefined}
                                 data-testid={`member-row-address-${i}`}
@@ -197,7 +214,7 @@ export const MembersForm = ({fields, onChange, ctx, error}: ActionFormProps) => 
                 fontSize="14px"
                 fontWeight="600"
                 cursor="pointer"
-                onClick={() => update([...rows, emptyMemberRow()])}
+                onClick={() => update([...rows, keyed(emptyMemberRow())])}
                 data-testid="member-row-add"
             >
                 <LuPlus aria-hidden /> Add another

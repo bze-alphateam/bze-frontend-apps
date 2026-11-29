@@ -152,6 +152,73 @@ describe("the members form: one row per address", () => {
         expect(text).toContain("vote only on proposals submitted after they join");
     });
 
+    it("typing into row 2 while row 1 is empty keeps row 1, and row 2 stays second", () => {
+        const {last} = renderMembers();
+        fireEvent.click(screen.getByTestId("member-row-add"));
+        typeAddress(1, THIRD);
+        expect(rows()).toHaveLength(2);
+        expect(addressOf(0)).toBe("");
+        expect(addressOf(1)).toBe(THIRD);
+        expect(last()).toEqual({add: THIRD, remove: ""});
+        typeAddress(1, FOURTH);
+        expect(rows()).toHaveLength(2);
+        expect(addressOf(0)).toBe("");
+        expect(addressOf(1)).toBe(FOURTH);
+    });
+
+    it("removing a middle row keeps the other rows, their values and their inputs", () => {
+        renderMembers();
+        typeAddress(0, THIRD);
+        fireEvent.click(screen.getByTestId("member-row-add"));
+        typeAddress(1, "half typed");
+        fireEvent.click(screen.getByTestId("member-row-add"));
+        pickKind(2, "remove");
+        typeAddress(2, OTHER);
+        const first = screen.getByTestId("member-row-address-0");
+        const third = screen.getByTestId("member-row-address-2");
+
+        fireEvent.click(screen.getByTestId("member-row-remove-1"));
+        expect(rows()).toHaveLength(2);
+        expect([addressOf(0), addressOf(1)]).toEqual([THIRD, OTHER]);
+        expect([kindOf(0), kindOf(1)]).toEqual(["add", "remove"]);
+        // each row keeps its own element: the third row's input moved up, it was not the second one refilled
+        expect(screen.getByTestId("member-row-address-0")).toBe(first);
+        expect(screen.getByTestId("member-row-address-1")).toBe(third);
+    });
+
+    it("renders the Remove-of-a-non-member and Add-of-a-member errors on their rows", () => {
+        renderMembers({add: WALLET, remove: THIRD});
+        expect(screen.getByTestId("member-row-error-0").textContent).toBe("Already a member.");
+        expect(screen.getByTestId("member-row-error-1").textContent).toBe("Not a member.");
+    });
+
+    it("the count ignores an invalid Add row", () => {
+        renderMembers();
+        typeAddress(0, "bze1notanaddress");
+        expect(screen.getByTestId("members-result").textContent).toBe("Result: 2 members (1–128)");
+        fireEvent.click(screen.getByTestId("member-row-add"));
+        typeAddress(1, THIRD);
+        expect(screen.getByTestId("members-result").textContent).toBe("Result: 3 members (1–128)");
+    });
+
+    it("splits several pasted addresses into one row each, of the row's kind", () => {
+        const {last} = renderMembers();
+        fireEvent.click(screen.getByTestId("member-row-add"));
+        pickKind(1, "remove");
+        fireEvent.paste(screen.getByTestId("member-row-address-1"), {clipboardData: {getData: () => `${WALLET}\n${OTHER}, ${THIRD} `}});
+        expect(rows()).toHaveLength(4);
+        expect([kindOf(0), kindOf(1), kindOf(2), kindOf(3)]).toEqual(["add", "remove", "remove", "remove"]);
+        expect([addressOf(0), addressOf(1), addressOf(2), addressOf(3)]).toEqual(["", WALLET, OTHER, THIRD]);
+        expect(last()).toEqual({add: "", remove: `${WALLET}\n${OTHER}\n${THIRD}`});
+    });
+
+    it("a paste of one address is an ordinary paste", () => {
+        const {onFields} = renderMembers();
+        fireEvent.paste(screen.getByTestId("member-row-address-0"), {clipboardData: {getData: () => THIRD}});
+        expect(rows()).toHaveLength(1);
+        expect(onFields).not.toHaveBeenCalled();
+    });
+
     it("says 1 member in the singular", () => {
         renderMembers({add: "", remove: WALLET});
         expect(screen.getByTestId("members-result").textContent).toBe("Result: 1 member (1–128)");
