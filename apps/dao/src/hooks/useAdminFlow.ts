@@ -3,7 +3,7 @@ import type {EncodeObject} from '@bze/bzejs/types';
 import type {TxLanding} from '@bze/bze-ui-kit';
 import {adminPendingKey, clearAdminPending, loadAdminPending, saveAdminPending} from '@/lib/admin/pending';
 import {sendDaoTx, type SignAndSend} from '@/lib/dao-tx';
-import type {DraftStorage} from '@/lib/propose/draft';
+import type {KeyValueStorage} from '@/lib/browser-storage';
 import {useActionFlow, type ActionFlow, type ActionKind, type FlowState} from './useActionFlow';
 
 export interface AdminFlowDeps {
@@ -12,7 +12,7 @@ export interface AdminFlowDeps {
     daoId: string;
     wallet: string;
     /** Where an unconfirmed hash is remembered across a reload (null: only this page remembers it). */
-    storage: DraftStorage | null;
+    storage: KeyValueStorage | null;
     /** Re-reads the DAO from the chain after a transaction. */
     refresh: () => Promise<'ok' | 'failed'>;
     /** What the DAO record shows now (admin, nomination), read fresh after a re-read. */

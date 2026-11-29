@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {DAO, DAO_ADDRESS, FOURTH, OTHER, WALLET} from "@/test/composer-fixtures";
 import {
-    acceptPrefilledToast, acceptShortcutDraft, acceptShortcutHref, acceptShortcutOf, acceptTitle,
+    acceptPrefilledToast, acceptShortcutDraft, acceptShortcutHref, acceptShortcutOf, acceptTitle, composerLinkOf, withoutComposerLink,
     isLastMember, LAST_MEMBER_TEXT, prefilledToast, shortcutApplies, shortcutDraft, shortcutHref, shortcutInDraft, shortcutLabel, shortcutOf,
 } from "./shortcuts";
 
@@ -166,5 +166,23 @@ describe("the Propose accepting link", () => {
     it("words the title and the toast as the board does", () => {
         expect(acceptTitle("Wax Works")).toBe("Accept the admin role of Wax Works");
         expect(acceptPrefilledToast("Wax Works")).toBe("Form prefilled to accept Wax Works's nomination. Review it and submit.");
+    });
+});
+
+describe("the link the composer opens with", () => {
+    it("is a join / leave shortcut or an accept, else none", () => {
+        expect(composerLinkOf("?shortcut=leave")).toEqual({kind: "shortcut", shortcut: "leave"});
+        expect(composerLinkOf("?shortcut=join&ref=x")).toEqual({kind: "shortcut", shortcut: "join"});
+        expect(composerLinkOf("?shortcut=accept&dao=9")).toEqual({kind: "accept", daoId: "9"});
+        for (const search of ["", "?shortcut=remove", "?shortcut=accept", "?dao=9"]) expect(composerLinkOf(search)).toBeNull();
+    });
+
+    it("is dropped from the query once used, every other parameter kept", () => {
+        expect(withoutComposerLink("?shortcut=leave")).toBe("");
+        expect(withoutComposerLink("?shortcut=accept&dao=9")).toBe("");
+        expect(withoutComposerLink("?ref=home&shortcut=join")).toBe("?ref=home");
+        // a dao parameter that is not an accept link's is not the link's to drop
+        expect(withoutComposerLink("?dao=9&x=1")).toBe("?dao=9&x=1");
+        expect(withoutComposerLink("")).toBe("");
     });
 });

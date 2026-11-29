@@ -440,7 +440,7 @@ test.describe("the join / leave shortcuts", () => {
         await expect(page.getByTestId("shortcuts")).toHaveCount(0);
     });
 
-    test("Leave opens the composer with the wallet's removal, and the draft survives a reload", async ({page}) => {
+    test("Leave opens the composer with the wallet's removal once: it can be cleared, and a reload starts blank", async ({page}) => {
         await installFakeKeplr(page, WALLET);
         await page.goto("/dao/2/propose?shortcut=leave");
         await connectWallet(page);
@@ -451,9 +451,18 @@ test.describe("the join / leave shortcuts", () => {
         await expect(page).toHaveURL(/\/dao\/2\/propose$/);
         await expect(page.getByTestId("submit-proposal")).toBeEnabled();
 
+        // everything the link filled in can go
+        await page.getByTestId("proposal-title").fill("");
+        await page.getByTestId("action-remove").click();
+        await expect(page.getByTestId("proposal-title")).toHaveValue("");
+        await expect(page.getByTestId("action-row")).toHaveCount(0);
+        await expect(page.getByTestId("shortcut-leave")).toBeVisible();
+
         await page.reload();
-        await expect(page.getByTestId("draft-restored")).toBeVisible();
-        await expect(page.getByTestId("action-preview")).toContainText("Remove bze1");
+        await expect(page.getByTestId("proposal-title")).toBeVisible();
+        await expect(page.getByTestId("proposal-title")).toHaveValue("");
+        await expect(page.getByTestId("action-row")).toHaveCount(0);
+        await expect(page.getByTestId("draft-restored")).toHaveCount(0);
     });
 
     test("Request to join is for a wallet that is not a member of an open DAO", async ({page, network}) => {
@@ -467,7 +476,9 @@ test.describe("the join / leave shortcuts", () => {
         await expect(page.getByTestId("action-preview")).toContainText("Add bze1");
         await expect(page.getByTestId("action-preview")).toContainText("(you)");
         await expect(page.getByTestId("shortcut-applied")).toContainText("Request to join Founders");
-        await expect(page.getByTestId("shortcut-note")).toContainText("anyone can submit proposals");
+        // the shortcut keeps its rules, but the form does not explain them
+        await expect(page.getByTestId("shortcut-note")).toHaveCount(0);
+        await expect(page.getByText(/^Shown /)).toHaveCount(0);
     });
 
     test("Request to join is not offered when only members can submit", async ({page, network}) => {
@@ -479,13 +490,14 @@ test.describe("the join / leave shortcuts", () => {
         await expect(page.getByTestId("shortcut-join")).toHaveCount(0);
     });
 
-    test("an unsent draft wins over the shortcut, and says so", async ({page}) => {
+    test("a draft saved by an older version of the page never wins over the shortcut", async ({page}) => {
         await installFakeKeplr(page, WALLET);
         await page.addInitScript(() => window.localStorage.setItem("bze-dao:proposal-draft:2", JSON.stringify({v: 1, title: "Keep me", summary: "", expedited: false, actions: []})));
         await page.goto("/dao/2/propose?shortcut=leave");
         await connectWallet(page);
-        await expect(page.getByTestId("draft-restored")).toContainText("shortcut you followed was not applied");
-        await expect(page.getByTestId("proposal-title")).toHaveValue("Keep me");
+        await expect(page.getByTestId("proposal-title")).toHaveValue(/^Remove bze1.* as a member$/);
+        await expect(page.getByText("Form prefilled to leave Founders. Review it and submit.")).toBeVisible();
+        await expect(page.getByTestId("draft-restored")).toHaveCount(0);
     });
 
     test("without a wallet the link waits for one", async ({page}) => {

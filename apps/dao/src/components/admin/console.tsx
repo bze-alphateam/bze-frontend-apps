@@ -12,7 +12,7 @@ import type {ActionKind} from '@/hooks/useActionFlow';
 import {consoleRole} from '@/lib/admin/access';
 import type {NominationChain} from '@/lib/admin/nomination';
 import type {DaoView} from '@/lib/dao-view-loader';
-import {browserStorage} from '@/lib/propose/draft';
+import {browserStorage} from '@/lib/browser-storage';
 import type {Relations} from '@/lib/propose/relations';
 import {createdByTx, createsDao, type SubDaoLookup} from '@/lib/sub-dao-created';
 import {FlowMessage, TxLink} from '@/components/flow-message';

@@ -1,4 +1,4 @@
-import {draftKey, type DraftStorage} from './draft';
+import type {KeyValueStorage} from '../browser-storage';
 import {proposalIdFromTx} from './submit-result';
 
 // The transaction a submit sent whose result was not seen (a confirmation timeout). It is remembered per DAO
@@ -7,7 +7,8 @@ import {proposalIdFromTx} from './submit-result';
 const VERSION = 1;
 const HASH = /^[0-9A-Fa-f]{64}$/;
 
-export const pendingKey = (daoId: string): string => `${draftKey(daoId)}:pending`;
+// the key keeps its old name, so a lock stored before the composer lost its drafts still holds
+export const pendingKey = (daoId: string): string => `bze-dao:proposal-draft:${daoId}:pending`;
 
 /** A transaction whose result was not seen, as stored: its hash, and what it was when the page knows (`kind`). */
 export interface PendingRecord {
@@ -16,7 +17,7 @@ export interface PendingRecord {
 }
 
 /** Remembers an unconfirmed transaction under `key`; storage that throws loses the memory only, the lock still holds in this page. */
-export function savePendingAt(storage: DraftStorage | null, key: string, hash: string, kind?: string): void {
+export function savePendingAt(storage: KeyValueStorage | null, key: string, hash: string, kind?: string): void {
     try {
         storage?.setItem(key, JSON.stringify({v: VERSION, hash, ...(kind ? {kind} : {})}));
     } catch {
@@ -24,7 +25,7 @@ export function savePendingAt(storage: DraftStorage | null, key: string, hash: s
     }
 }
 
-export function clearPendingAt(storage: DraftStorage | null, key: string): void {
+export function clearPendingAt(storage: KeyValueStorage | null, key: string): void {
     try {
         storage?.removeItem(key);
     } catch {
@@ -33,7 +34,7 @@ export function clearPendingAt(storage: DraftStorage | null, key: string): void 
 }
 
 /** The unconfirmed transaction stored under `key`; null when there is none or the entry is not a valid record. */
-export function loadPendingAt(storage: DraftStorage | null, key: string): PendingRecord | null {
+export function loadPendingAt(storage: KeyValueStorage | null, key: string): PendingRecord | null {
     try {
         const raw = storage?.getItem(key);
         if (!raw) return null;
@@ -46,12 +47,12 @@ export function loadPendingAt(storage: DraftStorage | null, key: string): Pendin
     }
 }
 
-export const savePending = (storage: DraftStorage | null, daoId: string, hash: string): void => savePendingAt(storage, pendingKey(daoId), hash);
+export const savePending = (storage: KeyValueStorage | null, daoId: string, hash: string): void => savePendingAt(storage, pendingKey(daoId), hash);
 
-export const clearPending = (storage: DraftStorage | null, daoId: string): void => clearPendingAt(storage, pendingKey(daoId));
+export const clearPending = (storage: KeyValueStorage | null, daoId: string): void => clearPendingAt(storage, pendingKey(daoId));
 
 /** The hash of an unconfirmed submit for this DAO; null when there is none or the entry is not a valid record. */
-export const loadPending = (storage: DraftStorage | null, daoId: string): string | null => loadPendingAt(storage, pendingKey(daoId))?.hash ?? null;
+export const loadPending = (storage: KeyValueStorage | null, daoId: string): string | null => loadPendingAt(storage, pendingKey(daoId))?.hash ?? null;
 
 /** Looks the events of a transaction up by hash (the node's REST gateway). */
 export type FetchTxEvents = (txHash: string) => Promise<unknown>;

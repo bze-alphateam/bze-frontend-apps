@@ -198,7 +198,8 @@ describe("run actions as the DAO", () => {
         expect(msgs[0].typeUrl).toBe("/bze.dao.MsgAdminExecute");
         expect(msgs[0].value).toMatchObject({admin: WALLET, daoId: 4n});
         expect(msgs[0].value.msgs).toHaveLength(1);
-        expect(options).toMatchObject({useDirectSign: true, abortOnSimulationError: true, toasts: false});
+        expect(options).toMatchObject({useDirectSign: true, abortOnSimulationError: true});
+        expect(options).not.toHaveProperty("toasts", false);
 
         await waitFor(() => expect(push).toHaveBeenCalledWith("/dao/4"));
         expect(refresh).toHaveBeenCalledTimes(1);

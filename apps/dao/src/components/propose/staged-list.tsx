@@ -400,6 +400,29 @@ const Picker = ({open, onClose, ctx, entries, stale, onPick}: PickerProps) => {
     );
 };
 
+/** The quick confirm of "Clear all" with two or more actions in the proposal. */
+const ClearAllDialog = ({open, count, onKeep, onClear}: {open: boolean; count: number; onKeep: () => void; onClear: () => void}) => (
+    <Dialog.Root open={open} onOpenChange={(e) => { if (!e.open) onKeep(); }} role="alertdialog" placement="center" unmountOnExit>
+        <Portal>
+            <Dialog.Backdrop />
+            <Dialog.Positioner>
+                <Dialog.Content maxW={{base: '92vw', md: '400px'}} bg="hg.card" borderWidth="1px" borderColor="hg.hairline" borderRadius="16px" data-testid="clear-all-confirm">
+                    <Dialog.Header pt="22px" px="22px" pb="0">
+                        <Dialog.Title fontSize="17px" fontWeight="700">{`Remove all ${count} actions?`}</Dialog.Title>
+                    </Dialog.Header>
+                    <Dialog.Body px="22px" pt="10px" pb="0">
+                        <chakra.span fontSize="14px" color="fg.muted">The title and summary stay as they are.</chakra.span>
+                    </Dialog.Body>
+                    <Dialog.Footer px="22px" pt="16px" pb="22px" gap="8px">
+                        <Button variant="ghost" color="hg.link" onClick={onKeep} data-testid="clear-all-keep">Keep them</Button>
+                        <Button variant={hgVariant('danger')} onClick={onClear} data-testid="clear-all-confirm-button">Clear all</Button>
+                    </Dialog.Footer>
+                </Dialog.Content>
+            </Dialog.Positioner>
+        </Portal>
+    </Dialog.Root>
+);
+
 const newKey = (): string => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 /**
@@ -455,6 +478,12 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
         composed.flatMap((c, i) => (c.msg && (wizard?.index === null || i !== wizard?.index) ? [c.msg] : [])),
         ctx,
     );
+    // "Clear all": one action goes at once, like its own Remove; two or more ask first
+    const [confirmingClear, setConfirmingClear] = useState(false);
+    const clearAll = () => {
+        if (drafts.length >= 2) setConfirmingClear(true);
+        else onChange([]);
+    };
     const moveUp = (index: number) => {
         const next = [...drafts];
         [next[index - 1], next[index]] = [next[index], next[index - 1]];
@@ -481,7 +510,17 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
 
     return (
         <Flex direction="column" gap="12px" minW="0" data-testid={nested ? 'nested-actions' : 'actions-editor'}>
-            {proposal && <chakra.span fontSize="14px" fontWeight="600" data-testid="actions-header">Actions</chakra.span>}
+            {proposal && (
+                <Flex gap="12px" align="center" justify="space-between" minH="32px">
+                    <chakra.span fontSize="14px" fontWeight="600" data-testid="actions-header">Actions</chakra.span>
+                    {/* hidden while a form card is open: its place in the list would point at nothing */}
+                    {drafts.length > 0 && !editor && (
+                        <Button variant="ghost" size="sm" color="hg.link" onClick={clearAll} data-testid="actions-clear-all">
+                            <LuTrash2 aria-hidden />Clear all
+                        </Button>
+                    )}
+                </Flex>
+            )}
             {nested && drafts.length === 0 && !editor && <chakra.span fontSize="13px" color="hg.text.faint" data-testid="no-inner-actions">{wording?.nestedEmpty?.(ctx.dao.name) ?? `No actions yet: add what ${ctx.dao.name} does, in order.`}</chakra.span>}
             {drafts.length > 0 && (
                 <chakra.ol m="0" p="0" display="flex" flexDirection="column" gap="12px">
@@ -529,6 +568,7 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
                 </Flex>
             )}
             {full && !editor && <chakra.span fontSize="13px" color="hg.text.faint" data-testid="actions-full">{wording?.full?.(maxActions) ?? `A proposal can run at most ${maxActions} actions.`}</chakra.span>}
+            <ClearAllDialog open={confirmingClear} count={drafts.length} onKeep={() => setConfirmingClear(false)} onClear={() => { setConfirmingClear(false); onChange([]); }} />
             <Picker
                 open={picking}
                 onClose={() => setPicking(false)}

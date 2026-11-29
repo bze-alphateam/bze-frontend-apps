@@ -82,7 +82,7 @@ test.describe("vote and revote", () => {
         await expect(page.getByTestId("vote-open-phone")).toBeHidden();
     });
 
-    test("a vote that cannot be signed here shows a failure, not a success, and sends nothing", async ({page, network}) => {
+    test("a vote that cannot be signed here shows a failure toast and panel, not a success, and sends nothing", async ({page, network}) => {
         fundWallet(network);
         await installFakeKeplr(page, WALLET);
         await page.goto("/proposal/8");
@@ -92,6 +92,9 @@ test.describe("vote and revote", () => {
         await page.getByTestId("dialog-option-abstain").check();
         await page.getByTestId("vote-confirm").click();
 
+        // the same transaction toast as every other app, next to the page's own panel
+        await expect(page.getByText("Transaction Failed")).toBeVisible({timeout: 20_000});
+        await expect(page.locator('[data-testid="toast-indicator"][data-tone="danger"]')).toBeVisible();
         await expect(page.getByTestId("action-error")).toBeVisible({timeout: 20_000});
         await expect(page.getByTestId("action-unconfirmed")).toHaveCount(0);
         await expect(page.getByTestId("action-sent")).toHaveCount(0);

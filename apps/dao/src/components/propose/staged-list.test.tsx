@@ -378,3 +378,54 @@ describe("the picker dialog", () => {
         expect(screen.getByTestId("action-inner")).toHaveTextContent(`1500000 ubze to ${shortAddress(OTHER)}`);
     });
 });
+
+describe("Clear all", () => {
+    const pay = (key: string, amount: string): ActionDraft => ({key, type: "pay", fields: {denom: "ubze", amount, to: OTHER}});
+
+    it("is not there while the list is empty", () => {
+        render(<Harness ctx={ctxWith()} />);
+        expect(screen.getByTestId("actions-header")).toHaveTextContent(/^Actions$/);
+        expect(screen.queryByTestId("actions-clear-all")).toBeNull();
+    });
+
+    it("removes a single action at once, without asking", () => {
+        let drafts: ActionDraft[] = [pay("a1", "1")];
+        render(<Harness ctx={ctxWith()} start={drafts} onDrafts={(d) => { drafts = d; }} />);
+        fireEvent.click(screen.getByTestId("actions-clear-all"));
+        expect(screen.queryByTestId("clear-all-confirm")).toBeNull();
+        expect(drafts).toEqual([]);
+        expect(screen.queryByTestId("action-row")).toBeNull();
+        expect(screen.getByTestId("no-actions")).toBeTruthy();
+        expect(screen.queryByTestId("actions-clear-all")).toBeNull();
+    });
+
+    it("asks first with two or more: Keep them leaves the list, Clear all empties it", async () => {
+        let drafts: ActionDraft[] = [pay("a1", "1"), pay("a2", "2")];
+        render(<Harness ctx={ctxWith()} start={drafts} onDrafts={(d) => { drafts = d; }} />);
+        fireEvent.click(screen.getByTestId("actions-clear-all"));
+        const confirm = await screen.findByTestId("clear-all-confirm");
+        expect(confirm).toHaveTextContent("Remove all 2 actions?");
+        fireEvent.click(within(confirm).getByTestId("clear-all-keep"));
+        await waitFor(() => expect(screen.queryByTestId("clear-all-confirm")).toBeNull());
+        expect(screen.getAllByTestId("action-row")).toHaveLength(2);
+
+        fireEvent.click(screen.getByTestId("actions-clear-all"));
+        fireEvent.click(within(await screen.findByTestId("clear-all-confirm")).getByTestId("clear-all-confirm-button"));
+        await waitFor(() => expect(screen.queryByTestId("clear-all-confirm")).toBeNull());
+        expect(drafts).toEqual([]);
+        expect(screen.queryByTestId("action-row")).toBeNull();
+    });
+
+    it("is hidden while a form card is open", async () => {
+        render(<Harness ctx={ctxWith()} start={[pay("a1", "1")]} />);
+        fireEvent.click(screen.getByTestId("action-edit"));
+        expect(screen.queryByTestId("actions-clear-all")).toBeNull();
+        fireEvent.click(screen.getByTestId("action-cancel"));
+        expect(screen.getByTestId("actions-clear-all")).toBeTruthy();
+    });
+
+    it("is not offered in a list without the proposal header (the admin console)", () => {
+        render(<Harness ctx={ctxWith()} wording={{header: false}} start={[pay("a1", "1"), pay("a2", "2")]} />);
+        expect(screen.queryByTestId("actions-clear-all")).toBeNull();
+    });
+});

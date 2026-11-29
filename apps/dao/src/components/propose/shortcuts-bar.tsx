@@ -21,12 +21,6 @@ interface Props {
 
 const SHORTCUTS: readonly Shortcut[] = ['join', 'leave'];
 
-/** When each shortcut is offered, in the board's words (F4). */
-export const SHORTCUT_NOTE: Record<Shortcut, string> = {
-    join: "Shown only when you could submit it: the DAO is a member list, you're not a member and anyone can submit proposals. The members still vote on it.",
-    leave: "Shown when you're a member and members can submit proposals here, and you're not the last member.",
-};
-
 /** The main card's title once a shortcut is in the draft: "Leave <DAO>" with a "Prefilled" pill. */
 export const ShortcutApplied = ({shortcut, daoName}: {shortcut: Shortcut; daoName: string}) => (
     <Flex gap="10px" align="center" wrap="wrap" data-testid="shortcut-applied">

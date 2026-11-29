@@ -3,13 +3,20 @@ import {ACCEPT_ID} from '../actions/admin';
 import {MEMBERS_ID} from '../actions/members';
 import {shortAddress} from '../format';
 import type {ActionDraft, IncomingNomination} from '../actions/types';
-import type {Draft} from './draft';
 import type {ProposerStatus} from './eligibility';
 
 /** The two shortcuts of the composer: "Request to join" and "Leave" fill the proposal with the one members action. */
 export type Shortcut = 'join' | 'leave';
 
 export const SHORTCUT_PARAM = 'shortcut';
+
+/** What a shortcut or an accept link fills the composer with: a suggestion the proposer can change or clear. */
+export interface Prefill {
+    title: string;
+    summary: string;
+    expedited: boolean;
+    actions: ActionDraft[];
+}
 
 /** The shortcut a page's query string names; anything else (or no value) is none. */
 export function shortcutOf(search: string): Shortcut | null {
@@ -48,7 +55,7 @@ export function shortcutDraft(
     wallet: string | null,
     newKey: () => string,
     status?: Pick<ProposerStatus, 'kind'> | null,
-): Draft | null {
+): Prefill | null {
     if (!wallet || !shortcutApplies(shortcut, dao, wallet, status)) return null;
     const me = wallet.toLowerCase();
     const short = shortAddress(wallet);
@@ -91,7 +98,7 @@ export const LAST_MEMBER_TEXT = "You're the last member. A DAO needs at least on
 /** The button text of a shortcut, with the DAO's name. */
 export const shortcutLabel = (shortcut: Shortcut, daoName: string): string => (shortcut === 'join' ? `Request to join ${daoName}` : `Leave ${daoName}`);
 
-/** The info toast once a shortcut has filled the form (a button or a shortcut link, never a restored draft). */
+/** The info toast once a shortcut has filled the form (a button or a shortcut link). */
 export const prefilledToast = (shortcut: Shortcut, daoName: string): string => (shortcut === 'join'
     ? `Form prefilled to request joining ${daoName}. Review it and submit.`
     : `Form prefilled to leave ${daoName}. Review it and submit.`);
@@ -116,7 +123,7 @@ export const acceptShortcutHref = (daoId: string, nominatingId: string): string 
  * accept the chain would refuse. Null when it names none of them (or they are unknown), or when the DAO cannot
  * take a proposal now (`status` blocked).
  */
-export function acceptShortcutDraft(nominatingId: string, incoming: readonly IncomingNomination[] | null, newKey: () => string, status?: Pick<ProposerStatus, 'kind'> | null): Draft | null {
+export function acceptShortcutDraft(nominatingId: string, incoming: readonly IncomingNomination[] | null, newKey: () => string, status?: Pick<ProposerStatus, 'kind'> | null): Prefill | null {
     if (status?.kind === 'blocked') return null;
     const nominating = incoming?.find((n) => n.id === nominatingId);
     if (!nominating) return null;
@@ -131,5 +138,30 @@ export function acceptShortcutDraft(nominatingId: string, incoming: readonly Inc
 /** The title an accept link fills in (F7): a suggestion the proposer can change. */
 export const acceptTitle = (nominating: string): string => `Accept the admin role of ${nominating}`;
 
-/** The info toast once an accept link filled the form (once per load, never for a restored draft). */
+/** The info toast once an accept link filled the form (once per load). */
 export const acceptPrefilledToast = (nominating: string): string => `Form prefilled to accept ${nominating}'s nomination. Review it and submit.`;
+
+// ---- the link the composer was opened with ----
+
+/** What a composer link asks for: a join / leave shortcut, or accepting the nomination of a DAO. */
+export type ComposerLink = {kind: 'shortcut'; shortcut: Shortcut} | {kind: 'accept'; daoId: string};
+
+/** The link a page's query string carries (`?shortcut=join|leave`, `?shortcut=accept&dao=<id>`); null for none. */
+export function composerLinkOf(search: string): ComposerLink | null {
+    const shortcut = shortcutOf(search);
+    if (shortcut !== null) return {kind: 'shortcut', shortcut};
+    const daoId = acceptShortcutOf(search);
+    return daoId !== null ? {kind: 'accept', daoId} : null;
+}
+
+/**
+ * The query string without the composer link (`shortcut`, and the `dao` of an accept link), other parameters kept:
+ * "" or "?…". Once the link has filled the form it is dropped, so a reload or a return never fills it in again.
+ */
+export function withoutComposerLink(search: string): string {
+    const query = new URLSearchParams(search);
+    if (query.get(SHORTCUT_PARAM) === ACCEPT_SHORTCUT) query.delete('dao');
+    query.delete(SHORTCUT_PARAM);
+    const rest = query.toString();
+    return rest ? `?${rest}` : '';
+}
