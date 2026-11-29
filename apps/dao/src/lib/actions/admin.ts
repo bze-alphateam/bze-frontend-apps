@@ -83,8 +83,8 @@ const incomingOf = (fields: ActionFields, ctx: ActionContext) => ctx.incoming?.f
 /** Accept another DAO's nomination as this DAO: this DAO then administers it as its parent. */
 export const acceptEntry: ActionEntry = {
     id: ACCEPT_ID,
-    label: 'Accept a nomination as this DAO',
-    description: 'Another DAO nominated this DAO as its admin: accept, and this DAO becomes its parent.',
+    label: 'Accept: become the admin of another DAO',
+    description: 'Another DAO nominated this DAO as its admin: accept, and this DAO runs it.',
     // BZE Scan finds the nominations; when it did not answer (null) the entry is not offered at all
     available: (_dao, ctx) => !!ctx && (ctx.incoming?.length ?? 0) > 0,
     initialFields: (ctx) => ({daoId: ctx.incoming?.[0]?.id ?? ''}),
@@ -92,9 +92,6 @@ export const acceptEntry: ActionEntry = {
         if (ctx.incoming === null) return 'The nominations could not be looked up right now. Try again in a moment.';
         return incomingOf(fields, ctx) ? undefined : 'Choose a DAO that nominated this DAO.';
     },
-    warnings: () => [
-        `This DAO then administers the other one and can run any message as it, including spending its treasury. The chain refuses a nomination that went stale: if control of any DAO on the other DAO's admin chain changed after the nomination was made, it fails (error 1135).`,
-    ],
     build(fields, ctx) {
         const nominating = incomingOf(fields, ctx);
         if (!nominating) throw new Error('Choose a DAO that nominated this DAO.');

@@ -4,7 +4,7 @@ import type {NominationChain} from "../admin/nomination";
 import {ScanUnavailableError} from "../dao-scan";
 import {CONFIG, DAO_ADDRESS, OTHER, SUB_ADDRESS, THIRD} from "@/test/composer-fixtures";
 import {
-    createRelationScan, loadRelations, NOMINATION_LIMIT, splitStaleNominations, staleNominationText,
+    createRelationScan, loadNominations, loadRelations, NOMINATION_LIMIT, splitStaleNominations, staleNominationText,
     type RelationChain, type RelationDeps, type Relations, type RelationScan,
 } from "./relations";
 
@@ -78,6 +78,15 @@ describe("the nominations", () => {
         const broken = await loadRelations(deps({getDao: async () => { throw new Error("HTTP 500"); }}, {daosNominating: async () => [{id: "9"}]}), me);
         expect(broken.incoming).toBeNull();
     });
+
+    it("are read on their own for the DAO page, without the SubDAOs or the sources", async () => {
+        const mine = dao({id: "9", address: OTHER, pending_admin: DAO_ADDRESS, name: "Hive"});
+        const getDao = vi.fn(async () => mine);
+        const daosNominating = vi.fn(async () => [{id: "9"}]);
+        expect(await loadNominations({chain: {getDao}, scan: {daosNominating}}, me)).toEqual([{id: "9", name: "Hive", address: OTHER}]);
+        expect(daosNominating).toHaveBeenCalledWith(DAO_ADDRESS);
+        expect(await loadNominations({chain: {getDao}, scan: {daosNominating: async () => { throw new ScanUnavailableError("down"); }}}, me)).toBeNull();
+    });
 });
 
 describe("stale nominations", () => {
@@ -118,9 +127,9 @@ describe("stale nominations", () => {
 
     it("says who changed its admin and who has to nominate again", () => {
         const byParent = {dao: {id: "9", name: "Pollen Fund", address: OTHER}, parent: {id: "12", name: "Meadow DAO"}, changed: {id: "12", name: "Meadow DAO"}};
-        expect(staleNominationText(byParent, "Hive Council")).toBe("Out of date: Meadow DAO, the DAO that runs Pollen Fund, changed its admin after Hive Council was nominated. Meadow DAO has to nominate it again.");
+        expect(staleNominationText(byParent)).toBe("Out of date: Meadow DAO, which runs Pollen Fund, changed its admin. Meadow DAO has to nominate again.");
         const above = {...byParent, changed: {id: "15", name: "Guild"}};
-        expect(staleNominationText(above, "Hive Council")).toBe("Out of date: Guild, which controls Meadow DAO, changed its admin after Hive Council was nominated. Meadow DAO has to nominate it again.");
+        expect(staleNominationText(above)).toBe("Out of date: Guild, which controls Meadow DAO, changed its admin. Meadow DAO has to nominate again.");
     });
 });
 

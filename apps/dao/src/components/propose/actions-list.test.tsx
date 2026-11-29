@@ -149,7 +149,7 @@ describe("the picker", () => {
         expect(stale).toBeDisabled();
         expect(stale).toHaveTextContent("Accept: become the admin of Pollen Fund");
         expect(within(stale).getByTestId("stale-pill")).toHaveTextContent("Stale");
-        expect(within(stale).getByTestId("stale-nomination-text")).toHaveTextContent("Out of date: Meadow DAO, the DAO that runs Pollen Fund, changed its admin after Founders was nominated. Meadow DAO has to nominate it again.");
+        expect(within(stale).getByTestId("stale-nomination-text")).toHaveTextContent("Out of date: Meadow DAO, which runs Pollen Fund, changed its admin. Meadow DAO has to nominate again.");
         fireEvent.click(stale);
         expect(drafts()).toEqual([]);
         expect(screen.getByTestId("add-accept-nomination-9")).not.toBeDisabled();

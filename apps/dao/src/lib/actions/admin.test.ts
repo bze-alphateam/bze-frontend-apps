@@ -89,7 +89,7 @@ describe("accept a nomination as this DAO", () => {
         expect(() => acceptEntry.build({daoId: "5"}, ctxWith({incoming}))).toThrow();
     });
 
-    it("warns that a stale nomination is refused", () => {
-        expect(acceptEntry.warnings?.({daoId: "9"}, ctxWith({incoming})).join(" ")).toMatch(/1135/);
+    it("carries no warning: its card's one line says what accepting means", () => {
+        expect(acceptEntry.warnings?.({daoId: "9"}, ctxWith({incoming})) ?? []).toEqual([]);
     });
 });

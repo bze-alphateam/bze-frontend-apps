@@ -11,8 +11,7 @@ import {electorateOf, electorateToFields} from '@/lib/actions/electorate';
 import {rulesFromFields, rulesToFields} from '@/lib/actions/rules';
 import {emptyMemberRow, memberLists, memberRowErrors, memberRowsFrom, memberRowsToFields, rowsMatchFields, type MemberRow, type MemberRowKind} from '@/lib/actions/members';
 import {innerFromField, SUB_ADMIN_MODES, subContext, type SubAdminMode} from '@/lib/actions/sub-dao';
-import {bytesLine} from '@/lib/propose/composer-text';
-import {NeutralNote} from './neutral-note';
+import {acceptLine, bytesLine} from '@/lib/propose/composer-text';
 import type {ActionContext, ActionDraft, ActionFields} from '@/lib/actions/types';
 
 /** What every action form gets: the fields typed so far, how to change them, and the DAO. */
@@ -307,14 +306,7 @@ export const AcceptForm = ({fields, onChange, ctx, error, staged}: ActionFormPro
                     </NativeSelect.Root>
                 </Field.Root>
             )}
-            {picked && (
-                <Note testId="accept-text">
-                    {`${picked.name} nominated `}<strong>{ctx.dao.name}</strong>{` as its admin. If this passes, ${ctx.dao.name} runs ${picked.name} through its own proposals.`}
-                </Note>
-            )}
-            <NeutralNote>
-                {`If control of any DAO above ${picked?.name ?? 'the nominating DAO'} changes before this passes, the nomination goes stale and the chain refuses it (1135).`}
-            </NeutralNote>
+            {picked && <Note testId="accept-text">{acceptLine(ctx.dao.name, picked.name)}</Note>}
             <Problem error={error} />
         </Flex>
     );

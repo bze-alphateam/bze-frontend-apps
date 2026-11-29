@@ -275,7 +275,7 @@ describe("accepting a nomination", () => {
         const stale = within(picker).getByTestId("stale-nomination-9");
         expect(stale).toBeDisabled();
         expect(stale).toHaveTextContent("Stale");
-        expect(stale).toHaveTextContent("Out of date: Meadow DAO, the DAO that runs Pollen Fund, changed its admin after Founders was nominated. Meadow DAO has to nominate it again.");
+        expect(stale).toHaveTextContent("Out of date: Meadow DAO, which runs Pollen Fund, changed its admin. Meadow DAO has to nominate again.");
         expect(within(picker).queryByTestId("add-accept-nomination-9")).toBeNull();
     });
 
@@ -286,9 +286,9 @@ describe("accepting a nomination", () => {
         expect(accept).not.toBeDisabled();
         expect(within(picker).queryByTestId("stale-nomination-9")).toBeNull();
         fireEvent.click(accept);
-        // the row chose the DAO: the form card names it instead of asking again
-        expect(screen.queryByTestId("accept-dao")).toBeNull();
-        expect(screen.getByTestId("accept-text")).toHaveTextContent("Pollen Fund nominated Founders as its admin. If this passes, Founders runs Pollen Fund through its own proposals.");
+        // nothing to fill in: the card joins the list at once
+        expect(screen.queryByTestId("action-editor")).toBeNull();
+        expect(screen.getByTestId("action-card-title")).toHaveTextContent("Become the admin of Pollen Fund");
     });
 
     it("a restored draft whose accept went stale loses that action, and the DAO cannot be picked", async () => {

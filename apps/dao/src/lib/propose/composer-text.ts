@@ -36,6 +36,9 @@ export function pickerSubtitle(dao: Pick<Dao, 'name' | 'type' | 'admin' | 'addre
     return `${dao.name} · ${type} · ${dao.admin === dao.address ? 'governs itself' : 'has an admin'}`;
 }
 
+/** What accepting another DAO's nomination means, in the one line of its cards (F7): "<Y>'s proposals will act for <X>, its treasury included." */
+export const acceptLine = (nominee: string, nominating: string): string => `${nominee}'s proposals will act for ${nominating}, its treasury included.`;
+
 /** A piece of an action card's detail line; `strong` pieces are bold. */
 export interface Segment {
     text: string;
@@ -96,7 +99,7 @@ export function cardDetail(action: MsgAction, ctx: CardTextContext): Segment[] {
         case 'withdraw_nomination':
             return [{text: 'Cancel the pending nomination'}];
         case 'accept_admin':
-            return [{text: 'Become the admin of '}, {text: ctx.daoName(action.daoId), strong: true}];
+            return [{text: acceptLine(ctx.nameOf(action.nominee) ?? shortAddress(action.nominee), ctx.daoName(action.daoId))}];
         case 'admin_execute':
             return [{text: plural(action.actions.length, 'action'), strong: true}, {text: ` as ${ctx.daoName(action.daoId)}`}];
         case 'other':

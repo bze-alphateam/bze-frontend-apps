@@ -50,9 +50,9 @@ const COPY: Record<string, {title: string; hint?: string; form: string; tag?: st
     [RULES_ID]: {title: 'Change the voting rules', form: 'Change the voting rules', tag: 'MsgUpdateDaoConfig (whole config)'},
     [MEMBERS_ID]: {title: 'Add or remove members', form: 'Add or remove members', tag: 'MsgUpdateMembers · member lists only'},
     [ELECTORATE_ID]: {title: 'Change the voters', form: 'Change the voters', tag: 'MsgUpdateElectorate · Stakers DAOs only'},
-    [NOMINATE_ID]: {title: 'Nominate an admin', hint: 'Only while the DAO governs itself.', form: 'Hand over this DAO', tag: 'Only while it governs itself'},
+    [NOMINATE_ID]: {title: 'Nominate an admin', form: 'Hand over this DAO', tag: 'Only while it governs itself'},
     [WITHDRAW_ID]: {title: 'Withdraw the admin nomination', form: 'Withdraw the admin nomination', tag: 'MsgWithdrawAdminNomination'},
-    [ACCEPT_ID]: {title: 'Accept a nomination as this DAO', form: 'Accept a nomination as this DAO', tag: 'MsgAcceptAdminNomination'},
+    [ACCEPT_ID]: {title: 'Accept: become the admin of another DAO', form: 'Become the admin of another DAO', tag: 'MsgAcceptAdminNomination'},
 };
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -65,7 +65,7 @@ const daoNameIn = (ctx: ActionContext) => (id: string): string =>
 /** A card's title: the entry's words, the SubDAO or nominating DAO named, "As <SubDAO>: …" inside a SubDAO's list. */
 function cardTitle(draft: ActionDraft, entry: ActionEntry, ctx: ActionContext, nested: boolean): string {
     const daoName = daoNameIn(ctx);
-    if (draft.type === ACCEPT_ID && draft.fields.daoId) return `Accept: become the admin of ${daoName(draft.fields.daoId)}`;
+    if (draft.type === ACCEPT_ID && draft.fields.daoId) return `Become the admin of ${daoName(draft.fields.daoId)}`;
     if (SUB_IDS.includes(draft.type)) return `Manage ${draft.fields.daoId ? daoName(draft.fields.daoId) : 'a SubDAO'} (SubDAO)`;
     const title = COPY[draft.type]?.title ?? entry.label;
     return nested ? `As ${ctx.dao.name}: ${lowerFirst(title).replace('the treasury', 'its treasury')}` : title;
@@ -158,7 +158,8 @@ const ActionCard = ({index, draft, composed, ctx, nested, formatCoin, text, lock
             {/* board I5: a phone's cards have no buttons */}
             <Flex gap="4px" flex="none" alignSelf="center" display={{base: 'none', md: 'flex'}} data-testid="action-buttons">
                 <chakra.button {...squareButton} disabled={locked || index === 0} onClick={onMoveUp} aria-label={`Move action ${number} up`} data-testid="action-move-up"><LuArrowUp aria-hidden /></chakra.button>
-                <chakra.button {...squareButton} disabled={locked} onClick={onEdit} aria-label={`Edit action ${number}`} data-testid="action-edit"><LuPencil aria-hidden /></chakra.button>
+                {/* F7: accepting a nomination has nothing to fill in, so its card has no Edit */}
+                {draft.type !== ACCEPT_ID && <chakra.button {...squareButton} disabled={locked} onClick={onEdit} aria-label={`Edit action ${number}`} data-testid="action-edit"><LuPencil aria-hidden /></chakra.button>}
                 <chakra.button {...squareButton} disabled={locked} onClick={onRemove} aria-label={`Remove action ${number}`} data-testid="action-remove"><LuTrash2 aria-hidden /></chakra.button>
             </Flex>
         </chakra.li>
@@ -359,17 +360,15 @@ const Picker = ({open, onClose, ctx, entries, stale, onPick}: PickerProps) => {
                             {groups.map(({group, list}) => {
                                 const isOther = group.title === 'Other DAOs';
                                 const groupStale = isOther ? stale : [];
-                                const withdrawIdle = group.title === 'This DAO' && has(NOMINATE_ID) && !has(WITHDRAW_ID);
                                 const subRows = isOther && subs ? ctx.subDaos ?? [] : [];
-                                if (list.length + groupStale.length + subRows.length === 0 && !withdrawIdle) return null;
+                                if (list.length + groupStale.length + subRows.length === 0) return null;
                                 return (
                                     <Flex key={group.title} direction="column" gap="8px" data-testid={pickerTestId(group.title)}>
                                         <GroupTitle>{group.title}</GroupTitle>
                                         {isOther && (groupStale.length > 0 || has(ACCEPT_ID)) && <chakra.p m="0" fontSize="12px" color="hg.text.faint" data-testid="picker-stale-note">{STALE_NOTE}</chakra.p>}
                                         {rows(list)}
-                                        {withdrawIdle && <PickerRow id={WITHDRAW_ID} title="Withdraw the admin nomination" hint="Nothing is pending" testId="withdraw-nothing-pending" disabled />}
                                         {groupStale.map((s) => (
-                                            <PickerRow key={s.dao.id} id={ACCEPT_ID} title={`Accept: become the admin of ${s.dao.name}`} hint={staleNominationText(s, ctx.dao.name)} hintTestId="stale-nomination-text" testId={`stale-nomination-${s.dao.id}`} disabled pill="Stale" />
+                                            <PickerRow key={s.dao.id} id={ACCEPT_ID} title={`Accept: become the admin of ${s.dao.name}`} hint={staleNominationText(s)} hintTestId="stale-nomination-text" testId={`stale-nomination-${s.dao.id}`} disabled pill="Stale" />
                                         ))}
                                         {subRows.map((s) => (
                                             <PickerRow key={s.dao.id} id={SUB_EXECUTE_ID} title={`Manage ${s.dao.name} (SubDAO)`} hint="Hand over, or run actions as it." testId={`manage-sub-dao-${s.dao.id}`}
@@ -422,6 +421,11 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
         const entry = findAction(type);
         if (!entry) return;
         setPicking(false);
+        // F7: an accept picked for one nomination has nothing to fill in: its card joins the list at once
+        if (type === ACCEPT_ID && preset.daoId) {
+            onChange([...drafts, {key: nextKey(), type, fields: {...entry.initialFields(ctx), ...preset}}]);
+            return;
+        }
         setEditor({draft: {key: nextKey(), type, fields: {...entry.initialFields(ctx), ...preset}}, index: null});
     };
     const commit = () => {
