@@ -154,7 +154,7 @@ export const DAO_RULE_PRESETS: {id: DaoRulePresetId; name: string; forWhom: stri
         id: 'custom',
         name: 'Custom',
         forWhom: 'Set every field yourself.',
-        summary: 'Start from Simple majority and change any field.',
+        summary: '',
     },
 ];
 

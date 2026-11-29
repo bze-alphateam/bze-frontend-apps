@@ -8,7 +8,6 @@ import {
     DaoRulesDraft,
     freeProposalsWarning,
     presetRules,
-    rulesSentence,
     rulesToConfig,
 } from '../../utils/dao/create';
 import type {DaoParams} from '../../types/dao';
@@ -32,8 +31,13 @@ export interface DaoRulesFormProps {
     error?: string;
 }
 
+/** The short Free proposals warning: one sentence with the real number of slots. */
+const freeProposalsLine = (maxOpen?: string): string =>
+    `Proposals are free: anyone who can submit can fill ${maxOpen ? `all ${maxOpen} proposal slots` : 'every proposal slot'}.`;
+
 /**
- * The rules of a DAO: four presets and the advanced form of every config field. Reused by the
+ * The rules of a DAO: four presets and the advanced form of every config field. Short on purpose (the docs explain
+ * the rules): every explanation is an ⓘ toggletip. Reused by the
  * Create-DAO flow and by the DAO app's change-the-rules action. It only edits a draft; the
  * chain's rules are checked by `rulesToConfig` (`validateDaoConfig`).
  */
@@ -41,7 +45,7 @@ export const DaoRulesForm = ({presetId, rules, onChange, params, voters, denoms,
     const set = (patch: Partial<DaoRulesDraft>) => onChange('custom', {...rules, ...patch});
     const parsed = rulesToConfig(rules, {params, decimalsOf, nativeDenom});
     const config = 'config' in parsed ? parsed.config : undefined;
-    const warning = config ? freeProposalsWarning(config, params.max_open_proposals) : null;
+    const free = config ? freeProposalsWarning(config, params.max_open_proposals) !== null : false;
     const denomSelect = (value: string, onValue: (v: string) => void, label: string) => (
         <Select aria-label={label} value={value || denoms[0]} onChange={(e) => onValue(e.target.value)}>
             {denoms.map(d => <option key={d} value={d}>{tickerOf(d)}</option>)}
@@ -61,49 +65,43 @@ export const DaoRulesForm = ({presetId, rules, onChange, params, voters, denoms,
                         onChange={() => onChange(p.id, p.id === 'custom' ? rules : presetRules(p.id, depositDenom))}
                         title={p.name}
                         badge={p.forWhom}
-                    >
-                        {p.summary}
-                    </Choice>
+                        tip={p.summary || undefined}
+                        tipLabel={`About ${p.name}`}
+                    />
                 ))}
             </Flex>
-
-            {config && (
-                <chakra.p m="0" fontSize="15px" lineHeight="1.55" data-testid="rules-sentence">{rulesSentence(config, voters)}</chakra.p>
-            )}
 
             <chakra.details borderWidth="1px" borderColor="hg.hairline" borderRadius="hg.md" p="14px 16px" open={presetId === 'custom' || undefined}>
                 <chakra.summary cursor="pointer" fontWeight="600" fontSize="14px">Every setting</chakra.summary>
                 <Flex direction="column" gap="16px" mt="14px">
                     <SimpleGrid columns={{base: 1, md: 3}} gap="14px">
-                        <Field label="Quorum (% of all voting power)" hint={`Share of all ${voters} that must vote.`}>
+                        <Field label="Quorum (% of all voting power)" tip={`Share of all ${voters} that must vote.`}>
                             <TextInput inputMode="decimal" value={rules.quorumPct} onChange={(e) => set({quorumPct: e.target.value})}/>
                         </Field>
-                        <Field label="Pass threshold (% of yes + no)" hint="Yes must be MORE than this share.">
+                        <Field label="Pass threshold (% of yes + no)" tip="Yes must be more than this share.">
                             <TextInput inputMode="decimal" value={rules.thresholdPct} onChange={(e) => set({thresholdPct: e.target.value})}/>
                         </Field>
-                        <Field label="Voting period (days)" hint="Between 1 hour and 90 days (chain setting).">
+                        <Field label="Voting period (days)" tip="1 hour to 90 days.">
                             <TextInput inputMode="decimal" value={rules.votingDays} onChange={(e) => set({votingDays: e.target.value})}/>
                         </Field>
                     </SimpleGrid>
-                    <Choice type="checkbox" checked={rules.allowExpedite} onChange={(v) => set({allowExpedite: v})} title="Allow expedited proposals">
-                        A proposer can ask for a shorter vote that settles as soon as enough of ALL voters agree.
-                    </Choice>
+                    <Choice type="checkbox" checked={rules.allowExpedite} onChange={(v) => set({allowExpedite: v})} title="Allow expedited proposals"
+                        tip="A shorter vote that settles as soon as enough of all voters agree."/>
                     <SimpleGrid columns={{base: 1, md: 3}} gap="14px">
-                        <Field label="Expedited period (days)" hint="At most the voting period.">
+                        <Field label="Expedited period (days)" tip="At most the voting period.">
                             <TextInput inputMode="decimal" value={rules.expeditedDays} onChange={(e) => set({expeditedDays: e.target.value})}/>
                         </Field>
-                        <Field label="Expedite quorum (% of all)" hint="At least the quorum.">
+                        <Field label="Expedite quorum (% of all)" tip="At least the quorum.">
                             <TextInput inputMode="decimal" value={rules.expediteQuorumPct} onChange={(e) => set({expediteQuorumPct: e.target.value})}/>
                         </Field>
-                        <Field label="Expedite yes (% of all)" hint="Yes must be more than this share of ALL voting power; at least the threshold.">
+                        <Field label="Expedite yes (% of all)" tip="Yes must be more than this share of all voting power. At least the threshold.">
                             <TextInput inputMode="decimal" value={rules.expediteThresholdPct} onChange={(e) => set({expediteThresholdPct: e.target.value})}/>
                         </Field>
                     </SimpleGrid>
-                    <Choice type="checkbox" checked={rules.openSubmission} onChange={(v) => set({openSubmission: v})} title="Anyone can submit proposals">
-                        Off: only {voters === 'members' ? 'members' : 'stakers'} can propose. On: any address can, which also lets people ask to join.
-                    </Choice>
+                    <Choice type="checkbox" checked={rules.openSubmission} onChange={(v) => set({openSubmission: v})} title="Anyone can submit proposals"
+                        tip={`Off: only ${voters === 'members' ? 'members' : 'stakers'} can propose. On: any address can, and people can ask to join.`}/>
                     <SimpleGrid columns={{base: 1, md: 2}} gap="14px">
-                        <Field label="Proposal cost" hint="Paid on submit, never refunded.">
+                        <Field label="Proposal cost" tip="Paid on submit, never refunded.">
                             <Flex gap="8px">
                                 <TextInput flex="1" inputMode="decimal" aria-label="Proposal cost amount" value={rules.costAmount} onChange={(e) => set({costAmount: e.target.value})}/>
                                 {denomSelect(rules.costDenom, (v) => set({costDenom: v}), 'Proposal cost token')}
@@ -115,7 +113,7 @@ export const DaoRulesForm = ({presetId, rules, onChange, params, voters, denoms,
                                 <option value="TREASURY">The DAO's treasury</option>
                             </Select>
                         </Field>
-                        <Field label="Proposal deposit" hint="Held while voting.">
+                        <Field label="Proposal deposit" tip="Held while voting.">
                             <Flex gap="8px">
                                 <TextInput flex="1" inputMode="decimal" aria-label="Proposal deposit amount" value={rules.depositAmount} onChange={(e) => set({depositAmount: e.target.value})}/>
                                 {denomSelect(rules.depositDenom, (v) => set({depositDenom: v}), 'Proposal deposit token')}
@@ -139,7 +137,7 @@ export const DaoRulesForm = ({presetId, rules, onChange, params, voters, denoms,
             </chakra.details>
 
             {error && <Notice status="danger" title="Check the rules">{error}</Notice>}
-            {warning && <Notice status="warning" title="Free proposals">{warning}</Notice>}
+            {free && <Notice status="warning"><chakra.span data-testid="free-proposals">{freeProposalsLine(params.max_open_proposals)}</chakra.span></Notice>}
         </Flex>
     );
 };

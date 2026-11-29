@@ -436,6 +436,8 @@ export { TokenLogo } from './components/token-logo';
 export { LegacyAssetNoticeBox } from './components/legacy-asset-notice';
 export { HaltedBadge, HaltedNotice } from './components/halted-denom';
 export { Tooltip } from './components/tooltip';
+export { InfoTip } from './components/info-tip';
+export type { InfoTipProps } from './components/info-tip';
 export type { TooltipProps } from './components/tooltip';
 export { FeeEstimateRow } from './components/fee-estimate';
 export type { FeeEstimateRowProps } from './components/fee-estimate';
