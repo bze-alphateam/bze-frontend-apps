@@ -106,6 +106,32 @@ describe("WhatItDoes", () => {
         expect(screen.getByTestId("action")).toHaveTextContent("They can vote on proposals submitted after the block they're added in.");
     });
 
+    describe("accepting another DAO's nomination (F7)", () => {
+        const accept: MsgAction = {type: "accept_admin", daoId: "9", nominee: "bze1hive"};
+        const named = {...ctx, nameOf: (a: string) => (a === "bze1hive" ? "Hive Council" : undefined), daoOf: (id: string) => (id === "9" ? {name: "Wax Works"} : undefined)};
+
+        it("before it runs: Become the admin of <X>, and what that means in one line", () => {
+            wrap(<WhatItDoes actions={[accept]} raw={[]} memberCount={null} voting {...named} />);
+            expect(screen.getByTestId("action-title")).toHaveTextContent("Become the admin of Wax Works");
+            expect(screen.getByTestId("accept-line")).toHaveTextContent("Hive Council's proposals will act for Wax Works, its treasury included.");
+            expect(screen.getByTestId("action")).not.toHaveTextContent(/1135|stale/i);
+        });
+
+        it("after it ran: Became the admin of <X>, linked, with Done", () => {
+            wrap(<WhatItDoes actions={[accept]} raw={[]} memberCount={null} voting={false} executed {...named} />);
+            expect(screen.getByTestId("action-title")).toHaveTextContent("Became the admin of Wax Works");
+            expect(screen.getByTestId("accept-dao-link")).toHaveAttribute("href", "/dao/9");
+            expect(screen.getByTestId("accept-done")).toHaveTextContent("Done");
+            expect(screen.getByTestId("accept-line")).toHaveTextContent("Wax Works is now a SubDAO of Hive Council.");
+        });
+
+        it("a nomination that went out of date: a Stale pill, and what it would have done", () => {
+            wrap(<WhatItDoes actions={[accept]} raw={[]} memberCount={null} voting={false} staleAccepts={new Map([["9", {parent: "Meadow DAO", changed: "Meadow DAO"}]])} {...named} />);
+            expect(screen.getByTestId("accept-stale")).toHaveTextContent("Stale");
+            expect(screen.getByTestId("accept-line")).toHaveTextContent("Hive Council's proposals would act for Wax Works, its treasury included.");
+        });
+    });
+
     it("a text-only proposal says so, with no raw JSON", () => {
         wrap(<WhatItDoes actions={[]} raw={[]} memberCount={null} voting {...ctx} />);
         expect(screen.getByTestId("text-only")).toBeInTheDocument();

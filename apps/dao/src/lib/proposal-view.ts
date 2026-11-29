@@ -142,6 +142,8 @@ export function stateCard(
     memberList: boolean,
     /** Where the deposit went, as a sentence (`depositSentence`); empty when there was none or it is not known. */
     deposit = '',
+    /** The failed card's text when a retry cannot help (an accept whose nomination went out of date, `staleRetryText`). */
+    noRetry = '',
 ): StateCard | null {
     if (p.archived) {
         const record = [
@@ -172,6 +174,7 @@ export function stateCard(
         return {kind, tone: 'warning', title: 'Can settle early', text: `Expedited and already over its bars${said}. Anyone can settle it now instead of waiting for the end of voting.`};
     }
     if (kind === 'retry') {
+        if (noRetry) return {kind, tone: 'danger', title: 'Passed · execution failed', text: noRetry};
         const why = p.outcome?.executionError ? describeExecutionError(p.outcome.executionError) : '';
         const until = deadlineOf(p.retryDeadline);
         return {

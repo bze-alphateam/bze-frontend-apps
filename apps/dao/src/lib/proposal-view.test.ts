@@ -92,6 +92,8 @@ describe("stateCard", () => {
         expect(card).toMatchObject({kind: "retry", tone: "danger", title: "Passed · execution failed"});
         expect(card.text).toContain("(message failed)");
         expect(card.text).toContain("until 6 Dec 2026, 13:00 UTC");
+        const stale = stateCard(failed, passing, NOW, false, "", "It passed, but the nomination went out of date.")!;
+        expect(stale).toMatchObject({kind: "retry", title: "Passed · execution failed", text: "It passed, but the nomination went out of date."});
         const late = stateCard(failed, passing, Date.parse("2026-12-07T00:00:00Z"), false)!;
         expect(late).toMatchObject({kind: "expire", title: "Too late to retry", text: "The retry window closed on 6 Dec. Settling it again marks it expired; nothing runs."});
     });

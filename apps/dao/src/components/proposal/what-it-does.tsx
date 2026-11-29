@@ -1,14 +1,18 @@
 'use client';
 
 import type {ReactNode} from 'react';
+import NextLink from 'next/link';
 import {chakra, Flex} from '@chakra-ui/react';
 import {LuCode, LuCrown, LuNetwork, LuPencil, LuSlidersHorizontal, LuUndo2, LuUserCheck, LuUsers, LuVote, LuWallet} from 'react-icons/lu';
 import type {DaoCoin} from '@bze/bze-ui-kit';
 import {AddressLine} from '@/components/dao/page/panel';
 import {PlainText} from '@/components/ui/plain-text';
+import {daoTabHref} from '@/lib/dao-tabs';
 import {shortAddress} from '@/lib/format';
+import type {StaleAccept} from '@/lib/proposal-accept';
 import type {MsgAction} from '@/lib/proposal-describe';
-import {Caption, Card} from './ui';
+import {acceptLine} from '@/lib/propose/composer-text';
+import {Caption, Card, Pill} from './ui';
 
 /** What is known of a DAO a message names by its number. */
 export interface DaoRef {
@@ -61,7 +65,7 @@ function titleOf(action: MsgAction, ctx: Ctx): string {
         case 'nominate_admin':
             return action.toVoters ? `Hand ${action.daoId ? daoLabel(action.daoId, ctx) : 'the DAO'} to its own voters` : `Nominate a new admin${action.daoId ? ` for ${daoLabel(action.daoId, ctx)}` : ''}`;
         case 'withdraw_nomination': return `Withdraw the pending admin nomination${action.daoId ? ` of ${daoLabel(action.daoId, ctx)}` : ''}`;
-        case 'accept_admin': return `Accept the admin nomination${action.daoId ? ` of ${daoLabel(action.daoId, ctx)}` : ''}`;
+        case 'accept_admin': return `Become the admin of ${daoLabel(action.daoId, ctx)}`;
         case 'admin_execute': return `Run ${action.actions.length === 1 ? 'an action' : `${action.actions.length} actions`} as the SubDAO ${daoLabel(action.daoId, ctx)}`;
         case 'other': return action.title;
     }
@@ -146,12 +150,7 @@ function Body({action, ctx, after = null}: {action: MsgAction; ctx: Ctx; /** The
         case 'withdraw_nomination':
             return <span>The nominee can no longer accept.</span>;
         case 'accept_admin':
-            return (
-                <Flex as="span" direction="column" gap="2px">
-                    <span>The nominee becomes its admin.</span>
-                    {action.nominee && <AddressLine address={action.nominee} name={ctx.nameOf(action.nominee)} />}
-                </Flex>
-            );
+            return <span>{acceptLine(ctx.nameOf(action.nominee) ?? shortAddress(action.nominee), daoLabel(action.daoId, ctx))}</span>;
         case 'admin_execute':
             return (
                 <Flex direction="column" gap="10px" ps="12px" borderStartWidth="2px" borderColor="hg.lineStrong">
@@ -173,8 +172,46 @@ function Body({action, ctx, after = null}: {action: MsgAction; ctx: Ctx; /** The
     }
 }
 
+/**
+ * F7's accept card: "Become the admin of <X>" with its one line before it runs; "Became the admin of <X>"
+ * (linked, Done) once it ran; with a Stale pill when the nomination went out of date and it cannot run.
+ */
+const AcceptCard = ({action, ctx, executed, stale}: {action: Extract<MsgAction, {type: 'accept_admin'}>; ctx: Ctx; executed: boolean; stale: StaleAccept | undefined}) => {
+    const nominating = daoLabel(action.daoId, ctx);
+    const nominee = ctx.nameOf(action.nominee) ?? shortAddress(action.nominee);
+    if (executed) {
+        return (
+            <>
+                <Flex gap="8px" align="center" wrap="wrap">
+                    <chakra.strong fontSize="15px" color="fg" data-testid="action-title">
+                        {'Became the admin of '}
+                        <chakra.a asChild color="hg.link" textDecoration="none" _hover={{color: 'hg.link.hover'}}>
+                            <NextLink href={daoTabHref(action.daoId)} data-testid="accept-dao-link">{nominating}</NextLink>
+                        </chakra.a>
+                    </chakra.strong>
+                    <Pill tone="success" testId="accept-done">Done</Pill>
+                </Flex>
+                <span data-testid="accept-line">{`${nominating} is now a SubDAO of ${nominee}.`}</span>
+            </>
+        );
+    }
+    return (
+        <>
+            <Flex gap="8px" align="center" wrap="wrap">
+                <chakra.strong fontSize="15px" color="fg" data-testid="action-title">{`Become the admin of ${nominating}`}</chakra.strong>
+                {stale && <Pill tone="neutral" testId="accept-stale">Stale</Pill>}
+            </Flex>
+            <span data-testid="accept-line">{stale ? `${nominee}'s proposals would act for ${nominating}, its treasury included.` : acceptLine(nominee, nominating)}</span>
+        </>
+    );
+};
+
 interface Props extends Ctx {
     actions: MsgAction[];
+    /** The proposal ran its actions (EXECUTED): the cards say what they did. */
+    executed?: boolean;
+    /** The accept actions whose nomination went out of date, by the nominating DAO's id. */
+    staleAccepts?: ReadonlyMap<string, StaleAccept>;
     /** The proposal's messages as the chain holds them, shown as one JSON list under the cards. */
     raw: readonly unknown[];
     /** Still voting: only then does today's member list tell the members after it runs. */
@@ -192,7 +229,7 @@ function membersAfter(actions: MsgAction[], start: number | null): (number | nul
     });
 }
 
-export const WhatItDoes = ({actions, raw, voting, ...ctx}: Props) => {
+export const WhatItDoes = ({actions, raw, voting, executed = false, staleAccepts, ...ctx}: Props) => {
     const after = membersAfter(actions, voting ? ctx.memberCount : null);
     return (
     <Card id="actions" title="What it does if it passes" aside={actions.length > 0 ? <Caption>Run as the DAO, in this order, in the settle transaction</Caption> : undefined} testId="actions-panel" gap="12px">
@@ -204,8 +241,14 @@ export const WhatItDoes = ({actions, raw, voting, ...ctx}: Props) => {
                     {ICONS[action.type]}
                 </chakra.span>
                 <Flex direction="column" gap="4px" fontSize="14px" lineHeight="1.55" minW="0" flex="1" color="hg.text.secondary">
-                    <chakra.strong fontSize="15px" color="fg" data-testid="action-title">{titleOf(action, ctx)}</chakra.strong>
-                    <Body action={action} ctx={ctx} after={after[i]} />
+                    {action.type === 'accept_admin'
+                        ? <AcceptCard action={action} ctx={ctx} executed={executed} stale={staleAccepts?.get(action.daoId)} />
+                        : (
+                            <>
+                                <chakra.strong fontSize="15px" color="fg" data-testid="action-title">{titleOf(action, ctx)}</chakra.strong>
+                                <Body action={action} ctx={ctx} after={after[i]} />
+                            </>
+                        )}
                 </Flex>
             </Flex>
         ))}

@@ -122,6 +122,7 @@ export const liveProposalChain: ProposalChain = {
 export const liveProposalDeps: ProposalDeps = {
     chain: liveProposalChain,
     scan: createDaoProposalScan(browserScanGetter),
+    nominations: {getController: getDaoController, getDaoByAddress},
 };
 
 /** The chain side of the composer's relations: the DAOs this DAO administers, and the sources it could vote with. */

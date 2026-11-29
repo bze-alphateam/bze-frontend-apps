@@ -1,3 +1,4 @@
+import type {NominationChain} from './admin/nomination';
 import type {
     Dao, DaoBallot, DaoPage, DaoPageRequest, DaoParams, DaoProposal, DaoProposalResponse, DaoProposalStatus,
     DaoStakeElectorate, DaoVoteOption, DaoVotingPowerResponse,
@@ -30,6 +31,8 @@ export interface ProposalChain {
 export interface ProposalDeps {
     chain: ProposalChain;
     scan: DaoProposalScan;
+    /** The reads of the stale-nomination check (`isNominationStale`), for a failed proposal that accepts a nomination; without it none is checked. */
+    nominations?: NominationChain;
 }
 
 const settle = <T,>(read: () => Promise<T>): Promise<Part<T>> =>

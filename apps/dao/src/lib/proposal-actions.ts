@@ -29,6 +29,8 @@ export interface ActionInput {
     params: Pick<DaoParams, 'min_expedite_delay'> | null;
     gas: GasState;
     nowMs: number;
+    /** Set when a retry is known to fail the same way (an accept whose nomination went out of date): Retry is off with this reason. Never turns off Mark expired. */
+    retryOff?: string;
 }
 
 export interface VoteOptionView {
@@ -141,7 +143,8 @@ function settleView(input: ActionInput, blocked: string): SettleView | null {
         const view = tallyView(model.config, model.tally, model.expedited);
         outcome = view ? (view.passesRegular ? 'pass' : 'reject') : null;
     }
-    return {kind, label: SETTLE_LABEL[kind], enabled: !blocked, reason: blocked, outcome, note: settleNote(kind, outcome, model.msgs.length > 0)};
+    const reason = kind === 'retry' && input.retryOff ? input.retryOff : blocked;
+    return {kind, label: SETTLE_LABEL[kind], enabled: !reason, reason, outcome, note: settleNote(kind, outcome, model.msgs.length > 0)};
 }
 
 const oldBallotWeight = (ballot: DaoBallot | null, option: VoteChoice): bigint =>

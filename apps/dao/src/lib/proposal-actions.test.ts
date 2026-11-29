@@ -238,6 +238,14 @@ describe("settle, retry and mark expired", () => {
         expect(settleKind(failed(60), NOW)).toBe("retry");
     });
 
+    it("Retry is off with the reason when it would fail the same way; Mark expired never is", () => {
+        const failed = (offset: number) => model({status: "EXECUTION_FAILED", retry: deadline(offset)});
+        expect(proposalActions(input({model: failed(60), retryOff: "Retry is off: it would fail the same way."})).settle)
+            .toMatchObject({kind: "retry", enabled: false, reason: "Retry is off: it would fail the same way."});
+        expect(proposalActions(input({model: failed(-60), retryOff: "Retry is off: it would fail the same way."})).settle)
+            .toMatchObject({kind: "expire", enabled: true});
+    });
+
     it("a failed execution with an unknown deadline is offered as a retry", () => {
         expect(settleKind(model({status: "EXECUTION_FAILED"}), NOW)).toBe("retry");
     });
