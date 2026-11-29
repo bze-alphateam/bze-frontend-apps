@@ -171,7 +171,7 @@ describe("/dao/new without ?denom=", () => {
         expect(lastFlow().preset).toMatchObject({ type: "DAO_TYPE_STAKE" });
 
         await userEvent.click(screen.getByRole("button", { name: "Edit Voters" }));
-        expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
+        expect(screen.getByTestId("dao-new-flow")).not.toBeVisible();
         await chooseVoters(/A member list/);
         expect(lastFlow().preset).toEqual({ type: "DAO_TYPE_STATIC_LIST" });
         const membersMount = flowMount();
@@ -183,6 +183,25 @@ describe("/dao/new without ?denom=", () => {
         await chooseVoters(/Token stakers/);
         expect(lastFlow().preset).toMatchObject({ type: "DAO_TYPE_STAKE" });
         expect(flowMount()).not.toBe(membersMount);
+    });
+
+    it.each([
+        ["A member list", /A member list/, false],
+        ["Token stakers", /Token stakers/, true],
+    ])("Edit Voters and %s again keeps the same flow, hidden only while the step is open", async (_label, name, pickToken) => {
+        renderPage();
+        await chooseVoters(name);
+        if (pickToken) await userEvent.click(screen.getByRole("radio", { name: /HONEY/ }));
+        const before = flowMount();
+        const mountsBefore = h.mounts.current;
+
+        await userEvent.click(screen.getByRole("button", { name: "Edit Voters" }));
+        expect(screen.getByTestId("dao-new-flow")).not.toBeVisible();
+        await chooseVoters(name);
+
+        expect(screen.getByTestId("dao-new-flow")).toBeVisible();
+        expect(flowMount()).toBe(before);
+        expect(h.mounts.current).toBe(mountsBefore);
     });
 
     it("a member-list DAO gets the generic Done: Open the DAO, no hand-over, even after picking a token first", async () => {

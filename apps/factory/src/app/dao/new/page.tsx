@@ -164,11 +164,13 @@ function DaoNewContent() {
     const ticker = asset?.ticker ?? ''
     const back = returnTo
 
+    // With Voters reopened the flow stays mounted, only hidden: picking the same answer again keeps
+    // what was typed in it, and only another answer remounts it.
     const votersOpen = steps.state.voters === 'active'
     let flow: React.ReactNode = null
-    if (voters === 'members' && steps.state.voters === 'done') {
+    if (voters === 'members') {
         flow = <CreateDaoFlow key="members" preset={MEMBERS_PRESET} locked={MEMBERS_LOCKED} lockedBy="Factory" onCreated={setDone} />
-    } else if (voters === 'stakers' && denom && steps.state.token === 'done' && !votersOpen) {
+    } else if (voters === 'stakers' && denom && steps.state.token === 'done') {
         if (staking.hasError || dr.hasError) {
             flow = (
                 <BlockerNote action={<Button size="xs" variant="ghost" color="hg.link" fontWeight="600" onClick={() => { staking.refresh(); void dr.refresh() }}><LuRefreshCw /> Retry</Button>}>
@@ -230,7 +232,11 @@ function DaoNewContent() {
                     <StakedTokenPicker mode="anyToken" includeLP={false} factoryOnly value={denom} onChange={choose} stateOf={stateOf} />
                 </Question>
             )}
-            {flow}
+            {flow && (
+                <VStack align="stretch" gap="12px" hidden={votersOpen} display={votersOpen ? 'none' : 'flex'} data-testid="dao-new-flow">
+                    {flow}
+                </VStack>
+            )}
         </GuidedForm>
     )
 }
