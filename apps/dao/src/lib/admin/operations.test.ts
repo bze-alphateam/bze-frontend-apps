@@ -62,14 +62,13 @@ describe("hand the DAO to its voters", () => {
 });
 
 describe("the confirmation of a handover", () => {
-    it("needs the box ticked and the DAO's name, as it is", () => {
-        const dao = {name: "Founders"};
-        expect(handOverConfirmed(dao, "Founders", true)).toBe(true);
-        expect(handOverConfirmed(dao, "  Founders ", true)).toBe(true);
-        expect(handOverConfirmed(dao, "Founders", false)).toBe(false);
-        expect(handOverConfirmed(dao, "founders", true)).toBe(false);
-        expect(handOverConfirmed(dao, "", true)).toBe(false);
-        // a DAO whose name is only blanks cannot be confirmed by typing nothing
-        expect(handOverConfirmed({name: "  "}, "", true)).toBe(false);
+    it("needs the box ticked and the word confirm, in any case", () => {
+        expect(handOverConfirmed("confirm", true)).toBe(true);
+        expect(handOverConfirmed("Confirm", true)).toBe(true);
+        expect(handOverConfirmed("  CONFIRM ", true)).toBe(true);
+        expect(handOverConfirmed("confirm", false)).toBe(false);
+        expect(handOverConfirmed("Founders", true)).toBe(false);
+        expect(handOverConfirmed("confirmed", true)).toBe(false);
+        expect(handOverConfirmed("", true)).toBe(false);
     });
 });

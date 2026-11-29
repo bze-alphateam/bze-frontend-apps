@@ -283,7 +283,7 @@ export const HandOverPanel = ({view, relations, wallet, locked, onSend}: OpProps
     const coins = useCoinFormat();
     const blocked = handOverBlocked(dao, relations.sources);
     const msg = buildNominateAdminMsg({authority: wallet, daoId: dao.id, nominee: ''});
-    const confirmed = handOverConfirmed(dao, typed, understood);
+    const confirmed = handOverConfirmed(typed, understood);
     const unreadable = unreadableOf(msg, view, coins.exact);
 
     return (
@@ -312,8 +312,8 @@ export const HandOverPanel = ({view, relations, wallet, locked, onSend}: OpProps
                         <span>{`I understand I lose every admin power over ${dao.name}`}</span>
                     </chakra.label>
                     <chakra.label display="flex" flexDirection="column" gap="8px" fontSize="14px" fontWeight="600" color="fg" minW="0">
-                        Type the DAO&apos;s name to confirm
-                        <Input {...field} fontSize="15px" fontWeight="500" autoCapitalize="none" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} data-testid="handover-confirm" />
+                        Type &quot;confirm&quot; to hand it over
+                        <Input {...field} fontSize="15px" fontWeight="500" autoCapitalize="none" spellCheck={false} placeholder="confirm" value={typed} onChange={(e) => setTyped(e.target.value)} data-testid="handover-confirm" />
                     </chakra.label>
                     {unreadable && <chakra.p m="0" fontSize="13px" color="hg.danger.text" role="alert">{UNREADABLE}</chakra.p>}
                     <Flex gap="16px" align="center" justify="flex-end" wrap="wrap">
