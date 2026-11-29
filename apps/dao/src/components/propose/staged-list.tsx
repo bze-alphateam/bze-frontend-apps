@@ -3,7 +3,7 @@
 import {useState, type ReactNode} from 'react';
 import {Button, chakra, CloseButton, Dialog, Flex, Portal} from '@chakra-ui/react';
 import {
-    LuArrowUp, LuCode, LuFileText, LuNetwork, LuPencil, LuPlus, LuSend, LuSlidersHorizontal, LuTrash2, LuUndo2, LuUserCheck, LuUserPlus, LuUsers, LuVote,
+    LuArrowUp, LuCode, LuNetwork, LuPencil, LuPlus, LuSend, LuSlidersHorizontal, LuTrash2, LuUndo2, LuUserCheck, LuUserPlus, LuUsers, LuVote,
 } from 'react-icons/lu';
 import {hgVariant, Notice} from '@bze/bze-ui-kit';
 import type {DaoCoin} from '@bze/bze-ui-kit';
@@ -40,7 +40,6 @@ const ICONS: Record<string, ReactNode> = {
     [ACCEPT_ID]: <LuUserCheck />,
     [SUB_ADMIN_ID]: <LuNetwork />,
     [SUB_EXECUTE_ID]: <LuNetwork />,
-    text: <LuFileText />,
 };
 
 /** The boards' words for each entry: the picker row and the card title, and the form card's header. */
@@ -327,13 +326,11 @@ interface PickerProps {
     ctx: ActionContext;
     entries: ActionEntry[];
     stale: StaleNomination[];
-    textOnly: boolean;
-    onText: () => void;
     onPick: (type: string, preset?: ActionFields) => void;
 }
 
 /** "Add an action" (board F2): only what applies to this DAO, grouped Basics · This DAO · Other DAOs. */
-const Picker = ({open, onClose, ctx, entries, stale, textOnly, onText, onPick}: PickerProps) => {
+const Picker = ({open, onClose, ctx, entries, stale, onPick}: PickerProps) => {
     const has = (id: string) => entries.some((e) => e.id === id);
     const subs = ctx.subDaos !== null && ctx.subDaos.length > 0 && SUB_IDS.some(has);
     const groups = PICKER_GROUPS.map((group, i) => ({group, list: entries.filter((e) => groupOf(e.id) === i && !(subs && SUB_IDS.includes(e.id)))}));
@@ -363,14 +360,12 @@ const Picker = ({open, onClose, ctx, entries, stale, textOnly, onText, onPick}: 
                                 const isOther = group.title === 'Other DAOs';
                                 const groupStale = isOther ? stale : [];
                                 const withdrawIdle = group.title === 'This DAO' && has(NOMINATE_ID) && !has(WITHDRAW_ID);
-                                const basicsText = group.title === 'Basics' && textOnly;
                                 const subRows = isOther && subs ? ctx.subDaos ?? [] : [];
-                                if (list.length + groupStale.length + subRows.length === 0 && !withdrawIdle && !basicsText) return null;
+                                if (list.length + groupStale.length + subRows.length === 0 && !withdrawIdle) return null;
                                 return (
                                     <Flex key={group.title} direction="column" gap="8px" data-testid={pickerTestId(group.title)}>
                                         <GroupTitle>{group.title}</GroupTitle>
                                         {isOther && (groupStale.length > 0 || has(ACCEPT_ID)) && <chakra.p m="0" fontSize="12px" color="hg.text.faint" data-testid="picker-stale-note">{STALE_NOTE}</chakra.p>}
-                                        {basicsText && <PickerRow id="text" title="Text only" hint="No action: the DAO states a position or agrees on a plan." testId="add-text-only" onClick={onText} />}
                                         {rows(list)}
                                         {withdrawIdle && <PickerRow id={WITHDRAW_ID} title="Withdraw the admin nomination" hint="Nothing is pending" testId="withdraw-nothing-pending" disabled />}
                                         {groupStale.map((s) => (
@@ -402,7 +397,9 @@ const newKey = (): string => `a${Date.now().toString(36)}${Math.random().toStrin
  * leaves the list as it was). A nested list (the actions run as a SubDAO) works the same inside its form.
  */
 export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin, onChange, nested = false, staleNominations = [], wallet = null, onEditing, wording}: ActionsListProps) => {
-    const hint = wording?.hint === undefined ? 'No action = a text-only (signalling) proposal.' : wording.hint;
+    const hint = wording?.hint ?? null;
+    // a proposal's list (the admin console has no header): an empty list is a text proposal, and says so
+    const proposal = !nested && wording?.header !== false;
     const [picking, setPicking] = useState(false);
     const [editor, setEditorState] = useState<{draft: ActionDraft; index: number | null} | null>(null);
     // the page is told whether a form card is open (an action not added yet must not be left out silently)
@@ -410,7 +407,6 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
         if ((next === null) !== (editor === null)) onEditing?.(next !== null);
         setEditorState(next);
     };
-    const [textOnly, setTextOnly] = useState(false);
     const entries = availableActions(ctx.dao, ctx);
     const composed = given ?? drafts.map((draft) => composeAction(draft, ctx, findAction));
     const full = drafts.length >= maxActions;
@@ -426,7 +422,6 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
         const entry = findAction(type);
         if (!entry) return;
         setPicking(false);
-        setTextOnly(false);
         setEditor({draft: {key: nextKey(), type, fields: {...entry.initialFields(ctx), ...preset}}, index: null});
     };
     const commit = () => {
@@ -461,12 +456,7 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
 
     return (
         <Flex direction="column" gap="12px" minW="0" data-testid={nested ? 'nested-actions' : 'actions-editor'}>
-            {!nested && wording?.header !== false && (
-                <Flex gap="4px 16px" align="center" justify="space-between" wrap="wrap" data-testid="actions-header">
-                    <chakra.span fontSize="14px" fontWeight="600">What it does if it passes</chakra.span>
-                    <chakra.span fontSize="12px" lineHeight="1.5" color="hg.text.faint">{`Run as ${ctx.dao.name}, in this order`}</chakra.span>
-                </Flex>
-            )}
+            {proposal && <chakra.span fontSize="14px" fontWeight="600" data-testid="actions-header">Actions</chakra.span>}
             {nested && drafts.length === 0 && !editor && <chakra.span fontSize="13px" color="hg.text.faint" data-testid="no-inner-actions">{wording?.nestedEmpty?.(ctx.dao.name) ?? `No actions yet: add what ${ctx.dao.name} does, in order.`}</chakra.span>}
             {drafts.length > 0 && (
                 <chakra.ol m="0" p="0" display="flex" flexDirection="column" gap="12px">
@@ -491,23 +481,15 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
                 </chakra.ol>
             )}
             {editor?.index === null && editorCard}
-            {textOnly && !editor && (
-                <chakra.section bg="hg.card" borderWidth="1px" borderColor="hg.hairline" borderRadius="16px" p={{base: '16px', md: '22px'}} display="flex" flexDirection="column" gap="16px" data-testid="text-only">
-                    <Flex justify="space-between" align="center" gap="12px">
-                        <chakra.h2 m="0" fontSize="17px" fontWeight="700">Text only</chakra.h2>
-                        <CloseButton size="sm" aria-label="Close" onClick={() => setTextOnly(false)} />
-                    </Flex>
-                    <chakra.p m="0" fontSize="14px" lineHeight="1.55" color="hg.text.secondary">
-                        Nothing runs if it passes. Use it to agree on a plan, a budget or a position, then follow up with proposals that act. A proposal with no actions at all is a text proposal; adding an action later turns it into a normal one.
-                    </chakra.p>
-                </chakra.section>
+            {proposal && drafts.length === 0 && !editor && (
+                <chakra.span fontSize="13px" lineHeight="1.5" color="hg.text.faint" data-testid="no-actions">No actions: if it passes, nothing runs. Add an action to make it do something.</chakra.span>
             )}
             {!editor && !full && (
                 <Flex gap="12px" align="center" wrap="wrap">
                     <Button variant={hgVariant('secondary')} size="md" w={{base: nested ? 'auto' : '100%', md: 'auto'}} onClick={() => setPicking(true)} data-testid="add-action">
                         <LuPlus aria-hidden />Add an action
                     </Button>
-                    {!nested && hint && <chakra.span fontSize="12px" lineHeight="1.5" color="hg.text.faint" display={{base: 'none', md: 'inline'}} data-testid="text-only-hint">{hint}</chakra.span>}
+                    {!nested && hint && <chakra.span fontSize="12px" lineHeight="1.5" color="hg.text.faint" display={{base: 'none', md: 'inline'}} data-testid="actions-hint">{hint}</chakra.span>}
                 </Flex>
             )}
             {full && !editor && <chakra.span fontSize="13px" color="hg.text.faint" data-testid="actions-full">{wording?.full?.(maxActions) ?? `A proposal can run at most ${maxActions} actions.`}</chakra.span>}
@@ -517,8 +499,6 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
                 ctx={ctx}
                 entries={entries}
                 stale={staleNominations}
-                textOnly={!nested && wording?.textOnly !== false && drafts.length === 0}
-                onText={() => { setPicking(false); setTextOnly(true); }}
                 onPick={pick}
             />
         </Flex>

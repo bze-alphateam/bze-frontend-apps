@@ -174,7 +174,6 @@ export const ExecutePanel = ({view, relations, wallet, locked, onSend}: OpProps 
                     hint: 'Same list as proposals. Grants (authz / feegrant) and second signers are refused here.',
                     full: (max) => `At most ${max} actions can run at once.`,
                     commit: 'Add to the list',
-                    textOnly: false,
                 }}
             />
             {drafts.length > 0 && <SizeMeter size={composition.size} max={composition.maxBytes} count={drafts.length} maxActions={maxActions} />}

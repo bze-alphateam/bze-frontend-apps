@@ -179,22 +179,34 @@ describe("the staged list: a form card first, the list only on Add to proposal",
         expect(screen.getByTestId("action-preview")).toHaveTextContent(`Remove ${shortAddress(WALLET)} (you)`);
     });
 
-    it("titles the list with the DAO it runs as", () => {
+    it("titles the list Actions, with no caption", () => {
         render(<Harness ctx={ctxWith()} />);
-        expect(screen.getByTestId("actions-editor")).toHaveTextContent("What it does if it passes");
-        expect(screen.getByTestId("actions-editor")).toHaveTextContent("Run as Founders, in this order");
+        expect(screen.getByTestId("actions-header")).toHaveTextContent(/^Actions$/);
+        expect(screen.getByTestId("actions-editor")).not.toHaveTextContent("What it does if it passes");
+        expect(screen.getByTestId("actions-editor")).not.toHaveTextContent("in this order");
+    });
+
+    it("an empty list says nothing runs, above Add an action; it goes once an action is added", () => {
+        const empty = render(<Harness ctx={ctxWith()} />);
+        const line = screen.getByTestId("no-actions");
+        expect(line).toHaveTextContent(/^No actions: if it passes, nothing runs\. Add an action to make it do something\.$/);
+        expect(line.compareDocumentPosition(screen.getByTestId("add-action")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.getByTestId("actions-editor")).not.toHaveTextContent(/text.only/i);
+        empty.unmount();
+
+        render(<Harness ctx={ctxWith()} start={[{key: "a1", type: "pay", fields: {denom: "ubze", amount: "1", to: OTHER}}]} />);
+        expect(screen.queryByTestId("no-actions")).toBeNull();
     });
 });
 
 describe("the staged list's wording", () => {
-    const wording: ListWording = {header: false, hint: "Runs the moment you sign.", full: (max) => `At most ${max} at once.`, commit: "Add to the batch", textOnly: false};
+    const wording: ListWording = {header: false, hint: "Runs the moment you sign.", full: (max) => `At most ${max} at once.`, commit: "Add to the batch"};
 
     it("the composer's words by default", async () => {
         const empty = render(<Harness ctx={ctxWith()} />);
-        expect(screen.getByTestId("actions-header")).toHaveTextContent("What it does if it passes");
-        expect(screen.getByTestId("text-only-hint")).toHaveTextContent(/^No action = a text-only \(signalling\) proposal\.$/);
+        expect(screen.getByTestId("actions-header")).toHaveTextContent(/^Actions$/);
+        expect(screen.queryByTestId("actions-hint")).toBeNull();
         const picker = await openPicker();
-        expect(within(picker).getByTestId("add-text-only")).toHaveTextContent("Text only");
         fireEvent.click(within(picker).getByTestId("add-pay"));
         expect(screen.getByTestId("action-commit")).toHaveTextContent(/^Add to proposal$/);
         empty.unmount();
@@ -221,12 +233,12 @@ describe("the staged list's wording", () => {
         expect(within(screen.getByTestId("nested-actions")).getByTestId("action-commit")).toHaveTextContent(/^Add for it$/);
     });
 
-    it("a custom wording replaces the header, hint, full note and commit label, and drops Text only", async () => {
+    it("a custom wording replaces the header, hint, full note and commit label, and has no empty-list line", async () => {
         const one = render(<Harness ctx={ctxWith()} wording={wording} />);
         expect(screen.queryByTestId("actions-header")).toBeNull();
-        expect(screen.getByTestId("text-only-hint")).toHaveTextContent(/^Runs the moment you sign\.$/);
+        expect(screen.queryByTestId("no-actions")).toBeNull();
+        expect(screen.getByTestId("actions-hint")).toHaveTextContent(/^Runs the moment you sign\.$/);
         const picker = await openPicker();
-        expect(within(picker).queryByTestId("add-text-only")).toBeNull();
         fireEvent.click(within(picker).getByTestId("add-pay"));
         expect(screen.getByTestId("action-commit")).toHaveTextContent(/^Add to the batch$/);
         one.unmount();
@@ -237,7 +249,7 @@ describe("the staged list's wording", () => {
 
     it("hint null leaves the hint out", () => {
         render(<Harness ctx={ctxWith()} wording={{hint: null}} />);
-        expect(screen.queryByTestId("text-only-hint")).toBeNull();
+        expect(screen.queryByTestId("actions-hint")).toBeNull();
         expect(screen.getByTestId("actions-header")).toBeTruthy();
     });
 });
@@ -251,18 +263,11 @@ describe("the picker dialog", () => {
         expect(within(picker).getByTestId("add-custom")).toHaveTextContent("Any chain message, written as JSON, signed by the DAO.");
     });
 
-    it("offers Text only on an empty list, which explains itself and adds nothing", async () => {
-        let drafts: ActionDraft[] = [];
-        render(<Harness ctx={ctxWith()} onDrafts={(d) => { drafts = d; }} />);
-        await choose("add-text-only");
-        expect(screen.getByTestId("text-only")).toHaveTextContent("Nothing runs if it passes.");
-        expect(drafts).toEqual([]);
-    });
-
-    it("has no Text only once the list has an action", async () => {
-        render(<Harness ctx={ctxWith()} start={[{key: "a1", type: "pay", fields: {denom: "ubze", amount: "1", to: OTHER}}]} />);
+    it("has no Text only entry: an empty list already is a text proposal", async () => {
+        render(<Harness ctx={ctxWith()} />);
         const picker = await openPicker();
         expect(within(picker).queryByTestId("add-text-only")).toBeNull();
+        expect(picker).not.toHaveTextContent(/text only/i);
     });
 
     it("lists Withdraw greyed out with Nothing is pending when a self-governed DAO has no nomination", async () => {

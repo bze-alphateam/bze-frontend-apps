@@ -158,7 +158,7 @@ describe("run actions as the DAO", () => {
         const {refresh} = renderConsole(administered);
         // the staged list without the composer's words: no proposal header, no Text only, the board's hint
         expect(screen.queryByText("What it does if it passes")).toBeNull();
-        expect(screen.getByTestId("text-only-hint")).toHaveTextContent("Same list as proposals. Grants (authz / feegrant) and second signers are refused here.");
+        expect(screen.getByTestId("actions-hint")).toHaveTextContent("Same list as proposals. Grants (authz / feegrant) and second signers are refused here.");
         fireEvent.click(screen.getByTestId("add-action"));
         await screen.findByTestId("action-picker");
         expect(screen.queryByTestId("add-text-only")).toBeNull();
