@@ -25,6 +25,7 @@ import {slotsLine} from '@/lib/propose/composer-text';
 import {dexSourceHref} from '@/lib/dao-voters';
 import {describeAll} from '@/lib/propose/describe';
 import {browserStorage} from '@/lib/browser-storage';
+import {forgetLegacyDraft} from '@/lib/propose/pending';
 import {proposerStatus} from '@/lib/propose/eligibility';
 import {loadRelations, splitStaleNominations, type RelationDeps, type Relations} from '@/lib/propose/relations';
 import {
@@ -127,6 +128,11 @@ const Composer = ({deps, view, relations, wallet, sign, link, onLinkUsed}: Compo
         : null;
 
     useProposalRedirect(state, router.push);
+
+    // a draft an older version of the page saved is never restored: it is deleted
+    useEffect(() => {
+        forgetLegacyDraft(storage, dao.id);
+    }, [storage, dao.id]);
 
     // the link has done its work: it never fills the form again, after a remount, a reload or a return to the page
     const linked = link !== null;

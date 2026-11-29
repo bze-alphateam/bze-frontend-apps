@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import type {KeyValueStorage} from "@/lib/browser-storage";
-import {clearPending, clearPendingAt, loadPending, loadPendingAt, pendingKey, readProposalId, savePending, savePendingAt} from "./pending";
+import {clearPending, clearPendingAt, forgetLegacyDraft, loadPending, loadPendingAt, pendingKey, readProposalId, savePending, savePendingAt} from "./pending";
 
 const memory = (): KeyValueStorage & {data: Map<string, string>} => {
     const data = new Map<string, string>();
@@ -68,5 +68,22 @@ describe("readProposalId", () => {
         expect(await readProposalId({}, HASH, async () => event)).toBe("8");
         expect(await readProposalId({}, HASH, async () => { throw new Error("down"); })).toBeNull();
         expect(await readProposalId({}, HASH, async () => [])).toBeNull();
+    });
+});
+
+describe("forgetLegacyDraft", () => {
+    it("deletes only the old draft key of that DAO, never the pending lock or another DAO's", () => {
+        const s = memory();
+        s.setItem("bze-dao:proposal-draft:4", "{}");
+        s.setItem("bze-dao:proposal-draft:4:pending", "lock");
+        s.setItem("bze-dao:proposal-draft:40", "{}");
+        forgetLegacyDraft(s, "4");
+        expect([...s.data.keys()].sort()).toEqual(["bze-dao:proposal-draft:4:pending", "bze-dao:proposal-draft:40"]);
+    });
+
+    it("storage that throws, or none, is left as it is", () => {
+        const broken: KeyValueStorage = {getItem: () => { throw new Error("x"); }, setItem: () => { throw new Error("x"); }, removeItem: () => { throw new Error("x"); }};
+        expect(() => forgetLegacyDraft(broken, "4")).not.toThrow();
+        expect(() => forgetLegacyDraft(null, "4")).not.toThrow();
     });
 });

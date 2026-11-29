@@ -400,6 +400,16 @@ describe("no draft is kept on the device", () => {
         expect(screen.queryAllByTestId("action-row")).toHaveLength(0);
         expect(screen.queryByTestId("draft-restored")).toBeNull();
     });
+
+    it("the old draft is deleted once the composer opens, and the pending lock is kept", async () => {
+        const lock = JSON.stringify({v: 1, hash: "AB".repeat(32)});
+        window.localStorage.setItem("bze-dao:proposal-draft:4", JSON.stringify({v: 1, title: "Hello", summary: "", expedited: false, actions: []}));
+        window.localStorage.setItem("bze-dao:proposal-draft:4:pending", lock);
+        renderPage(pageDao());
+        await screen.findByTestId("proposal-title");
+        expect(window.localStorage.getItem("bze-dao:proposal-draft:4")).toBeNull();
+        expect(window.localStorage.getItem("bze-dao:proposal-draft:4:pending")).toBe(lock);
+    });
 });
 
 describe("a prefilled form can be cleared", () => {

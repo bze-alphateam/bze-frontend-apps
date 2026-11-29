@@ -7,8 +7,23 @@ import {proposalIdFromTx} from './submit-result';
 const VERSION = 1;
 const HASH = /^[0-9A-Fa-f]{64}$/;
 
+/** Where the composer kept its draft before drafts were removed; only ever deleted now. */
+const legacyDraftKey = (daoId: string): string => `bze-dao:proposal-draft:${daoId}`;
+
 // the key keeps its old name, so a lock stored before the composer lost its drafts still holds
-export const pendingKey = (daoId: string): string => `bze-dao:proposal-draft:${daoId}:pending`;
+export const pendingKey = (daoId: string): string => `${legacyDraftKey(daoId)}:pending`;
+
+/**
+ * Deletes the draft an older composer left for this DAO: that one exact key, never a prefix, so the
+ * pending lock (`…:pending`) stays. Storage that throws is left as it is.
+ */
+export function forgetLegacyDraft(storage: KeyValueStorage | null, daoId: string): void {
+    try {
+        storage?.removeItem(legacyDraftKey(daoId));
+    } catch {
+        // nothing to clean up
+    }
+}
 
 /** A transaction whose result was not seen, as stored: its hash, and what it was when the page knows (`kind`). */
 export interface PendingRecord {
