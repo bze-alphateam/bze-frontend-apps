@@ -129,9 +129,10 @@ const Composer = ({deps, view, relations, wallet, sign, link, onLinkUsed}: Compo
     useProposalRedirect(state, router.push);
 
     // the link has done its work: it never fills the form again, after a remount, a reload or a return to the page
+    const linked = link !== null;
     useEffect(() => {
-        if (link !== null) onLinkUsed();
-    }, [link, onLinkUsed]);
+        if (linked) onLinkUsed();
+    }, [linked, onLinkUsed]);
 
     // a shortcut link that filled the form says so, once per load
     const linkToastShown = useRef(false);
@@ -255,12 +256,15 @@ export const ProposePage = ({id, deps = liveDaoViewDeps, relationDeps = liveRela
     // what the actions need to know about the DAO's relations is read before the composer opens: an accept link is checked against it once
     const dao = data?.state === 'ok' ? data.view.dao : null;
     const relations = useAsync(dao ? `${id}:${reload}:relations` : null, () => loadRelations(relationDeps, dao!, nominationChain));
-    // the link is read once, when the page opens, and forgotten once it has filled the form: clearing the form keeps it clear
-    const [link, setLink] = useState<ComposerLink | null>(() => (typeof window === 'undefined' ? null : composerLinkOf(window.location.search)));
+    // the link is read from the URL until it has filled the form once, then forgotten: clearing the form keeps it clear.
+    // It is read on render, not at mount: after a client-side navigation the new URL is only in place once that commits.
+    const [linkUsed, setLinkUsed] = useState(false);
+    const link: ComposerLink | null = linkUsed || typeof window === 'undefined' ? null : composerLinkOf(window.location.search);
     const onLinkUsed = useCallback(() => {
-        setLink(null);
-        // the History API keeps Next's router in step without a navigation, so the form is not reloaded
-        window.history.replaceState(window.history.state, '', `${window.location.pathname}${withoutComposerLink(window.location.search)}${window.location.hash}`);
+        setLinkUsed(true);
+        // the History API keeps Next's router in step without a navigation, so the form is not reloaded; the state
+        // must be null (Next skips a call that carries its own state)
+        window.history.replaceState(null, '', `${window.location.pathname}${withoutComposerLink(window.location.search)}${window.location.hash}`);
     }, []);
     // a shortcut link (join / leave / accept) waits for a wallet: it prepares a proposal that wallet submits
     const waitingForWallet = !address && link !== null;

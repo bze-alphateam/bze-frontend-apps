@@ -436,6 +436,19 @@ describe("a prefilled form can be cleared", () => {
         expect(screen.getByTestId("proposal-title")).toHaveValue("");
     });
 
+    it("a link reached by a client-side navigation (the URL changes after the page's first render) still fills the form", async () => {
+        window.history.replaceState(null, "", "/dao/4");
+        try {
+            renderPage(pageDao());
+            // what Next does when the navigation commits
+            window.history.replaceState(null, "", "/dao/4/propose?shortcut=leave");
+            expect(await screen.findByTestId("shortcut-applied")).toHaveTextContent("Leave Founders");
+            expect(window.location.search).toBe("");
+        } finally {
+            window.history.replaceState(null, "", "/");
+        }
+    });
+
     it("other parameters of the link are kept when the shortcut is dropped", async () => {
         window.history.replaceState(null, "", "/dao/4/propose?ref=home&shortcut=leave");
         try {

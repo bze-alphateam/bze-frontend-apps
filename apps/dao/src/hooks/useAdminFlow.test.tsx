@@ -50,7 +50,7 @@ describe("a simulation the chain refuses signs nothing and says why, in words", 
 
         expect(sign).toHaveBeenCalledTimes(1);
         expect(sign).toHaveBeenCalledWith(MSGS, expect.objectContaining(daoTxOptions));
-        expect(sign.mock.calls[0][1]).not.toHaveProperty("toasts", false);
+        expect(vi.mocked(sign).mock.calls[0][1]).not.toHaveProperty("toasts", false);
         const {state} = hook.result.current.flow;
         expect(state).toMatchObject({phase: "failed", kind: "nominate"});
         expect(state.phase === "failed" && state.error).toMatch(expected);

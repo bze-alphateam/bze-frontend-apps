@@ -479,9 +479,10 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
         ctx,
     );
     // "Clear all": one action goes at once, like its own Remove; two or more ask first
-    const [confirmingClear, setConfirmingClear] = useState(false);
+    // the count is kept from the click, so the dialog's title does not change while it closes
+    const [confirmingClear, setConfirmingClear] = useState<number | null>(null);
     const clearAll = () => {
-        if (drafts.length >= 2) setConfirmingClear(true);
+        if (drafts.length >= 2) setConfirmingClear(drafts.length);
         else onChange([]);
     };
     const moveUp = (index: number) => {
@@ -568,7 +569,7 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
                 </Flex>
             )}
             {full && !editor && <chakra.span fontSize="13px" color="hg.text.faint" data-testid="actions-full">{wording?.full?.(maxActions) ?? `A proposal can run at most ${maxActions} actions.`}</chakra.span>}
-            <ClearAllDialog open={confirmingClear} count={drafts.length} onKeep={() => setConfirmingClear(false)} onClear={() => { setConfirmingClear(false); onChange([]); }} />
+            <ClearAllDialog open={confirmingClear !== null} count={confirmingClear ?? 0} onKeep={() => setConfirmingClear(null)} onClear={() => { setConfirmingClear(null); onChange([]); }} />
             <Picker
                 open={picking}
                 onClose={() => setPicking(false)}
