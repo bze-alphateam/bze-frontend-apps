@@ -14,7 +14,7 @@ test("lists the DAOs in a table: who governs, open proposals, creation day, a li
     const rows = page.getByTestId("dao-row");
     await expect(rows).toHaveCount(4);
     await expect(rows.first()).toContainText("Stakers club");
-    await expect(rows.first()).toContainText("#4");
+    await expect(rows.first()).not.toContainText("#4");
     await expect(rows.first().getByTestId("dao-governed")).toHaveText("Stakers");
     await expect(rows.first().getByTestId("dao-open")).toHaveText("2");
     await expect(rows.first().getByTestId("dao-created")).toHaveText("4 Nov 2026");
@@ -152,7 +152,8 @@ test.describe("on a phone", () => {
         await expect(cards).toHaveCount(4);
         await expect(page.getByTestId("dao-table")).toBeHidden();
         await expect(cards.first()).toContainText("Stakers club");
-        await expect(cards.first()).toContainText("#4 · Created 4 Nov 2026");
+        await expect(cards.first().getByTestId("dao-card-created")).toHaveText("Created 4 Nov 2026");
+        await expect(cards.first()).not.toContainText("#4");
         await expect(cards.first().getByTestId("dao-card-open")).toHaveText("2");
         await expect(cards.first().getByTestId("dao-card-governed")).toHaveText("Governed by stakers");
         await expect(cards.nth(1).getByTestId("dao-card-governed")).toHaveText("Governed by a member list");
