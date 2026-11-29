@@ -108,11 +108,12 @@ test.describe("a static-list DAO", () => {
         await expect(items).toHaveCount(2);
         await expect(items.first().getByTestId("history-title")).toHaveText("Members changed");
         await expect(items.first()).toContainText("Added ");
-        await expect(items.first().getByTestId("history-link")).toHaveText("Tx");
-        await expect(items.first().getByTestId("history-link")).toHaveAttribute("href", /\/txs\/CD34$/);
+        await expect(items.first().getByTestId("history-link").getByRole("link")).toHaveText("Explorer");
+        await expect(items.first().getByTestId("history-link").getByRole("link")).toHaveAttribute("href", /\/txs\/CD34$/);
         await expect(items.nth(1).getByTestId("history-title")).toHaveText("Rules changed");
         await expect(items.nth(1)).toContainText("Changed: quorum, voting period");
-        await expect(items.nth(1).getByTestId("history-link")).toHaveText("Block");
+        await expect(items.nth(1).getByTestId("history-link").getByRole("link")).toHaveText("Explorer");
+        await expect(items.nth(1).getByTestId("history-link").getByRole("link")).toHaveAttribute("href", /\/blocks\/\d+$/);
         await expect(items.first().getByTestId("history-meta")).toHaveText("EventDaoMembersUpdated");
         await expect(items.nth(1).getByTestId("history-meta")).toHaveText("EventDaoConfigUpdated · min_quorum, voting_period");
         await expect(page.getByTestId("history-more")).toHaveCount(0);
