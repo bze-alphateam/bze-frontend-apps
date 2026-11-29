@@ -47,13 +47,14 @@ test.describe("the entry point", () => {
 });
 
 test.describe("a member of a free DAO", () => {
-    test("writes a text-only proposal and sees there is nothing to pay", async ({page}) => {
+    test("writes a proposal with no actions and sees there is nothing to pay", async ({page}) => {
         await installFakeKeplr(page, WALLET);
         await page.goto("/dao/2/propose");
         await connectWallet(page);
 
         await expect(page.getByTestId("proposer-note")).toHaveText("You can propose: you're a member of this DAO.");
-        await expect(page.getByTestId("text-only-hint")).toHaveText("No action = a text-only (signalling) proposal.");
+        await expect(page.getByTestId("actions-header")).toHaveText("Actions");
+        await expect(page.getByTestId("no-actions")).toHaveText("No actions: if it passes, nothing runs. Add an action to make it do something.");
         await expect(page.getByTestId("action-row")).toHaveCount(0);
         await expect(page.getByTestId("expedite-box")).toHaveCount(0);
         await expect(page.getByTestId("expedite-not-allowed")).toContainText("doesn't allow expedited proposals");
@@ -62,7 +63,8 @@ test.describe("a member of a free DAO", () => {
 
         await page.getByTestId("proposal-title").fill("Plant a hive garden");
         await page.getByTestId("proposal-summary-input").fill("Flowers for everyone.\nSee https://getbze.com/garden <b>now</b>");
-        await expect(page.getByTestId("title-count")).toHaveText("19 of 140 bytes");
+        await expect(page.getByTestId("title-count")).toHaveText("19 / 140 characters");
+        await expect(page.getByTestId("summary-count")).toHaveText(/^\d+ \/ 5,000 characters$/);
 
         await expect(page.getByTestId("summary-write")).toHaveAttribute("aria-pressed", "true");
         await page.getByTestId("summary-preview-toggle").click();
@@ -90,11 +92,12 @@ test.describe("a member of a free DAO", () => {
         await expect(page.getByTestId("size-text")).toHaveText(/^\d[\d,]* of 20,000 bytes · 0 of 16 actions$/);
     });
 
-    test("Text only, from the picker: it explains itself and adds nothing", async ({page}) => {
+    test("the picker has no Text only entry: no actions already is a text proposal", async ({page}) => {
         await page.goto("/dao/2/propose");
-        await pick(page, "text-only");
-        await expect(page.getByTestId("text-only")).toContainText("Nothing runs if it passes.");
-        await expect(page.getByTestId("action-row")).toHaveCount(0);
+        await page.getByTestId("add-action").click();
+        await expect(page.getByTestId("action-picker")).toBeVisible();
+        await expect(page.getByTestId("add-text-only")).toHaveCount(0);
+        await expect(page.getByTestId("action-picker")).not.toContainText(/text only/i);
     });
 
     test("pays from the treasury: the review says what the DAO would do and warns past the balance", async ({page}) => {
@@ -299,8 +302,8 @@ test.describe("on a phone (board I5)", () => {
         await page.goto("/dao/2/propose");
         await page.getByTestId("proposal-summary-input").fill("Flowers.");
         await expect(page.getByTestId("summary-view")).toBeHidden();
-        await expect(page.getByTestId("summary-count")).toBeHidden();
-        await expect(page.getByTestId("summary-count-phone")).toHaveText("Plain text · 8 of 5,000 bytes");
+        await expect(page.getByTestId("summary-count")).toHaveText("8 / 5,000 characters");
+        await expect(page.getByTestId("summary-count-phone")).toHaveCount(0);
         const box = await page.getByTestId("proposal-summary-input").boundingBox();
         expect(box && box.height).toBeLessThan(130);
     });
@@ -315,7 +318,7 @@ test.describe("on a phone (board I5)", () => {
         await expect(page.getByTestId("proposal-summary-input")).toBeVisible();
         await expect(page.getByTestId("summary-preview")).toBeHidden();
         await page.getByTestId("proposal-summary-input").fill("Flowers for all.");
-        await expect(page.getByTestId("summary-count-phone")).toHaveText("Plain text · 16 of 5,000 bytes");
+        await expect(page.getByTestId("summary-count")).toHaveText("16 / 5,000 characters");
     });
 
     test("an action card has no buttons on a phone", async ({page}) => {

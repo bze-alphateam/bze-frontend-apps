@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest";
 import {DAO, DAO_ADDRESS, OTHER, STAKE_DAO, WALLET} from "@/test/composer-fixtures";
 import type {MsgAction} from "@/lib/proposal-describe";
 import {shortAddress} from "@/lib/format";
-import {bytesLine, cardDetail, pickerSubtitle, sizeLine, slotsLine, summaryLine, type CardTextContext, type Segment} from "./composer-text";
+import {bytesLine, cardDetail, pickerSubtitle, sizeLine, slotsLine, type CardTextContext, type Segment} from "./composer-text";
 
 const ctx: CardTextContext = {
     formatCoin: (c) => `${c.amount} ${c.denom}`,
@@ -13,19 +13,16 @@ const ctx: CardTextContext = {
 const plain = (segments: Segment[]) => segments.map((s) => (s.strong ? `*${s.text}*` : s.text)).join("");
 
 describe("bytesLine", () => {
-    it("counts up to the limit, then says what to do", () => {
-        expect(bytesLine(34, 140)).toEqual({text: "34 of 140 bytes", over: false});
+    it("counts characters up to the limit (the UTF-8 length, the chain's limit)", () => {
+        expect(bytesLine(0, 140)).toEqual({text: "0 / 140 characters", over: false});
+        expect(bytesLine(34, 140)).toEqual({text: "34 / 140 characters", over: false});
         expect(bytesLine(140, 140).over).toBe(false);
-        expect(bytesLine(152, 140)).toEqual({text: "152 of 140 bytes: shorten it. Emoji and accents count as 2–4 bytes.", over: true});
+        expect(bytesLine(1200, 5000).text).toBe("1,200 / 5,000 characters");
     });
-});
 
-describe("summaryLine", () => {
-    it("says the summary is plain text, never Markdown", () => {
-        expect(summaryLine(312, 5000).text).toBe("Plain text. 312 of 5,000 bytes. Line breaks are kept and web links become links; no images or HTML.");
-        expect(summaryLine(312, 5000).short).toBe("Plain text · 312 of 5,000 bytes");
-        const over = "5,001 of 5,000 bytes: shorten it. Emoji and accents count as 2–4 bytes.";
-        expect(summaryLine(5001, 5000)).toEqual({text: over, short: over, over: true});
+    it("says it is too long over the limit, without the bytes sentence", () => {
+        expect(bytesLine(152, 140)).toEqual({text: "Too long: 152 / 140 characters", over: true});
+        expect(bytesLine(152, 140).text).not.toMatch(/bytes|Emoji/);
     });
 });
 

@@ -4,22 +4,14 @@ import {shortAddress} from '../format';
 
 const n = (value: number): string => value.toLocaleString('en-US');
 
-/** A byte counter under a field: "34 of 140 bytes", or what to do when the text is too long. */
+/**
+ * The counter under a text field: "34 / 140 characters", or "Too long: 152 / 140 characters". The count is the
+ * UTF-8 byte length (the chain's limit), shown as characters: an accent or an emoji counts 2–4.
+ */
 export function bytesLine(used: number, max: number): {text: string; over: boolean} {
     return used > max
-        ? {text: `${n(used)} of ${n(max)} bytes: shorten it. Emoji and accents count as 2–4 bytes.`, over: true}
-        : {text: `${n(used)} of ${n(max)} bytes`, over: false};
-}
-
-/**
- * The summary's counter. The summary is plain text everywhere it is shown (line breaks kept, http(s)
- * links made links, nothing else), so the line says so instead of promising Markdown.
- */
-export function summaryLine(used: number, max: number): {text: string; short: string; over: boolean} {
-    const bytes = bytesLine(used, max);
-    return bytes.over
-        ? {...bytes, short: bytes.text}
-        : {text: `Plain text. ${bytes.text}. Line breaks are kept and web links become links; no images or HTML.`, short: `Plain text · ${bytes.text}`, over: false};
+        ? {text: `Too long: ${n(used)} / ${n(max)} characters`, over: true}
+        : {text: `${n(used)} / ${n(max)} characters`, over: false};
 }
 
 /**
