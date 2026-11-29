@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {DAO, DAO_ADDRESS, FOURTH, OTHER, WALLET} from "@/test/composer-fixtures";
-import {isLastMember, LAST_MEMBER_TEXT, shortcutApplies, shortcutDraft, shortcutHref, shortcutInDraft, shortcutLabel, shortcutOf} from "./shortcuts";
+import {isLastMember, LAST_MEMBER_TEXT, prefilledToast, shortcutApplies, shortcutDraft, shortcutHref, shortcutInDraft, shortcutLabel, shortcutOf} from "./shortcuts";
 
 describe("isLastMember", () => {
     it("is the only member of a member list, unless nobody can propose now", () => {
@@ -128,5 +128,12 @@ describe("the shortcut a draft holds", () => {
         expect(shortcutInDraft([], WALLET)).toBeNull();
         expect(shortcutInDraft([members({add: OTHER, remove: ""})], WALLET)).toBeNull();
         expect(shortcutInDraft([members({add: "", remove: WALLET})], null)).toBeNull();
+    });
+});
+
+describe("prefilledToast", () => {
+    it("names the shortcut and the DAO, and asks to review", () => {
+        expect(prefilledToast("join", "Founders")).toBe("Form prefilled to request joining Founders. Review it and submit.");
+        expect(prefilledToast("leave", "Founders")).toBe("Form prefilled to leave Founders. Review it and submit.");
     });
 });

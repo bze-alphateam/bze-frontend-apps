@@ -4,7 +4,7 @@ import {useState} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
 import type {Dao, DaoParams} from '@bze/bze-ui-kit';
 import {utf8Length} from '@bze/bze-ui-kit';
-import {bytesLine, summaryLine} from '@/lib/propose/composer-text';
+import {bytesLine} from '@/lib/propose/composer-text';
 import {expeditedExplanation} from '@/lib/propose/expedite';
 import {PlainText} from '@/components/ui/plain-text';
 import {NeutralNote} from './neutral-note';
@@ -46,7 +46,7 @@ export const Basics = ({dao, params, title, summary, expedited, onTitle, onSumma
     const [view, setView] = useState<'write' | 'preview'>('write');
     const titleLine = bytesLine(utf8Length(title), Number(params.max_title_len));
     const maxSummary = Number(params.max_summary_len);
-    const summaryCount = summaryLine(utf8Length(summary), maxSummary);
+    const summaryCount = bytesLine(utf8Length(summary), maxSummary);
     const explanation = expeditedExplanation(dao, params.min_expedite_delay);
 
     return (
@@ -63,7 +63,7 @@ export const Basics = ({dao, params, title, summary, expedited, onTitle, onSumma
                 <Flex direction="column" gap="8px" minW="0">
                     <Flex gap="16px" align="center" justify="space-between" wrap="wrap">
                         <chakra.span id="summary-label" fontSize="14px" fontWeight="600">Summary</chakra.span>
-                        {/* a phone has no Preview (board I5): the counter line says how it is shown */}
+                        {/* a phone has no Preview (board I5) */}
                         <chakra.div display={{base: 'none', md: 'block'}} data-testid="summary-view-wrap">
                             <Segmented
                             label="Summary"
@@ -96,8 +96,8 @@ export const Basics = ({dao, params, title, summary, expedited, onTitle, onSumma
                             data-testid="proposal-summary-input"
                         />
                     </chakra.span>
-                    <chakra.span display={{base: 'none', md: 'inline'}}><Count line={summaryCount} testId="summary-count" /></chakra.span>
-                    <chakra.span display={{base: 'inline', md: 'none'}}><Count line={{text: summaryCount.short, over: summaryCount.over}} testId="summary-count-phone" /></chakra.span>
+                    {/* only the counter, on every screen */}
+                    <Count line={summaryCount} testId="summary-count" />
                 </Flex>
             )}
 

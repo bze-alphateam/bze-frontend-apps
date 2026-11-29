@@ -72,7 +72,8 @@ test.describe("members", () => {
         const row = page.getByTestId("action-row");
         await expect(row.getByTestId("action-card-title")).toHaveText("Add or remove members");
         await expect(row.getByTestId("action-preview")).toContainText("Add bze1");
-        await expect(page.getByTestId("actions-editor")).toContainText("Run as Founders, in this order");
+        await expect(page.getByTestId("actions-header")).toHaveText("Actions");
+        await expect(page.getByTestId("actions-editor")).not.toContainText("in this order");
         await expect(page.getByTestId("submit-proposal")).toBeEnabled();
     });
 
@@ -94,10 +95,10 @@ test.describe("rename and rules", () => {
         await expect(page.getByTestId("action-error")).toContainText("Enter a name.");
         await page.getByTestId("meta-name").fill("x".repeat(65));
         await expect(page.getByTestId("action-error")).toContainText("at most 64 bytes");
-        await expect(page.getByTestId("meta-name-count")).toContainText("65 of 64 bytes: shorten it.");
+        await expect(page.getByTestId("meta-name-count")).toHaveText("Too long: 65 / 64 characters");
 
         await page.getByTestId("meta-name").fill("Founders of the hive");
-        await expect(page.getByTestId("meta-name-count")).toHaveText("20 of 64 bytes");
+        await expect(page.getByTestId("meta-name-count")).toHaveText("20 / 64 characters");
         await commit(page);
         await expect(page.getByTestId("action-preview")).toContainText("Name: Founders of the hive");
         await expect(page.getByTestId("submit-proposal")).toBeEnabled();
@@ -288,7 +289,12 @@ test.describe("the join / leave shortcuts", () => {
 
     test("the composer offers Leave to a member, and filling it in shows it prefilled", async ({page}) => {
         await openComposer(page);
+        // the shortcuts are their own section above the form, not part of it
+        await expect(page.getByTestId("shortcuts-section")).toContainText("Shortcuts");
+        await expect(page.getByTestId("proposal-card").getByTestId("shortcut-leave")).toHaveCount(0);
         await page.getByTestId("shortcut-leave").click();
+        await expect(page.getByText("Form prefilled to leave Founders. Review it and submit.")).toBeVisible();
+        await expect(page.getByTestId("shortcuts-section")).toHaveCount(0);
         await expect(page.getByTestId("action-preview")).toContainText("Remove bze1");
         await expect(page.getByTestId("action-preview")).toContainText("(you)");
         await expect(page.getByTestId("shortcut-applied")).toContainText("Leave Founders");
@@ -331,6 +337,7 @@ test.describe("the join / leave shortcuts", () => {
         await connectWallet(page);
 
         await expect(page.getByTestId("proposal-title")).toHaveValue(/^Add bze1.* as a member$/);
+        await expect(page.getByText("Form prefilled to request joining Founders. Review it and submit.")).toBeVisible();
         await expect(page.getByTestId("action-preview")).toContainText("Add bze1");
         await expect(page.getByTestId("action-preview")).toContainText("(you)");
         await expect(page.getByTestId("shortcut-applied")).toContainText("Request to join Founders");

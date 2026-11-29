@@ -158,7 +158,7 @@ describe("run actions as the DAO", () => {
         const {refresh} = renderConsole(administered);
         // the staged list without the composer's words: no proposal header, no Text only, the board's hint
         expect(screen.queryByText("What it does if it passes")).toBeNull();
-        expect(screen.getByTestId("text-only-hint")).toHaveTextContent("Same list as proposals. Grants (authz / feegrant) and second signers are refused here.");
+        expect(screen.getByTestId("actions-hint")).toHaveTextContent("Same list as proposals. Grants (authz / feegrant) and second signers are refused here.");
         fireEvent.click(screen.getByTestId("add-action"));
         await screen.findByTestId("action-picker");
         expect(screen.queryByTestId("add-text-only")).toBeNull();
@@ -172,7 +172,8 @@ describe("run actions as the DAO", () => {
         expect(await screen.findByTestId("action-card-title")).toHaveTextContent("Pay from the treasury");
         // the review is read back from the message that would be signed
         expect(screen.getByTestId("execute-review")).toHaveTextContent(/^Founders will: 1\. pay 12\.5 TBZE to bze1.{3}….{4}\. If it fails, nothing happens\.$/);
-        expect(screen.getByTestId("size-text")).toHaveTextContent(/of 20,000 bytes · 1 of 16 actions$/);
+        // a small batch shows no size line (the same SizeMeter as the composer)
+        expect(screen.queryByTestId("size-meter")).toBeNull();
         expect(screen.getByTestId("execute-panel")).toHaveTextContent("MsgAdminExecute · all or nothing");
         expect(screen.getByTestId("execute-submit")).toHaveTextContent("Run the action now");
 
@@ -198,7 +199,7 @@ describe("run actions as the DAO", () => {
         await addPay("2");
         expect(screen.getAllByTestId("action-row")).toHaveLength(2);
         expect(screen.getByTestId("execute-review")).toHaveTextContent(/^Founders will: 1\. pay 1 TBZE to .+, 2\. pay 2 TBZE to .+\. If one fails, nothing happens\.$/);
-        expect(screen.getByTestId("size-text")).toHaveTextContent("2 of 16 actions");
+        expect(screen.queryByTestId("size-meter")).toBeNull();
         expect(screen.getByTestId("execute-submit")).toHaveTextContent("Run 2 actions now");
         expect(screen.getByTestId("execute-submit")).toBeEnabled();
     });

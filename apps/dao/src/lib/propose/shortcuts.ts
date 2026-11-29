@@ -89,3 +89,8 @@ export const LAST_MEMBER_TEXT = "You're the last member. A DAO needs at least on
 
 /** The button text of a shortcut, with the DAO's name. */
 export const shortcutLabel = (shortcut: Shortcut, daoName: string): string => (shortcut === 'join' ? `Request to join ${daoName}` : `Leave ${daoName}`);
+
+/** The info toast once a shortcut has filled the form (a button or a shortcut link, never a restored draft). */
+export const prefilledToast = (shortcut: Shortcut, daoName: string): string => (shortcut === 'join'
+    ? `Form prefilled to request joining ${daoName}. Review it and submit.`
+    : `Form prefilled to leave ${daoName}. Review it and submit.`);
