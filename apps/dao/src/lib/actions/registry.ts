@@ -9,8 +9,8 @@ import {createSubExecuteEntry, subAdminEntry} from './sub-dao';
 import type {ActionContext, ActionEntry} from './types';
 
 /**
- * The actions a proposal can carry, in the order the picker lists them. "Text only" is not an entry:
- * a signalling proposal is a proposal with no action at all.
+ * The actions a proposal can carry, in the order the picker lists them. A text proposal is not an entry:
+ * it is a proposal with no action at all.
  *
  * **Extension point (BFE-377):** add an `ActionEntry` here and its form to
  * `components/propose/action-forms.tsx` under the same `id`. The composer, the size meter, the review,

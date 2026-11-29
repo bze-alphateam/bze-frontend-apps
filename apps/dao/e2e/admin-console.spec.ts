@@ -134,7 +134,7 @@ test.describe("run actions as the DAO", () => {
         const review = page.getByTestId("execute-review");
         await expect(review).toContainText("Founders will: 1. pay 12.5 TBZE to");
         await expect(review).toContainText("If it fails, nothing happens.");
-        await expect(page.getByTestId("size-text")).toContainText("1 of 16 actions");
+        await expect(page.getByTestId("size-meter")).toHaveCount(0);
         await expect(page.getByTestId("execute-submit")).toHaveText("Run the action now");
         await expect(page.getByTestId("execute-submit")).toBeEnabled();
 

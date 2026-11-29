@@ -92,7 +92,6 @@ export const DaoTable = ({rows, loading, showRoles}: {rows: DaoRow[]; loading: b
                                 <NextLink href={`/dao/${dao.id}`} data-testid="dao-link" aria-label={`${dao.name}, DAO ${dao.id}`}>
                                     <Flex direction="column" gap="1px" minW="0">
                                         <chakra.strong fontSize="15px" fontWeight="600" color="fg">{dao.name}</chakra.strong>
-                                        <chakra.span fontSize="12px" color="hg.text.faint">{`#${dao.id}`}</chakra.span>
                                     </Flex>
                                 </NextLink>
                             </Table.Cell>
@@ -132,7 +131,7 @@ export const DaoCards = ({rows, loading}: {rows: DaoRow[]; loading: boolean}) =>
                                 <Flex gap="12px" align="center">
                                     <Flex direction="column" gap="2px" flex="1" minW="0">
                                         <chakra.strong fontSize="15px" color="fg" lineClamp={2}>{dao.name}</chakra.strong>
-                                        <chakra.span fontSize="12px" color="hg.text.faint">{created ? `#${dao.id} · Created ${created}` : `#${dao.id}`}</chakra.span>
+                                        {created && <chakra.span fontSize="12px" color="hg.text.faint" data-testid="dao-card-created">{`Created ${created}`}</chakra.span>}
                                     </Flex>
                                     <Flex direction="column" align="flex-end" flex="none">
                                         <chakra.strong fontSize="17px" fontWeight="700" color={openColor(dao)} data-testid="dao-card-open">{openText(dao)}</chakra.strong>

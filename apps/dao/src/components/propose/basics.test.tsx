@@ -20,15 +20,15 @@ const renderBasics = (over: {title?: string; summary?: string; allowExpedite?: b
 );
 
 describe("the composer's basics", () => {
-    it("counts the title in bytes against the chain's limit", () => {
+    it("counts the title in characters against the chain's limit", () => {
         renderBasics({title: "Fund the push"});
-        expect(screen.getByTestId("title-count")).toHaveTextContent(/^13 of 140 bytes$/);
+        expect(screen.getByTestId("title-count")).toHaveTextContent(/^13 \/ 140 characters$/);
         expect(screen.getByTestId("proposal-title")).not.toHaveAttribute("aria-invalid");
     });
 
-    it("over the limit, says to shorten it and that emoji count more", () => {
+    it("over the limit, says it is too long (an accent counts 2)", () => {
         renderBasics({title: "é".repeat(71)});
-        expect(screen.getByTestId("title-count")).toHaveTextContent("142 of 140 bytes: shorten it. Emoji and accents count as 2–4 bytes.");
+        expect(screen.getByTestId("title-count")).toHaveTextContent(/^Too long: 142 \/ 140 characters$/);
         expect(screen.getByTestId("proposal-title")).toHaveAttribute("aria-invalid", "true");
     });
 
@@ -49,9 +49,17 @@ describe("the composer's basics", () => {
         expect(screen.getByTestId("summary-write-box")).toHaveAttribute("data-view", "write");
     });
 
-    it("says the summary is plain text, with its byte count", () => {
+    it("the summary shows only its counter, on every screen", () => {
         renderBasics({summary: "abc"});
-        expect(screen.getByTestId("summary-count")).toHaveTextContent("Plain text. 3 of 5,000 bytes.");
+        expect(screen.getByTestId("summary-count")).toHaveTextContent(/^3 \/ 5,000 characters$/);
+        expect(screen.getAllByTestId("summary-count")).toHaveLength(1);
+        expect(screen.queryByTestId("summary-count-phone")).toBeNull();
+        expect(screen.getByTestId("basics-panel")).not.toHaveTextContent(/Plain text|no images or HTML/);
+    });
+
+    it("the summary over its limit says it is too long", () => {
+        renderBasics({summary: "a".repeat(5001)});
+        expect(screen.getByTestId("summary-count")).toHaveTextContent(/^Too long: 5,001 \/ 5,000 characters$/);
     });
 
     it("the expedited switch is a checkbox switch with the DAO's own numbers", () => {

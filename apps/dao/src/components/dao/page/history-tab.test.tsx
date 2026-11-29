@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({
 import type {DaoPageScan} from "@/lib/dao-page-scan";
 import type {ScanDaoEvent, ScanDaoEventList} from "@/lib/dao-types";
 import type {DaoViewDeps} from "@/lib/dao-view-loader";
+import {getExplorerBlockURL, getExplorerTxURL} from "@bze/bze-ui-kit";
 import {HistoryTab} from "./history-tab";
 
 const DAO = "bze1daoaddress";
@@ -67,10 +68,18 @@ describe("the History tab", () => {
         expect(members).toHaveAttribute("data-icon", "members");
         expect(within(members).getByTestId("history-title")).toHaveTextContent("Members changed");
         expect(within(members).getByTestId("history-details")).toHaveTextContent("Added Hive Council · Removed bze1old");
-        expect(within(members).getByTestId("history-link")).toHaveTextContent("Tx");
-        expect(within(members).getByTestId("history-link")).toHaveAttribute("href", expect.stringContaining("TX7"));
+        // the app-wide explorer link: the transaction when there is one, else the block
+        const txLink = within(within(members).getByTestId("history-link")).getByRole("link");
+        expect(txLink).toHaveTextContent(/^Explorer$/);
+        expect(txLink).toHaveAttribute("data-app", "explorer");
+        expect(txLink).toHaveAttribute("href", getExplorerTxURL("TX7"));
         expect(rules).toHaveAttribute("data-icon", "rules");
-        expect(within(rules).getByTestId("history-link")).toHaveTextContent("Block");
+        const blockLink = within(within(rules).getByTestId("history-link")).getByRole("link");
+        expect(blockLink).toHaveTextContent(/^Explorer$/);
+        expect(blockLink).toHaveAttribute("data-app", "explorer");
+        expect(blockLink).toHaveAttribute("href", getExplorerBlockURL(6));
+        expect(members).not.toHaveTextContent(/\bTx\b/);
+        expect(rules).not.toHaveTextContent(/\bBlock\b/);
         // the faint third line: the event's name and its raw fields
         expect(within(members).getByTestId("history-meta")).toHaveTextContent(/^EventDaoMembersUpdated$/);
         expect(within(rules).getByTestId("history-meta")).toHaveTextContent(/^EventDaoConfigUpdated · min_quorum$/);

@@ -4,33 +4,27 @@ import {shortAddress} from '../format';
 
 const n = (value: number): string => value.toLocaleString('en-US');
 
-/** A byte counter under a field: "34 of 140 bytes", or what to do when the text is too long. */
+/**
+ * The counter under a text field: "34 / 140 characters", or "Too long: 152 / 140 characters". The count is the
+ * UTF-8 byte length (the chain's limit), shown as characters: an accent or an emoji counts 2–4.
+ */
 export function bytesLine(used: number, max: number): {text: string; over: boolean} {
     return used > max
-        ? {text: `${n(used)} of ${n(max)} bytes: shorten it. Emoji and accents count as 2–4 bytes.`, over: true}
-        : {text: `${n(used)} of ${n(max)} bytes`, over: false};
+        ? {text: `Too long: ${n(used)} / ${n(max)} characters`, over: true}
+        : {text: `${n(used)} / ${n(max)} characters`, over: false};
 }
 
 /**
- * The summary's counter. The summary is plain text everywhere it is shown (line breaks kept, http(s)
- * links made links, nothing else), so the line says so instead of promising Markdown.
+ * The size line under the actions, only when it has something to say: nothing while the packed messages are
+ * under 80 % of `max_proposal_bytes`, a warning from there, and the danger line once the bytes or the action
+ * count (`max_msgs_per_proposal`) are over the limit.
  */
-export function summaryLine(used: number, max: number): {text: string; short: string; over: boolean} {
-    const bytes = bytesLine(used, max);
-    return bytes.over
-        ? {...bytes, short: bytes.text}
-        : {text: `Plain text. ${bytes.text}. Line breaks are kept and web links become links; no images or HTML.`, short: `Plain text · ${bytes.text}`, over: false};
-}
-
-/**
- * The size bar under the actions: the packed messages against `max_proposal_bytes` and the action count
- * against `max_msgs_per_proposal`. `percent` is the bar's fill (bytes), capped at 100.
- */
-export function sizeLine(size: number, maxBytes: number, count: number, maxActions: number): {text: string; over: boolean; percent: number} {
-    const percent = maxBytes > 0 ? Math.min(100, Math.round((size / maxBytes) * 100)) : 0;
-    if (size > maxBytes) return {text: `${n(size)} of ${n(maxBytes)} bytes: remove an action or make one smaller`, over: true, percent};
-    if (count > maxActions) return {text: `${n(count)} of ${n(maxActions)} actions: remove an action`, over: true, percent};
-    return {text: `${n(size)} of ${n(maxBytes)} bytes · ${n(count)} of ${n(maxActions)} actions`, over: false, percent};
+export function sizeLine(size: number, maxBytes: number, count: number, maxActions: number): {level: 'ok' | 'near' | 'over'; text: string | null} {
+    if (size > maxBytes) return {level: 'over', text: `${n(size)} of ${n(maxBytes)} bytes: remove an action or make one smaller`};
+    if (count > maxActions) return {level: 'over', text: `${n(count)} of ${n(maxActions)} actions: remove an action`};
+    // 80 %, in integers so exactly 80 % warns
+    if (maxBytes > 0 && size * 5 >= maxBytes * 4) return {level: 'near', text: `Actions are near the size limit (${n(size)} of ${n(maxBytes)} bytes).`};
+    return {level: 'ok', text: null};
 }
 
 /** "2 of 10 proposal slots are in use." */

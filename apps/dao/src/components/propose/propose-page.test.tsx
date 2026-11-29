@@ -5,6 +5,7 @@ import BigNumber from "bignumber.js";
 import type {Dao, DaoControllerResponse, DaoParams} from "@bze/bze-ui-kit";
 
 const nav = vi.hoisted(() => ({push: vi.fn(), replace: vi.fn(), address: undefined as string | undefined}));
+const toast = vi.hoisted(() => ({error: vi.fn(), info: vi.fn()}));
 
 vi.mock("next/navigation", () => ({useRouter: () => ({push: nav.push, replace: nav.replace}), usePathname: () => "/dao/4/propose"}));
 vi.mock("@interchain-kit/react", () => ({useChain: () => ({address: nav.address})}));
@@ -15,7 +16,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     getTxEvents: vi.fn(async () => null),
     useBZETx: () => ({tx: vi.fn()}),
     useBalances: () => ({getBalanceByDenom: (denom: string) => ({denom, amount: "0"}), isLoading: false}),
-    useToast: () => ({toast: {error: vi.fn()}}),
+    useToast: () => ({toast}),
     useAssets: () => ({
         getAsset: (denom: string) => (denom === "ubze" ? {denom, decimals: 6} : undefined),
         denomTicker: (denom: string) => (denom === "ubze" ? "BZE" : denom),
@@ -89,6 +90,7 @@ const openPicker = async () => {
 beforeEach(() => {
     nav.push.mockReset();
     nav.replace.mockReset();
+    toast.info.mockReset();
     nav.address = WALLET;
     window.localStorage.clear();
 });
@@ -212,6 +214,60 @@ describe("the join / leave shortcuts", () => {
     });
 });
 
+describe("the shortcuts section and the prefilled toast", () => {
+    it("the shortcuts sit in their own section, outside the proposal card", async () => {
+        renderPage(pageDao());
+        const section = await screen.findByTestId("shortcuts-section");
+        expect(section).toHaveTextContent("Shortcuts");
+        expect(within(section).getByTestId("shortcut-leave")).toBeTruthy();
+        const card = screen.getByTestId("proposal-card");
+        expect(card.contains(section)).toBe(false);
+        expect(within(card).queryByTestId("shortcut-leave")).toBeNull();
+        // above the form
+        expect(section.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("once applied, the section goes and the card is titled with the shortcut and Prefilled", async () => {
+        renderPage(pageDao());
+        fireEvent.click(await screen.findByTestId("shortcut-leave"));
+        expect(screen.queryByTestId("shortcuts-section")).toBeNull();
+        expect(within(screen.getByTestId("proposal-card")).getByTestId("shortcut-applied")).toHaveTextContent("Prefilled");
+    });
+
+    it("a click fills the form and shows an info toast", async () => {
+        renderPage(pageDao());
+        fireEvent.click(await screen.findByTestId("shortcut-leave"));
+        expect(toast.info).toHaveBeenCalledTimes(1);
+        expect(toast.info).toHaveBeenCalledWith("Form prefilled to leave Founders. Review it and submit.");
+    });
+
+    it("a shortcut link that fills the form shows the info toast once", async () => {
+        nav.address = FOURTH;
+        window.history.replaceState(null, "", "/dao/4/propose?shortcut=join");
+        try {
+            renderPage(pageDao({config: {...pageDao().config, open_submission: true}}));
+            expect(await screen.findByTestId("shortcut-applied")).toHaveTextContent("Request to join Founders");
+            expect(toast.info).toHaveBeenCalledTimes(1);
+            expect(toast.info).toHaveBeenCalledWith("Form prefilled to request joining Founders. Review it and submit.");
+        } finally {
+            window.history.replaceState(null, "", "/");
+        }
+    });
+
+    it("a restored draft gives no toast, even when a shortcut link was followed", async () => {
+        window.localStorage.setItem("bze-dao:proposal-draft:4", JSON.stringify({v: 1, title: "Bye", summary: "", expedited: false, actions: [{type: "update-members", fields: {add: "", remove: WALLET}}]}));
+        window.history.replaceState(null, "", "/dao/4/propose?shortcut=leave");
+        try {
+            renderPage(pageDao());
+            expect(await screen.findByTestId("draft-restored")).toBeTruthy();
+            expect(screen.getByTestId("shortcut-applied")).toHaveTextContent("Prefilled");
+            expect(toast.info).not.toHaveBeenCalled();
+        } finally {
+            window.history.replaceState(null, "", "/");
+        }
+    });
+});
+
 describe("accepting a nomination", () => {
     it("a stale nomination is greyed out and disabled, and cannot be added", async () => {
         renderPage(pageDao(), {nominating: [pollen], meadowSeq: "6"});
@@ -252,12 +308,15 @@ describe("accepting a nomination", () => {
 });
 
 describe("the composer's layout (board F1)", () => {
-    it("is a main card (basics, actions, size bar) next to the Before you submit aside and the draft card", async () => {
+    it("is a main card (basics, actions; no size line while small) next to the Before you submit aside and the draft card", async () => {
         renderPage(pageDao());
         const card = await screen.findByTestId("proposal-card");
         expect(within(card).getByTestId("proposal-title")).toBeTruthy();
-        expect(within(card).getByTestId("actions-editor")).toHaveTextContent("What it does if it passes");
-        expect(within(card).getByTestId("size-text")).toHaveTextContent("of 20,000 bytes · 0 of 16 actions");
+        expect(within(card).getByTestId("actions-header")).toHaveTextContent(/^Actions$/);
+        expect(within(card).getByTestId("actions-editor")).not.toHaveTextContent(/What it does if it passes|in this order/);
+        // a small proposal shows no size line at all
+        expect(within(card).queryByTestId("size-meter")).toBeNull();
+        expect(card).not.toHaveTextContent(/of 20,000 bytes|of 16 actions/);
         const aside = screen.getByTestId("composer-aside");
         expect(within(aside).getByTestId("submit-panel")).toHaveTextContent("Before you submit");
         expect(within(aside).getByTestId("draft-note")).toHaveTextContent("Draft saved on this device. It's cleared once the proposal is submitted.");
@@ -272,6 +331,14 @@ describe("the composer's layout (board F1)", () => {
         expect(screen.getByTestId("submit-proposal")).toBeDisabled();
         expect(screen.getByTestId("submit-problem")).toHaveTextContent("An action is still open: add it to the proposal or cancel it.");
         fireEvent.click(screen.getByTestId("action-cancel"));
+        expect(screen.getByTestId("submit-proposal")).not.toBeDisabled();
+    });
+
+    it("a proposal with no actions is a text proposal: it says so and can be submitted", async () => {
+        renderPage(pageDao());
+        fireEvent.change(await screen.findByTestId("proposal-title"), {target: {value: "We agree on the plan"}});
+        expect(screen.getByTestId("no-actions")).toHaveTextContent("No actions: if it passes, nothing runs.");
+        expect(screen.queryAllByTestId("action-row")).toHaveLength(0);
         expect(screen.getByTestId("submit-proposal")).not.toBeDisabled();
     });
 
