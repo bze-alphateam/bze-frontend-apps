@@ -8,7 +8,7 @@ import {getChainName, getTxLanding, PageContainer, PageState, Shimmer} from '@bz
 import {useAsync} from '@/hooks/useAsync';
 import {controlFingerprint} from '@/lib/admin/access';
 import type {NominationChain} from '@/lib/admin/nomination';
-import {liveDaoSearch, liveDaoViewDeps, liveNominationChain, liveRelationDeps} from '@/lib/dao-chain';
+import {liveDaoSearch, liveDaoViewDeps, liveNominationChain, liveRelationDeps, liveSubDaoLookup} from '@/lib/dao-chain';
 import type {DaoSearchClient} from '@/lib/dao-search';
 import {loadDaoView, type DaoView, type DaoViewDeps} from '@/lib/dao-view-loader';
 import {loadRelations, type RelationDeps} from '@/lib/propose/relations';
@@ -110,6 +110,7 @@ export const AdminPage = ({id, deps = liveDaoViewDeps, relationDeps = liveRelati
                                 refresh={refresh}
                                 fingerprint={fingerprint}
                                 lookupTx={getTxLanding}
+                                subDaoLookup={liveSubDaoLookup}
                             />
                         )}
                     </DaoShell>

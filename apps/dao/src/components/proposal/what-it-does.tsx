@@ -3,14 +3,14 @@
 import type {ReactNode} from 'react';
 import NextLink from 'next/link';
 import {chakra, Flex} from '@chakra-ui/react';
-import {LuCode, LuCrown, LuNetwork, LuPencil, LuSlidersHorizontal, LuUndo2, LuUserCheck, LuUsers, LuVote, LuWallet} from 'react-icons/lu';
+import {LuCode, LuCrown, LuGitBranchPlus, LuNetwork, LuPencil, LuSlidersHorizontal, LuUndo2, LuUserCheck, LuUsers, LuVote, LuWallet} from 'react-icons/lu';
 import type {DaoCoin} from '@bze/bze-ui-kit';
 import {AddressLine} from '@/components/dao/page/panel';
 import {PlainText} from '@/components/ui/plain-text';
 import {daoTabHref} from '@/lib/dao-tabs';
 import {shortAddress} from '@/lib/format';
 import type {StaleAccept} from '@/lib/proposal-accept';
-import type {MsgAction} from '@/lib/proposal-describe';
+import {subDaoSummary, type MsgAction} from '@/lib/proposal-describe';
 import {acceptLine} from '@/lib/propose/composer-text';
 import {Caption, Card, Pill} from './ui';
 
@@ -31,6 +31,16 @@ interface Ctx {
     memberCount: number | null;
 }
 
+/** What became of the SubDAOs a proposal creates (board F6), in the order of its "Create a SubDAO" actions. */
+export interface SubDaoOutcome {
+    /** `executed`: the actions ran; `failed`: it passed but they did not run (yet); `pending`: not settled. */
+    state: 'pending' | 'executed' | 'failed';
+    /** The new DAOs, one per create action, once they ran: null where it could not be found (no link then). */
+    created?: ({id: string} | null)[];
+    /** "50,000 BZE from the treasury; it is burned"; null when the chain's params could not be read. */
+    fee: string | null;
+}
+
 /** A DAO by name, else its account, else its number: a voter can always tell which one it is. */
 const daoLabel = (daoId: string, {daoOf, nameOf}: Ctx): string => {
     const ref = daoOf(daoId);
@@ -49,6 +59,7 @@ const ICONS: Record<MsgAction['type'], ReactNode> = {
     withdraw_nomination: <LuUndo2 size={18} />,
     accept_admin: <LuUserCheck size={18} />,
     admin_execute: <LuNetwork size={18} />,
+    create_sub_dao: <LuGitBranchPlus size={18} />,
     other: <LuCode size={18} />,
 };
 
@@ -67,6 +78,7 @@ function titleOf(action: MsgAction, ctx: Ctx): string {
         case 'withdraw_nomination': return `Withdraw the pending admin nomination${action.daoId ? ` of ${daoLabel(action.daoId, ctx)}` : ''}`;
         case 'accept_admin': return `Become the admin of ${daoLabel(action.daoId, ctx)}`;
         case 'admin_execute': return `Run ${action.actions.length === 1 ? 'an action' : `${action.actions.length} actions`} as the SubDAO ${daoLabel(action.daoId, ctx)}`;
+        case 'create_sub_dao': return `Creates SubDAO ${action.name}`;
         case 'other': return action.title;
     }
 }
@@ -87,8 +99,39 @@ const Addresses = ({list, ctx}: {list: string[]; ctx: Ctx}) => (
     <Flex direction="column" gap="2px">{list.map((a) => <AddressLine key={a} address={a} name={ctx.nameOf(a)} />)}</Flex>
 );
 
+/** "Creates SubDAO <name>" before it runs; "Created SubDAO <name>" (the name linking to the new DAO) and Done after; Not run when it failed. */
+function SubDaoTitle({action, outcome, created}: {action: Extract<MsgAction, {type: 'create_sub_dao'}>; outcome: SubDaoOutcome | undefined; created: {id: string} | null | undefined}) {
+    if (outcome?.state === 'executed') {
+        return (
+            <Flex gap="8px" align="center" wrap="wrap">
+                <chakra.strong fontSize="15px" color="fg" data-testid="action-title">
+                    {'Created SubDAO '}
+                    {created
+                        ? <chakra.a asChild color="hg.link" _hover={{color: 'hg.link.hover'}}><NextLink href={`/dao/${created.id}`} data-testid="created-sub-dao-link">{action.name}</NextLink></chakra.a>
+                        : action.name}
+                </chakra.strong>
+                <Pill tone="success" testId="sub-dao-done">Done</Pill>
+            </Flex>
+        );
+    }
+    return (
+        <Flex gap="8px" align="center" wrap="wrap">
+            <chakra.strong fontSize="15px" color="fg" data-testid="action-title">{`Creates SubDAO ${action.name}`}</chakra.strong>
+            {outcome?.state === 'failed' && <Pill tone="danger" testId="sub-dao-not-run">Not run</Pill>}
+        </Flex>
+    );
+}
+
 /** What the action does, under its title. */
-function Body({action, ctx, after = null}: {action: MsgAction; ctx: Ctx; /** The members after this action (this DAO's own changes only). */ after?: number | null}) {
+function Body({action, ctx, after = null, outcome, created}: {
+    action: MsgAction;
+    ctx: Ctx;
+    /** The members after this action (this DAO's own changes only). */
+    after?: number | null;
+    outcome?: SubDaoOutcome;
+    /** The new DAO of a "Create a SubDAO" action, once it ran. */
+    created?: {id: string} | null;
+}) {
     switch (action.type) {
         case 'send':
             return (
@@ -162,6 +205,20 @@ function Body({action, ctx, after = null}: {action: MsgAction; ctx: Ctx; /** The
                     ))}
                 </Flex>
             );
+        case 'create_sub_dao': {
+            const parent = ctx.nameOf(action.parent) ?? shortAddress(action.parent);
+            if (outcome?.state === 'executed') {
+                return (
+                    <span data-testid="sub-dao-created">{created ? `Now listed under SubDAOs on ${parent}'s Overview.` : `Find it under SubDAOs on ${parent}'s Overview.`}</span>
+                );
+            }
+            return (
+                <Flex as="span" direction="column" gap="2px">
+                    <span data-testid="sub-dao-summary">{`${subDaoSummary(action)} · run by ${parent}`}</span>
+                    {outcome?.fee && <span data-testid="sub-dao-fee">{`Fee: ${outcome.fee}`}</span>}
+                </Flex>
+            );
+        }
         case 'other':
             return (
                 <Flex direction="column" gap="6px" minW="0">
@@ -212,6 +269,8 @@ interface Props extends Ctx {
     executed?: boolean;
     /** The accept actions whose nomination went out of date, by the nominating DAO's id. */
     staleAccepts?: ReadonlyMap<string, StaleAccept>;
+    /** What became of the SubDAOs the proposal creates; left out when it creates none. */
+    subDaos?: SubDaoOutcome;
     /** The proposal's messages as the chain holds them, shown as one JSON list under the cards. */
     raw: readonly unknown[];
     /** Still voting: only then does today's member list tell the members after it runs. */
@@ -229,8 +288,10 @@ function membersAfter(actions: MsgAction[], start: number | null): (number | nul
     });
 }
 
-export const WhatItDoes = ({actions, raw, voting, executed = false, staleAccepts, ...ctx}: Props) => {
+export const WhatItDoes = ({actions, raw, voting, executed = false, staleAccepts, subDaos, ...ctx}: Props) => {
     const after = membersAfter(actions, voting ? ctx.memberCount : null);
+    // the n-th "Create a SubDAO" action created the n-th new DAO
+    const createIndex = actions.map((a, i) => actions.slice(0, i).filter((b) => b.type === 'create_sub_dao').length);
     return (
     <Card id="actions" title="What it does if it passes" aside={actions.length > 0 ? <Caption>Run as the DAO, in this order, in the settle transaction</Caption> : undefined} testId="actions-panel" gap="12px">
         {actions.length === 0 && <chakra.p m="0" fontSize="14px" color="hg.text.secondary" data-testid="text-only">{"This is a text-only proposal: it asks for no action. Passing it only records the DAO's decision."}</chakra.p>}
@@ -245,8 +306,10 @@ export const WhatItDoes = ({actions, raw, voting, executed = false, staleAccepts
                         ? <AcceptCard action={action} ctx={ctx} executed={executed} stale={staleAccepts?.get(action.daoId)} />
                         : (
                             <>
-                                <chakra.strong fontSize="15px" color="fg" data-testid="action-title">{titleOf(action, ctx)}</chakra.strong>
-                                <Body action={action} ctx={ctx} after={after[i]} />
+                                {action.type === 'create_sub_dao'
+                                    ? <SubDaoTitle action={action} outcome={subDaos} created={subDaos?.created?.[createIndex[i]]} />
+                                    : <chakra.strong fontSize="15px" color="fg" data-testid="action-title">{titleOf(action, ctx)}</chakra.strong>}
+                                <Body action={action} ctx={ctx} after={after[i]} outcome={subDaos} created={subDaos?.created?.[createIndex[i]]} />
                             </>
                         )}
                 </Flex>

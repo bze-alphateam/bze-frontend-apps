@@ -69,6 +69,8 @@ export function actionPhrase(action: MsgAction, ctx: ReviewContext): string {
             return `become the admin of ${target(action.daoId, ctx)}`;
         case 'admin_execute':
             return `run ${plural(action.actions.length, 'action')} as ${target(action.daoId, ctx)}`;
+        case 'create_sub_dao':
+            return `create the SubDAO "${action.name}"`;
         case 'other':
             return `send "${action.title}"`;
     }

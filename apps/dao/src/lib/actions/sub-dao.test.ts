@@ -257,9 +257,27 @@ describe("the actions an admin makes a DAO run", () => {
         expect(composeAdminActions([pay({amount: "100"})], adminCtx(), findAction, 0).ready).toBe(true);
         const c = composeAdminActions(two, adminCtx(), findAction, 0);
         expect(c).toMatchObject({ready: false, msgs: []});
-        expect(c.error).toMatch(/The payments add up to 300000000 .* more than the treasury holds \(250000000\)/);
+        expect(c.error).toMatch(/The payments and fees add up to 300000000 .* more than the treasury holds \(250000000\)/);
         // later, in a proposal, the treasury may still fill up: no such check
         expect(composeAdminActions(two, ctxWith(), findAction, 0).ready).toBe(true);
+    });
+
+    it("counts a SubDAO's creation fee with the payments: each fits the treasury, together they do not", () => {
+        // 50,100 BZE: a 200 BZE payment fits, the 50,000 BZE fee fits, both do not
+        const ctx = adminCtx({treasury: [{denom: "ubze", amount: "50100000000"}]});
+        const subDao = draft("create-sub-dao", {
+            args: JSON.stringify({
+                creator: DAO_ADDRESS, admin: DAO_ADDRESS, type: "DAO_TYPE_STAKE", name: "Bounty Board", description: "",
+                config: {min_quorum: "0.400000000000000000", threshold: "0.500000000000000000", voting_period: "604800s", allow_expedite: false, expedited_period: "86400s", expedite_quorum: "0.400000000000000000", expedite_threshold: "0.500000000000000000", open_submission: false, proposal_cost: null, proposal_deposit: null, deposit_refund_policy: "ALWAYS", cost_destination: "BURN", kept_deposit_destination: "TREASURY"},
+                members: [], electorate: {sr_ids: [], dr_denom: ""},
+            }),
+            draft: "",
+        }, "a2");
+        expect(composeAdminActions([pay({amount: "200"})], ctx, findAction, 0).ready).toBe(true);
+        expect(composeAdminActions([subDao], ctx, findAction, 0).ready).toBe(true);
+        const both = composeAdminActions([pay({amount: "200"}), subDao], ctx, findAction, 0);
+        expect(both).toMatchObject({ready: false, msgs: []});
+        expect(both.error).toMatch(/The payments and fees add up to 50200000000 .* more than the treasury holds \(50100000000\)/);
     });
 
     it("hides what the DAO cannot do for itself: an admin-run DAO hands over through the console", () => {

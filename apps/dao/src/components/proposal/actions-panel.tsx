@@ -5,7 +5,7 @@ import type {DaoCoin} from '@bze/bze-ui-kit';
 import {AddressLine, Panel} from '@/components/dao/page/panel';
 import {PlainText} from '@/components/ui/plain-text';
 import {shortAddress} from '@/lib/format';
-import type {ConfigChange, MsgAction} from '@/lib/proposal-describe';
+import {subDaoSummary, type ConfigChange, type MsgAction} from '@/lib/proposal-describe';
 
 interface Props {
     actions: MsgAction[];
@@ -152,6 +152,13 @@ export const Described = ({action, formatCoin, nameOf, signerOf, daoOf}: {action
                     </Flex>
                 </Flex>
             );
+        case 'create_sub_dao':
+            return (
+                <Flex direction="column" gap="4px">
+                    <Fact testId="action-title">{`Create the SubDAO ${action.name}`}</Fact>
+                    <Fact>{`${subDaoSummary(action)} · run by ${nameOf(action.parent) ?? 'this DAO'}`}</Fact>
+                </Flex>
+            );
         case 'other':
             return (
                 <Flex direction="column" gap="6px">
@@ -205,6 +212,7 @@ const SUMMARY: Record<MsgAction['type'], string> = {
     withdraw_nomination: 'Withdraw the admin nomination',
     accept_admin: 'Accept the admin nomination',
     admin_execute: 'Run actions as a SubDAO',
+    create_sub_dao: 'Create a SubDAO',
     other: 'Other action',
 };
 

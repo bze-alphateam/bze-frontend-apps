@@ -3,13 +3,14 @@
 import {useState, type ReactNode} from 'react';
 import {Button, chakra, CloseButton, Dialog, Flex, Portal} from '@chakra-ui/react';
 import {
-    LuArrowUp, LuCode, LuNetwork, LuPencil, LuPlus, LuSend, LuSlidersHorizontal, LuTrash2, LuUndo2, LuUserCheck, LuUserPlus, LuUsers, LuVote,
+    LuArrowUp, LuCode, LuGitBranchPlus, LuNetwork, LuPencil, LuPlus, LuSend, LuSlidersHorizontal, LuTrash2, LuUndo2, LuUserCheck, LuUserPlus, LuUsers, LuVote,
 } from 'react-icons/lu';
 import {hgVariant, Notice} from '@bze/bze-ui-kit';
 import type {DaoCoin} from '@bze/bze-ui-kit';
 import {composeAction, type ComposedAction} from '@/lib/actions/compose-action';
 import {availableActions, findAction} from '@/lib/actions/registry';
 import {ACCEPT_ID, NOMINATE_ID, WITHDRAW_ID} from '@/lib/actions/admin';
+import {CREATE_SUB_DAO_ID, creationFeeText, treasurySpend} from '@/lib/actions/create-sub-dao';
 import {CUSTOM_ID} from '@/lib/actions/custom';
 import {ELECTORATE_ID} from '@/lib/actions/electorate';
 import {MEMBERS_ID} from '@/lib/actions/members';
@@ -25,8 +26,9 @@ import {staleNominationText, type StaleNomination} from '@/lib/propose/relations
 import {Described} from '@/components/proposal/actions-panel';
 import {ACTION_FORMS} from './action-forms';
 import type {ActionsListProps} from './actions-list';
-import {groupOf, PICKER_GROUPS, pickerTestId, STALE_NOTE, SUB_IDS} from './picker-groups';
+import {groupOf, OTHER_DAOS_GROUP, PICKER_GROUPS, pickerTestId, STALE_NOTE, SUB_IDS, SUBDAOS_GROUP} from './picker-groups';
 import {Segmented} from './segmented';
+import {SubDaoDialog} from './sub-dao-dialog';
 
 const ICONS: Record<string, ReactNode> = {
     [PAY_ID]: <LuSend />,
@@ -40,6 +42,7 @@ const ICONS: Record<string, ReactNode> = {
     [ACCEPT_ID]: <LuUserCheck />,
     [SUB_ADMIN_ID]: <LuNetwork />,
     [SUB_EXECUTE_ID]: <LuNetwork />,
+    [CREATE_SUB_DAO_ID]: <LuGitBranchPlus />,
 };
 
 /** The boards' words for each entry: the picker row and the card title, and the form card's header. */
@@ -53,6 +56,7 @@ const COPY: Record<string, {title: string; hint?: string; form: string; tag?: st
     [NOMINATE_ID]: {title: 'Nominate an admin', form: 'Hand over this DAO', tag: 'Only while it governs itself'},
     [WITHDRAW_ID]: {title: 'Withdraw the admin nomination', form: 'Withdraw the admin nomination', tag: 'MsgWithdrawAdminNomination'},
     [ACCEPT_ID]: {title: 'Accept: become the admin of another DAO', form: 'Become the admin of another DAO', tag: 'MsgAcceptAdminNomination'},
+    [CREATE_SUB_DAO_ID]: {title: 'Create a SubDAO', form: 'Create a SubDAO'},
 };
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -139,6 +143,11 @@ const ActionCard = ({index, draft, composed, ctx, nested, formatCoin, text, lock
                 <Flex direction="column" gap="4px" fontSize="14px" lineHeight="1.55" minW="0">
                     <chakra.strong fontSize="15px" data-testid="action-card-title">{cardTitle(draft, entry, ctx, nested)}</chakra.strong>
                     {action && <DetailLine segments={cardDetail(action, text)} testId="action-preview" />}
+                    {action?.type === 'create_sub_dao' && (
+                        <chakra.span color="hg.text.faint" fontSize="13px" data-testid="sub-dao-run-by">
+                            {`Run by ${ctx.dao.name}${ctx.runsNow ? ', not by you' : ''}${/[1-9]/.test(ctx.params.dao_creation_fee.amount) ? ` · ${creationFeeText(ctx)} fee from the treasury` : ''}`}
+                        </chakra.span>
+                    )}
                     {action?.type === 'admin_execute' && action.actions.length > 0 && (
                         <chakra.ol m="0" ps="18px" display="flex" flexDirection="column" gap="2px" fontSize="13px" data-testid="action-inner">
                             {action.actions.map((inner, i) => <li key={i}><DetailLine segments={cardDetail(inner, {...text, nameOf: () => undefined})} /></li>)}
@@ -330,7 +339,7 @@ interface PickerProps {
     onPick: (type: string, preset?: ActionFields) => void;
 }
 
-/** "Add an action" (board F2): only what applies to this DAO, grouped Basics · This DAO · Other DAOs. */
+/** "Add an action" (board F2): only what applies to this DAO, grouped Basics · This DAO · SubDAOs · Other DAOs. */
 const Picker = ({open, onClose, ctx, entries, stale, onPick}: PickerProps) => {
     const has = (id: string) => entries.some((e) => e.id === id);
     const subs = ctx.subDaos !== null && ctx.subDaos.length > 0 && SUB_IDS.some(has);
@@ -341,6 +350,9 @@ const Picker = ({open, onClose, ctx, entries, stale, onPick}: PickerProps) => {
             return ctx.incoming.map((n) => (
                 <PickerRow key={`${ACCEPT_ID}-${n.id}`} id={ACCEPT_ID} title={`Accept: become the admin of ${n.name}`} hint={`${n.name} nominated ${ctx.dao.name}.`} testId={`add-${ACCEPT_ID}-${n.id}`} onClick={() => onPick(ACCEPT_ID, {daoId: n.id})} />
             ));
+        }
+        if (entry.id === CREATE_SUB_DAO_ID) {
+            return <PickerRow key={entry.id} id={entry.id} title="Create a SubDAO" hint={`A new DAO that ${ctx.dao.name} runs.`} testId={`add-${entry.id}`} onClick={() => onPick(entry.id)} />;
         }
         const copy = COPY[entry.id];
         return <PickerRow key={entry.id} id={entry.id} title={copy?.title ?? entry.label} hint={copy ? copy.hint : entry.description} testId={`add-${entry.id}`} onClick={() => onPick(entry.id)} />;
@@ -358,9 +370,9 @@ const Picker = ({open, onClose, ctx, entries, stale, onPick}: PickerProps) => {
                         </Dialog.Header>
                         <Dialog.Body px="24px" pt="16px" pb="24px" display="flex" flexDirection="column" gap="8px">
                             {groups.map(({group, list}) => {
-                                const isOther = group.title === 'Other DAOs';
+                                const isOther = group.title === OTHER_DAOS_GROUP;
                                 const groupStale = isOther ? stale : [];
-                                const subRows = isOther && subs ? ctx.subDaos ?? [] : [];
+                                const subRows = group.title === SUBDAOS_GROUP && subs ? ctx.subDaos ?? [] : [];
                                 if (list.length + groupStale.length + subRows.length === 0) return null;
                                 return (
                                     <Flex key={group.title} direction="column" gap="8px" data-testid={pickerTestId(group.title)}>
@@ -428,19 +440,28 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
         }
         setEditor({draft: {key: nextKey(), type, fields: {...entry.initialFields(ctx), ...preset}}, index: null});
     };
-    const commit = () => {
+    const commitDraft = (draft: ActionDraft) => {
         if (!editor) return;
-        if (editor.index === null) onChange([...drafts, editor.draft]);
-        else onChange(drafts.map((d, i) => (i === editor.index ? editor.draft : d)));
+        if (editor.index === null) onChange([...drafts, draft]);
+        else onChange(drafts.map((d, i) => (i === editor.index ? draft : d)));
         setEditor(null);
     };
+    const commit = () => {
+        if (editor) commitDraft(editor.draft);
+    };
+    // "Create a SubDAO" is a five-step wizard: it opens in a dialog over the list instead of a form card
+    const wizard = editor?.draft.type === CREATE_SUB_DAO_ID ? editor : null;
+    const spentByOthers = () => treasurySpend(
+        composed.flatMap((c, i) => (c.msg && (wizard?.index === null || i !== wizard?.index) ? [c.msg] : [])),
+        ctx,
+    );
     const moveUp = (index: number) => {
         const next = [...drafts];
         [next[index - 1], next[index]] = [next[index], next[index - 1]];
         onChange(next);
     };
 
-    const editorCard = editor && (
+    const editorCard = editor && !wizard && (
         <ActionEditor
             key={editor.draft.key}
             draft={editor.draft}
@@ -464,7 +485,7 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
             {nested && drafts.length === 0 && !editor && <chakra.span fontSize="13px" color="hg.text.faint" data-testid="no-inner-actions">{wording?.nestedEmpty?.(ctx.dao.name) ?? `No actions yet: add what ${ctx.dao.name} does, in order.`}</chakra.span>}
             {drafts.length > 0 && (
                 <chakra.ol m="0" p="0" display="flex" flexDirection="column" gap="12px">
-                    {drafts.map((draft, i) => (editor?.index === i
+                    {drafts.map((draft, i) => (editor?.index === i && !wizard
                         ? <chakra.li key={draft.key} listStyleType="none">{editorCard}</chakra.li>
                         : (
                             <ActionCard
@@ -485,6 +506,17 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
                 </chakra.ol>
             )}
             {editor?.index === null && editorCard}
+            {wizard && (
+                <SubDaoDialog
+                    key={wizard.draft.key}
+                    ctx={ctx}
+                    fields={wizard.draft.fields}
+                    otherSpend={spentByOthers()}
+                    addLabel={wizard.index !== null ? 'Save changes' : nested ? wording?.nestedCommit ?? 'Add to the list' : wording?.commit ?? 'Add to proposal'}
+                    onAdd={(fields) => commitDraft({...wizard.draft, fields})}
+                    onClose={() => setEditor(null)}
+                />
+            )}
             {proposal && drafts.length === 0 && !editor && (
                 <chakra.span fontSize="13px" lineHeight="1.5" color="hg.text.faint" data-testid="no-actions">No actions: if it passes, nothing runs. Add an action to make it do something.</chakra.span>
             )}

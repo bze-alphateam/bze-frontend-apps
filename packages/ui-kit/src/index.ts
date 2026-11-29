@@ -311,10 +311,11 @@ export {
 export {
     CREATE_DAO_STEPS, DAO_RULE_PRESETS, presetRules, rulesToConfig, rulesFromConfig, freeProposalsWarning,
     initialDraft, restoreDraft, withPresetDeposit, describeProposalMoney, validateCreateDaoStep, firstInvalidStep, liveElectorateError, buildCreateDaoFromDraft,
-    memberRows, parseMemberTokens, validMembers, validateDaoAdminAddress, daoCreationFeeText, daoFeeDestinationText, rulesSentence
+    memberRows, parseMemberTokens, validMembers, validateDaoAdminAddress, daoCreationFeeText, daoFeeDestinationText, rulesSentence,
+    CREATE_SUBDAO_STEPS, initialSubDaoDraft, subDaoHasNoVoters, withoutVotersDeposit, validateSubDaoStep, subDaoArgsFromDraft, rulesPresetName
 } from './utils/dao/create';
 export type {
-    CreateDaoStep, CreateDaoDraft, CreateDaoPreset, CreateDaoLocked, CreateDaoContext, DaoRulesDraft, DaoRulePresetId, DaoAdminChoice, MemberRow
+    CreateDaoStep, CreateDaoDraft, CreateDaoPreset, CreateDaoLocked, CreateDaoContext, DaoRulesDraft, DaoRulePresetId, DaoAdminChoice, MemberRow, CreateDaoArgs
 } from './utils/dao/create';
 export {
     daoSourceKey, daoSourceRows, toggleDaoSource, validateDaoSources, summarizeDaoElectorate, electorateStakingDenom
@@ -327,7 +328,7 @@ export type {TxLanding} from './query/dao_sources';
 export {useCreateDao} from './hooks/useCreateDao';
 export type {CreateDaoTx, CreateDaoStatus, UseCreateDaoDeps} from './hooks/useCreateDao';
 export {CreateDaoFlow, defaultCreateDaoServices} from './components/dao/create-dao-flow';
-export type {CreateDaoFlowProps, CreateDaoServices} from './components/dao/create-dao-flow';
+export type {CreateDaoFlowProps, CreateDaoServices, SubDaoMode, SubDaoAdded} from './components/dao/create-dao-flow';
 export {DaoRulesForm} from './components/dao/dao-rules-form';
 export type {DaoRulesFormProps} from './components/dao/dao-rules-form';
 export {DaoSourcePicker} from './components/dao/dao-source-picker';

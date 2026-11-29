@@ -7,6 +7,7 @@ import {
 import {nomineeProblem} from './admin';
 import {handOverProblem} from './electorate';
 import {composeAction, type ComposedAction, type FindAction} from './compose-action';
+import {treasurySpend} from './create-sub-dao';
 import {ADMIN_REFUSED_TYPES, inspectExecution, MAX_EXECUTION_DEPTH, SETTLE_TYPE} from './execution';
 import type {ActionContext, ActionDraft, ActionEntry, ActionFields, SubDao} from './types';
 
@@ -148,18 +149,17 @@ interface Inner {
     warnings: string[];
 }
 
-/** The first denom whose payments from the DAO, summed over the whole batch, exceed what its treasury holds; undefined when it covers them (or the treasury is unknown, which each payment's own check reports). */
+/**
+ * The first denom whose spending from the treasury, summed over the whole batch (the DAO's payments and the creation
+ * fee of every SubDAO it creates), exceeds what the treasury holds; undefined when it covers them (or the treasury is
+ * unknown, which each action's own check reports).
+ */
 function paymentsShortage(msgs: readonly EncodeObject[], ctx: ActionContext): string | undefined {
     if (ctx.treasury === null) return undefined;
-    const totals = new Map<string, BigNumber>();
-    for (const msg of msgs) {
-        const value = msg.value as {fromAddress?: string; amount?: {denom: string; amount: string}[]};
-        if (msg.typeUrl !== '/cosmos.bank.v1beta1.MsgSend' || value.fromAddress?.toLowerCase() !== ctx.dao.address.toLowerCase()) continue;
-        for (const coin of value.amount ?? []) totals.set(coin.denom, (totals.get(coin.denom) ?? new BigNumber(0)).plus(coin.amount));
-    }
-    for (const [denom, total] of totals) {
+    for (const {denom, amount} of treasurySpend(msgs, ctx)) {
+        const total = new BigNumber(amount);
         const held = new BigNumber(ctx.treasury.find((c) => c.denom === denom)?.amount ?? 0);
-        if (total.gt(held)) return `The payments add up to ${total.toFixed(0)} ${ctx.ticker(denom)} in base units, more than the treasury holds (${held.toFixed(0)}): the batch would fail as a whole.`;
+        if (total.gt(held)) return `The payments and fees add up to ${total.toFixed(0)} ${ctx.ticker(denom)} in base units, more than the treasury holds (${held.toFixed(0)}): the batch would fail as a whole.`;
     }
     return undefined;
 }

@@ -107,12 +107,18 @@ describe("the picker", () => {
     };
     const POLLEN: StaleNomination = {dao: {id: "11", name: "Pollen Fund", address: THIRD}, parent: {id: "3", name: "Meadow DAO"}, changed: {id: "3", name: "Meadow DAO"}};
 
-    it("groups the entries: basics, this DAO, other DAOs", () => {
+    it("groups the entries: basics, this DAO, SubDAOs, other DAOs (only the accepts)", () => {
         pick(ctxWith({subDaos: [SUB_DAO], incoming: [{id: "9", name: "Bee Art Collective", address: OTHER}]}));
         expect(within(screen.getByTestId("picker-group-basics")).getByTestId("add-pay")).toBeTruthy();
         expect(within(screen.getByTestId("picker-group-this-dao")).getByTestId("add-update-members")).toBeTruthy();
         expect(within(screen.getByTestId("picker-group-other-daos")).getByTestId("add-accept-nomination-9")).toBeTruthy();
-        expect(within(screen.getByTestId("picker-group-other-daos")).getByTestId("manage-sub-dao-7")).toBeTruthy();
+        expect(within(screen.getByTestId("picker-group-subdaos")).getByTestId("manage-sub-dao-7")).toBeTruthy();
+        expect(within(screen.getByTestId("picker-group-other-daos")).queryByTestId("manage-sub-dao-7")).toBeNull();
+    });
+
+    it("leaves Create a SubDAO out of the inline list: its wizard opens only from the staged list", () => {
+        pick(ctxWith());
+        expect(screen.queryByTestId("add-create-sub-dao")).toBeNull();
     });
 
     it("names each SubDAO: Manage <name> (SubDAO), never by a number", () => {
@@ -162,9 +168,10 @@ describe("the picker", () => {
         expect(note).toHaveTextContent("has to nominate again");
     });
 
-    it("has no stale note when nothing nominated this DAO", () => {
+    it("has no stale note, and no Other DAOs group, when nothing nominated this DAO", () => {
         pick(ctxWith({subDaos: [SUB_DAO]}));
-        expect(screen.getByTestId("picker-group-other-daos")).toBeTruthy();
+        expect(screen.getByTestId("picker-group-subdaos")).toBeTruthy();
+        expect(screen.queryByTestId("picker-group-other-daos")).toBeNull();
         expect(screen.queryByTestId("picker-stale-note")).toBeNull();
     });
 
