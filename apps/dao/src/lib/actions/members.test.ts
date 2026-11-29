@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest";
 import {packDaoMsgs} from "@bze/bze-ui-kit";
 import {tryDescribe} from "../propose/describe";
 import {ctxWith, DAO, DAO_ADDRESS, FOURTH, FIFTH, OTHER, PARAMS, STAKE_DAO, THIRD, WALLET} from "@/test/composer-fixtures";
-import {membersEntry} from "./members";
+import {memberRowErrors, memberRowsFrom, memberRowsToFields, membersEntry, rowsMatchFields} from "./members";
 
 // DAO members: WALLET and OTHER
 const fields = (over: Record<string, string> = {}) => ({add: THIRD, remove: "", ...over});
@@ -64,5 +64,39 @@ describe("the members action", () => {
 
     it("never needs FIFTH to be known: an unrelated address is just an address", () => {
         expect(membersEntry.validate({add: FIFTH, remove: ""}, ctxWith())).toBeUndefined();
+    });
+});
+
+describe("the members form's rows", () => {
+    it("reads the two lists as rows, adds first, and one empty Add row for none", () => {
+        expect(memberRowsFrom({add: `${THIRD}\n${FOURTH}`, remove: WALLET})).toEqual([
+            {kind: "add", address: THIRD}, {kind: "add", address: FOURTH}, {kind: "remove", address: WALLET},
+        ]);
+        expect(memberRowsFrom({add: "", remove: ""})).toEqual([{kind: "add", address: ""}]);
+        expect(memberRowsFrom({})).toEqual([{kind: "add", address: ""}]);
+    });
+
+    it("writes the rows back as newline-joined lists, empty rows dropped, whatever their order", () => {
+        const rows = [{kind: "remove" as const, address: ` ${WALLET} `}, {kind: "add" as const, address: ""}, {kind: "add" as const, address: THIRD}];
+        expect(memberRowsToFields(rows)).toEqual({add: THIRD, remove: WALLET});
+        expect(rowsMatchFields(rows, {add: THIRD, remove: WALLET})).toBe(true);
+        expect(rowsMatchFields(rows, {add: "", remove: WALLET})).toBe(false);
+        // an older draft separated by commas says the same
+        expect(rowsMatchFields(memberRowsFrom({add: `${THIRD}, ${FOURTH}`}), {add: `${THIRD}, ${FOURTH}`})).toBe(true);
+    });
+
+    it("gives each row its own problem, none for an empty or a good row", () => {
+        const rows = [
+            {kind: "add" as const, address: ""},
+            {kind: "add" as const, address: THIRD},
+            {kind: "add" as const, address: "bad"},
+            {kind: "remove" as const, address: FOURTH},
+            {kind: "add" as const, address: OTHER},
+            {kind: "remove" as const, address: THIRD},
+            {kind: "remove" as const, address: WALLET},
+        ];
+        expect(memberRowErrors(rows, ctxWith())).toEqual([
+            undefined, undefined, "Not a valid BZE address.", "Not a member.", "Already a member.", "This address is already in another row.", undefined,
+        ]);
     });
 });
