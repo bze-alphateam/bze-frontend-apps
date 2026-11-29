@@ -19,7 +19,7 @@ const validate = (fields: ActionFields, ctx: ActionContext): string | undefined 
 export const membersEntry: ActionEntry = {
     id: MEMBERS_ID,
     label: 'Add or remove members',
-    description: 'Change who is on the member list: one address per line.',
+    description: 'Change who is on the member list: one address per row.',
     available: (dao) => dao.type === 'DAO_TYPE_STATIC_LIST',
     initialFields: () => ({add: '', remove: ''}),
     validate,

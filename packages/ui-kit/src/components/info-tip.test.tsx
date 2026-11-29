@@ -50,4 +50,12 @@ describe('InfoTip', () => {
         expect(onChange).not.toHaveBeenCalled();
         expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
     });
+
+    it('lines up with the end of the button by default, or with its start', () => {
+        ui(<><InfoTip label="End" testId="end">A.</InfoTip><InfoTip label="Start" align="start" testId="start">B.</InfoTip></>);
+        fireEvent.click(screen.getByRole('button', {name: 'End'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Start'}));
+        expect(screen.getByTestId('end-text').getAttribute('data-align')).toBe('end');
+        expect(screen.getByTestId('start-text').getAttribute('data-align')).toBe('start');
+    });
 });

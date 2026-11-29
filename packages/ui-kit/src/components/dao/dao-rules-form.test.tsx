@@ -53,7 +53,8 @@ describe('DaoRulesForm', () => {
             'Start from Simple majority',
         ]) expect(form.textContent).not.toContain(gone)
         // what is left are names, short lines, labels and options
-        const long = texts(form).filter(t => t.length > 60)
+        // (the Free proposals warning is the one sentence left, checked below)
+        const long = texts(form).filter(t => t.length > 60 && !t.startsWith('Proposals are free:'))
         expect(long).toEqual([])
     })
 
@@ -65,7 +66,7 @@ describe('DaoRulesForm', () => {
     })
 
     it('opens every tooltip on click, with its explanation', () => {
-        renderForm()
+        renderForm('custom') // Every setting is open
         const tips = screen.getAllByRole('button', {name: /^About /})
         // 3 presets (Custom has none), 8 fields, 2 checkboxes
         expect(tips).toHaveLength(13)
@@ -80,7 +81,7 @@ describe('DaoRulesForm', () => {
     })
 
     it('says what each tip is about', () => {
-        renderForm()
+        renderForm('custom')
         fireEvent.click(screen.getByRole('button', {name: 'About Quorum (% of all voting power)'}))
         expect(screen.getByRole('status').textContent).toBe('Share of all members that must vote.')
         fireEvent.click(screen.getByRole('button', {name: 'About Quorum (% of all voting power)'}))
@@ -91,7 +92,7 @@ describe('DaoRulesForm', () => {
 
     it('a tip never picks its preset or ticks its checkbox', () => {
         const onChange = vi.fn()
-        renderForm('simple-majority', onChange)
+        renderForm('custom', onChange)
         fireEvent.click(screen.getByRole('button', {name: 'About Small council'}))
         fireEvent.click(screen.getByRole('button', {name: 'About Allow expedited proposals'}))
         expect(onChange).not.toHaveBeenCalled()

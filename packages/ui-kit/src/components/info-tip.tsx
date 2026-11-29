@@ -9,6 +9,8 @@ export interface InfoTipProps {
     label: string;
     /** What the tip says: one or two short sentences. */
     children: ReactNode;
+    /** Which edge of the button the tip lines up with: `end` (default) grows to the left, `start` to the right. */
+    align?: 'start' | 'end';
     testId?: string;
 }
 
@@ -17,7 +19,7 @@ export interface InfoTipProps {
  * closes on a second click, on Escape and on a click anywhere else. Safe inside a `<label>`: its clicks never
  * reach the label's input.
  */
-export const InfoTip = ({label, children, testId}: InfoTipProps) => {
+export const InfoTip = ({label, children, align = 'end', testId}: InfoTipProps) => {
     const [open, setOpen] = useState(false);
     const root = useRef<HTMLSpanElement>(null);
     const id = useId();
@@ -73,7 +75,9 @@ export const InfoTip = ({label, children, testId}: InfoTipProps) => {
                     onClick={keep}
                     position="absolute"
                     top="calc(100% + 6px)"
-                    right="0"
+                    left={align === 'start' ? '0' : undefined}
+                    right={align === 'end' ? '0' : undefined}
+                    data-align={align}
                     zIndex="popover"
                     w="max-content"
                     maxW="min(280px, 80vw)"

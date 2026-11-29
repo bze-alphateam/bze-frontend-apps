@@ -204,7 +204,7 @@ export const MembersForm = ({fields, onChange, ctx, error}: ActionFormProps) => 
             </chakra.button>
             <Flex align="center" gap="4px">
                 <Faint testId="members-result">{`Result: ${now.size} member${now.size === 1 ? '' : 's'} (1–${ctx.params.max_static_members})`}</Faint>
-                <InfoTip label="About member changes" testId="members-result-tip">
+                <InfoTip label="About member changes" align="start" testId="members-result-tip">
                     Removed members&apos; votes on open proposals drop to 0. Added members vote only on proposals submitted after they join.
                 </InfoTip>
             </Flex>
