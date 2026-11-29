@@ -1,4 +1,5 @@
 import {describe, expect, it} from "vitest";
+import {findAction} from "@/lib/actions/registry";
 import {browserStorage, clearDraft, draftKey, DRAFT_VERSION, isEmptyDraft, loadDraft, saveDraft, type Draft, type DraftStorage} from "./draft";
 
 const memory = (): DraftStorage & {data: Map<string, string>} => {
@@ -113,8 +114,7 @@ describe("the unsent draft", () => {
 });
 
 describe("a Create a SubDAO action in the draft", () => {
-    it("comes back with its wizard fields, so the card and Edit work after a reload", async () => {
-        const {findAction} = await import("@/lib/actions/registry");
+    it("comes back with its wizard fields, so the card and Edit work after a reload", () => {
         const isKnown = (type: string) => findAction(type) !== undefined;
         const fields = {args: JSON.stringify({creator: "bze1dao", admin: "bze1dao", name: "Bounty Board"}), draft: JSON.stringify({name: "Bounty Board", votersLater: true})};
         const s = memory();
