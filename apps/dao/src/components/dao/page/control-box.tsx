@@ -6,12 +6,13 @@ import {chakra, Flex} from '@chakra-ui/react';
 import {LuChevronDown} from 'react-icons/lu';
 import {useAsync} from '@/hooks/useAsync';
 import {describeControl, type ControlStep} from '@/lib/dao-control';
+import {waitingForDaoText} from '@/lib/dao-nominations';
 import {loadSubDaoCounts, loadSubDaos, SUBDAO_PREVIEW, subDaoOpenText, type SubDaoDeps} from '@/lib/dao-subdaos';
 import {daoTabHref} from '@/lib/dao-tabs';
 import type {ScanDaoDetail} from '@/lib/dao-types';
 import type {DaoView} from '@/lib/dao-view-loader';
 import {boardAddress} from '@/lib/dao-shell';
-import {Card, CopyAddress, Eyebrow, OutLink} from './bits';
+import {Card, CopyAddress, Eyebrow, OutLink, Pill} from './bits';
 import {AddressLine} from './panel';
 import {getExplorerAccountURL} from '@bze/bze-ui-kit';
 import {RulesRows} from './panels';
@@ -143,7 +144,19 @@ const AdminCell = ({view, wallet, detail, nameOf}: {view: DaoView; wallet: strin
                     {!view.controller.ok && <Line>The rest of the admin chain could not be read right now.</Line>}
                 </>
             )}
-            {state.pending && (
+            {/* F7: a self-owned DAO has no Admin console, so the pending DAO nominee lives here, in an amber box */}
+            {state.pending && kind === 'none' && state.pending.nomineeDao ? (
+                <Flex direction="column" gap="4px" mt="4px" px="12px" py="10px" borderRadius="12px" borderWidth="1px" borderColor="hg.warning/38" bg="hg.warning/10" fontSize="13px" lineHeight="1.5" data-testid="control-pending">
+                    <Flex gap="8px" align="center" wrap="wrap">
+                        <chakra.strong color="fg" overflowWrap="anywhere">
+                            {'Nominated '}
+                            <chakra.a asChild color="hg.warning.text"><NextLink href={daoTabHref(state.pending.nomineeDao.id)} data-testid="control-pending-dao">{state.pending.nomineeDao.name}</NextLink></chakra.a>
+                        </chakra.strong>
+                        <Pill tone="amber" testId="control-pending-pill">Pending</Pill>
+                    </Flex>
+                    <chakra.span color="hg.text.secondary">{waitingForDaoText(state.pending.nomineeDao.name)}</chakra.span>
+                </Flex>
+            ) : state.pending && (
                 <chakra.span fontSize="13px" lineHeight="1.5" color="hg.warning.text" data-testid="control-pending">{state.pending.text}</chakra.span>
             )}
         </Cell>

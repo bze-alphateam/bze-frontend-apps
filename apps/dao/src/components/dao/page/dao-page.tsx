@@ -8,8 +8,9 @@ import {useChain} from '@interchain-kit/react';
 import {getChainName, HeroGlow, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
 import {useAsync} from '@/hooks/useAsync';
 import {useDaoExtras} from '@/hooks/useDaoExtras';
-import {liveDaoViewDeps, liveProposalDeps, liveSubDaoDeps} from '@/lib/dao-chain';
+import {liveDaoViewDeps, liveNominationChain, liveProposalDeps, liveRelationDeps, liveSubDaoDeps} from '@/lib/dao-chain';
 import {actionsFor, DAO_FEATURES} from '@/lib/dao-actions';
+import type {NominationNoticeDeps} from '@/lib/dao-nominations';
 import type {SubDaoDeps} from '@/lib/dao-subdaos';
 import {parseDaoTab} from '@/lib/dao-tabs';
 import {loadDaoView, type DaoView, type DaoViewDeps} from '@/lib/dao-view-loader';
@@ -21,6 +22,7 @@ import {ControlBox} from './control-box';
 import {DaoShell} from './dao-shell';
 import {HistoryTab} from './history-tab';
 import {MyPower} from './my-power';
+import {NominationNotices} from './nomination-notice';
 import {ProposalsTab} from './proposals-tab';
 import {TreasuryPanel} from './panels';
 import {VotersPanel} from './voters-panels';
@@ -30,9 +32,12 @@ interface Deps {
     deps: DaoViewDeps;
     proposalDeps: ProposalDeps;
     subDaoDeps: SubDaoDeps;
+    nominationDeps: NominationNoticeDeps;
 }
 
-const Body = ({deps, proposalDeps, subDaoDeps, view, wallet}: Deps & {view: DaoView; wallet: string | null}) => {
+const liveNominationDeps: NominationNoticeDeps = {nominations: liveRelationDeps, staleness: liveNominationChain};
+
+const Body = ({deps, proposalDeps, subDaoDeps, nominationDeps, view, wallet}: Deps & {view: DaoView; wallet: string | null}) => {
     const {dao} = view;
     const tab = parseDaoTab(useSearchParams()?.get('tab'));
     const extras = useDaoExtras(deps, dao.id);
@@ -59,6 +64,7 @@ const Body = ({deps, proposalDeps, subDaoDeps, view, wallet}: Deps & {view: DaoV
 
     return (
         <DaoShell dao={dao} active={tab} wallet={wallet} extras={extras} openProposals={view.openProposals}>
+            {tab === 'overview' && <NominationNotices view={view} wallet={wallet} deps={nominationDeps} viewDeps={deps} />}
             {tab === 'overview' && (
                 <chakra.div
                     display="grid"
@@ -102,7 +108,7 @@ const Loading = () => (
     </Flex>
 );
 
-const Page = ({id, deps, proposalDeps, subDaoDeps}: Deps & {id: string}) => {
+const Page = ({id, deps, proposalDeps, subDaoDeps, nominationDeps}: Deps & {id: string}) => {
     const {address} = useChain(getChainName());
     const [reload, setReload] = useState(0);
     const result = useAsync(`${id}:${reload}`, () => loadDaoView(deps, id));
@@ -137,7 +143,7 @@ const Page = ({id, deps, proposalDeps, subDaoDeps}: Deps & {id: string}) => {
                 </Note>
             )}
             {data?.state === 'ok' && (
-                <Body deps={deps} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} view={data.view} wallet={address ?? null} />
+                <Body deps={deps} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} nominationDeps={nominationDeps} view={data.view} wallet={address ?? null} />
             )}
         </PageContainer>
         </Box>
@@ -148,8 +154,15 @@ const Page = ({id, deps, proposalDeps, subDaoDeps}: Deps & {id: string}) => {
  * The page of one DAO: the shared header and tabs (`DaoShell`), then the tab in `?tab=` (`daoTabHref`):
  * Overview (who controls it, who votes, the wallet's power, the treasury), Proposals or History.
  */
-export const DaoPage = ({id, deps = liveDaoViewDeps, proposalDeps = liveProposalDeps, subDaoDeps = liveSubDaoDeps}: {id: string; deps?: DaoViewDeps; proposalDeps?: ProposalDeps; subDaoDeps?: SubDaoDeps}) => (
+export const DaoPage = ({id, deps = liveDaoViewDeps, proposalDeps = liveProposalDeps, subDaoDeps = liveSubDaoDeps, nominationDeps = liveNominationDeps}: {
+    id: string;
+    deps?: DaoViewDeps;
+    proposalDeps?: ProposalDeps;
+    subDaoDeps?: SubDaoDeps;
+    /** The nominations of this DAO to run others (D2's notice). */
+    nominationDeps?: NominationNoticeDeps;
+}) => (
     <Suspense fallback={<PageContainer pt={{base: '20px', md: '28px'}} pb={{base: '48px', md: '64px'}}><Loading /></PageContainer>}>
-        <Page id={id} deps={deps} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} />
+        <Page id={id} deps={deps} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} nominationDeps={nominationDeps} />
     </Suspense>
 );

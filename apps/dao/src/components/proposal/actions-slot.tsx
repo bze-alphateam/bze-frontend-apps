@@ -56,6 +56,8 @@ export interface ProposalActionsInput {
     fingerprint: () => string;
     /** Where a broadcast transaction stands on the node (ui-kit's `getTxLanding` by default). */
     lookupTx?: (hash: string) => Promise<TxLanding>;
+    /** Set when a retry would fail the same way: Retry is off with this reason. */
+    retryOff?: string;
 }
 
 const myVoteState = (wallet: string | null, mine: AsyncValue<MyVote>): MyVoteState => {
@@ -70,7 +72,7 @@ const myVoteState = (wallet: string | null, mine: AsyncValue<MyVote>): MyVoteSta
  * cancel (the proposer) and clean up. What is offered comes from `proposalActions`; every transaction goes through
  * one `useActionFlow` (its lock is what keeps a transaction from being sent twice) with `daoTxOptions`.
  */
-export function useProposalActions({deps, data, wallet, nowMs, mine, refresh, fingerprint, lookupTx = getTxLanding}: ProposalActionsInput): ProposalActions {
+export function useProposalActions({deps, data, wallet, nowMs, mine, refresh, fingerprint, lookupTx = getTxLanding, retryOff}: ProposalActionsInput): ProposalActions {
     const {model} = data;
     const {tx, progressTrack} = useSDKTx();
     const {feeDenom} = useSettings();
@@ -87,7 +89,7 @@ export function useProposalActions({deps, data, wallet, nowMs, mine, refresh, fi
 
     const gas = gasState({loading: native.isLoading || feeToken.isLoading, nativeEmpty: native.balance.amount.isZero(), feeTokenEmpty: feeToken.balance.amount.isZero()});
     const params = data.params.ok ? data.params.value : null;
-    const view = proposalActions({model, wallet, myVote: myVoteState(wallet, mine), params, gas, nowMs});
+    const view = proposalActions({model, wallet, myVote: myVoteState(wallet, mine), params, gas, nowMs, retryOff});
 
     const run = (kind: ActionKind, msgs: EncodeObject[]) => void flow.run(kind, msgs);
     const voteMsg = (option: VoteChoice): EncodeObject => buildDaoVoteMsg({voter: wallet ?? '', proposalId: model.id, option});

@@ -126,6 +126,19 @@ describe("the Admin cell", () => {
         renderBox({view: pageView(dao, {controller: walk(THIRD, "ACCOUNT", [DAO_ADDRESS])})});
         expect(screen.getByTestId("control-pending")).toHaveTextContent("is nominated as the new admin");
     });
+
+    it("a self-owned DAO that nominated another DAO: No admin, then an amber Pending box waiting for its voters", () => {
+        const dao = pageDao({pending_admin: OTHER_DAO_ADDRESS});
+        const knownDaos = new Map([[dao.address, {id: dao.id, name: dao.name}], [OTHER_DAO_ADDRESS, {id: "3", name: "Hive Council"}]]);
+        renderBox({view: pageView(dao, {knownDaos})});
+        expect(admin()).toHaveAttribute("data-kind", "none");
+        expect(screen.getByTestId("control-headline")).toHaveTextContent("No admin");
+        const pending = screen.getByTestId("control-pending");
+        expect(pending).toHaveTextContent("Nominated Hive Council");
+        expect(screen.getByTestId("control-pending-pill")).toHaveTextContent("Pending");
+        expect(pending).toHaveTextContent("Waiting for Hive Council to accept: its voters need to pass a proposal.");
+        expect(screen.getByTestId("control-pending-dao")).toHaveAttribute("href", "/dao/3");
+    });
 });
 
 describe("the Voters cell", () => {

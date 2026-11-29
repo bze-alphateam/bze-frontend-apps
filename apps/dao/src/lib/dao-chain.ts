@@ -17,6 +17,7 @@ import type {StakeSource} from './dao-voters';
 import type {NominationChain} from './admin/nomination';
 import {createRelationScan, type RelationChain, type RelationDeps} from './propose/relations';
 import type {SubDaoDeps} from './dao-subdaos';
+import {createDaoSearch, type DaoSearchClient} from './dao-search';
 import type {SubDaoLookup} from './sub-dao-created';
 
 /** The chain side of the loaders: ui-kit's x/dao and x/rewards queries. */
@@ -144,6 +145,7 @@ export const liveSubDaoLookup: SubDaoLookup = {
 export const liveProposalDeps: ProposalDeps = {
     chain: liveProposalChain,
     scan: createDaoProposalScan(browserScanGetter),
+    nominations: {getController: getDaoController, getDaoByAddress},
     subDaos: liveSubDaoLookup,
 };
 
@@ -186,3 +188,6 @@ export const liveNominationChain: NominationChain = {
     getController: getDaoController,
     getDaoByAddress,
 };
+
+/** The nominee fields' DAO name search (Scan) and address lookup (chain). */
+export const liveDaoSearch: DaoSearchClient = createDaoSearch(liveDaoDeps.scan, {getDaoByAddress});

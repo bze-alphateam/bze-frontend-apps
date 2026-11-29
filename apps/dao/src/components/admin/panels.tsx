@@ -16,6 +16,8 @@ import {composeAdminActions} from '@/lib/actions/sub-dao';
 import {findAction} from '@/lib/actions/registry';
 import type {ActionDraft} from '@/lib/actions/types';
 import {isNominationStale, type NominationChain} from '@/lib/admin/nomination';
+import {waitingForDaoText} from '@/lib/dao-nominations';
+import {NomineeField} from '@/components/propose/nominee-field';
 import {handOverBlocked, handOverConfirmed, nominateBlocked, withdrawBlocked} from '@/lib/admin/operations';
 import {consoleAddress, handOverLine, heroLine, reviewLine, runLabel, type Segment} from '@/lib/admin/review';
 import type {DaoView} from '@/lib/dao-view-loader';
@@ -219,6 +221,8 @@ export const HandOverCard = ({view, wallet, locked, onSend}: OpProps) => {
     const pending = withdrawBlocked(dao) === undefined;
     const withdrawMsg = pending ? buildWithdrawAdminNominationMsg({authority: wallet, daoId: dao.id}) : null;
     const withdrawUnreadable = withdrawMsg !== null && unreadableOf(withdrawMsg, view, coins.exact);
+    // G1: a DAO nominee accepts only once its voters pass a proposal
+    const nomineeDao = pending ? view.knownDaos.get(dao.pending_admin) : undefined;
 
     return (
         <Card testId="hand-over-card" label="Hand over">
@@ -230,18 +234,7 @@ export const HandOverCard = ({view, wallet, locked, onSend}: OpProps) => {
                     {!pending && (
                         <chakra.label display="flex" flexDirection="column" gap="8px" fontSize="14px" fontWeight="600" color="fg" minW="0">
                             New admin
-                            <Input
-                                {...field}
-                                fontFamily="mono"
-                                fontSize="14px"
-                                fontWeight="500"
-                                placeholder="bze1…"
-                                autoCapitalize="none"
-                                spellCheck={false}
-                                value={nominee}
-                                onChange={(e) => setNominee(e.target.value)}
-                                data-testid="nominee"
-                            />
+                            <NomineeField value={nominee} onChange={setNominee} inputStyle={{...field, fontSize: '14px', fontWeight: '500'}} noLookup={[dao.address, dao.admin]} />
                             <chakra.span fontSize="12px" fontWeight="400" color="hg.text.faint">A person or a DAO. You stay admin until they accept.</chakra.span>
                         </chakra.label>
                     )}
@@ -257,10 +250,17 @@ export const HandOverCard = ({view, wallet, locked, onSend}: OpProps) => {
                     <Flex direction="column" gap="10px" minW="0" data-testid="withdraw-panel">
                         <Eyebrow>Pending</Eyebrow>
                         <Notice status="warning">
-                            <span data-testid="withdraw-nominee">
-                                <chakra.strong color="fg" title={dao.pending_admin}>{consoleAddress(dao.pending_admin)}</chakra.strong>
-                                {" was nominated. They haven't accepted yet."}
-                            </span>
+                            {nomineeDao ? (
+                                <span data-testid="withdraw-nominee">
+                                    <chakra.strong color="fg" title={dao.pending_admin}>{nomineeDao.name}</chakra.strong>
+                                    {` (a DAO) was nominated. ${waitingForDaoText(nomineeDao.name)}`}
+                                </span>
+                            ) : (
+                                <span data-testid="withdraw-nominee">
+                                    <chakra.strong color="fg" title={dao.pending_admin}>{consoleAddress(dao.pending_admin)}</chakra.strong>
+                                    {" was nominated. They haven't accepted yet."}
+                                </span>
+                            )}
                         </Notice>
                         {withdrawUnreadable && <chakra.p m="0" fontSize="13px" color="hg.danger.text" role="alert">{UNREADABLE}</chakra.p>}
                         <div>

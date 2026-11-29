@@ -323,6 +323,13 @@ describe("nominate, withdraw, hand over", () => {
         await waitFor(() => expect(push).toHaveBeenCalledWith("/dao/4"));
     });
 
+    it("a DAO nominee: the Pending line says its voters need to pass a proposal", () => {
+        const dao = full({admin: WALLET, pending_admin: OTHER, pending_admin_seq: "2"});
+        renderConsole(dao, {view: {knownDaos: new Map([[dao.address, {id: dao.id, name: dao.name}], [OTHER, {id: "3", name: "Hive Council"}]])}});
+        expect(screen.getByTestId("withdraw-nominee")).toHaveTextContent("Hive Council (a DAO) was nominated. Waiting for Hive Council to accept: its voters need to pass a proposal.");
+        expect(screen.getByTestId("withdraw-nominee")).not.toHaveTextContent("They haven't accepted yet.");
+    });
+
     it("with a nomination pending: it can be withdrawn, and neither a second nomination nor the handover is offered (1112)", async () => {
         landed();
         renderConsole(full({admin: WALLET, pending_admin: OTHER, pending_admin_seq: "2"}));

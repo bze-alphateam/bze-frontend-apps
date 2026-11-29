@@ -36,6 +36,8 @@ interface Props {
     model: ProposalModel;
     nowMs: number;
     formatCoin: (coin: DaoCoin) => string;
+    /** The failed card's text when a retry cannot help (`staleRetryText`). */
+    noRetry?: string;
 }
 
 /**
@@ -43,9 +45,9 @@ interface Props {
  * note with its button, or how a finished proposal ended with the clean-up; and, while no dialog is open, the
  * transaction panel of the last action (it stays while the actions are locked).
  */
-export const StateArea = ({actions, model, nowMs, formatCoin}: Props) => {
+export const StateArea = ({actions, model, nowMs, formatCoin, noRetry = ''}: Props) => {
     const view = tallyView(model.config, model.tally, model.expedited);
-    const card = stateCard(model, view, nowMs, model.daoType === 'DAO_TYPE_STATIC_LIST', depositSentence(model, formatCoin));
+    const card = stateCard(model, view, nowMs, model.daoType === 'DAO_TYPE_STATIC_LIST', depositSentence(model, formatCoin), noRetry);
     const settle = actions?.view.settle ?? null;
     const cleanup = actions?.view.cleanup ?? null;
     const locked = actions?.flow.locked ?? false;

@@ -270,13 +270,13 @@ describe("the picker dialog", () => {
         expect(picker).not.toHaveTextContent(/text only/i);
     });
 
-    it("lists Withdraw greyed out with Nothing is pending when a self-governed DAO has no nomination", async () => {
+    it("hides Withdraw while nothing is pending, and Nominate an admin has no line under it", async () => {
         render(<Harness ctx={ctxWith()} />);
         const picker = await openPicker();
-        const idle = within(picker).getByTestId("withdraw-nothing-pending");
-        expect(idle).toBeDisabled();
-        expect(idle).toHaveTextContent("Nothing is pending");
+        expect(within(picker).queryByTestId("withdraw-nothing-pending")).toBeNull();
         expect(within(picker).queryByTestId("add-withdraw-nomination")).toBeNull();
+        expect(within(picker).getByTestId("add-nominate-admin")).toHaveTextContent(/^Nominate an admin$/);
+        expect(picker).not.toHaveTextContent("Only while the DAO governs itself.");
     });
 
     it("offers Withdraw itself while a nomination is pending", async () => {
@@ -293,7 +293,26 @@ describe("the picker dialog", () => {
         const stale = within(picker).getByTestId("stale-nomination-11");
         expect(stale).toBeDisabled();
         expect(within(stale).getByTestId("stale-pill")).toHaveTextContent("Stale");
-        expect(within(stale).getByTestId("stale-nomination-text")).toHaveTextContent("Meadow DAO has to nominate it again.");
+        expect(within(stale).getByTestId("stale-nomination-text")).toHaveTextContent("Out of date: Meadow DAO, which runs Pollen Fund, changed its admin. Meadow DAO has to nominate again.");
+    });
+
+    it("one Accept entry per nomination adds its card at once: nothing to fill in, and no Edit", async () => {
+        let drafts: ActionDraft[] = [];
+        const incoming = [{id: "9", name: "Wax Works", address: OTHER}, {id: "11", name: "Pollen Fund", address: THIRD}];
+        render(<Harness ctx={ctxWith({incoming})} onDrafts={(d) => { drafts = d; }} />);
+        const picker = await openPicker();
+        expect(within(picker).getByTestId("add-accept-nomination-9")).toHaveTextContent("Accept: become the admin of Wax Works");
+        expect(within(picker).getByTestId("add-accept-nomination-11")).toHaveTextContent("Accept: become the admin of Pollen Fund");
+        fireEvent.click(within(picker).getByTestId("add-accept-nomination-9"));
+        await pickerGone();
+        expect(screen.queryByTestId("action-editor")).toBeNull();
+        expect(drafts).toEqual([expect.objectContaining({type: "accept-nomination", fields: {daoId: "9"}})]);
+        const row = screen.getByTestId("action-row");
+        expect(within(row).getByTestId("action-card-title")).toHaveTextContent("Become the admin of Wax Works");
+        expect(within(row).getByTestId("action-preview")).toHaveTextContent("Founders's proposals will act for Wax Works, its treasury included.");
+        expect(within(row).queryByTestId("action-edit")).toBeNull();
+        expect(within(row).getByTestId("action-remove")).toBeInTheDocument();
+        expect(within(row).queryByTestId("action-warning")).toBeNull();
     });
 
     it("one row per SubDAO opens a Manage card with its ways to manage it", async () => {

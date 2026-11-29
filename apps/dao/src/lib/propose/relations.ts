@@ -69,8 +69,19 @@ async function loadSubDaos(chain: RelationChain, dao: Pick<Dao, 'address'>): Pro
     return null;
 }
 
-/** Scan finds the candidates; the chain's own `pending_admin` decides, so a Scan that ignores the filter cannot offer a wrong one. */
-async function loadIncoming(deps: RelationDeps, dao: Pick<Dao, 'address'>, nominations?: NominationChain): Promise<CheckedNomination[] | null> {
+/** What reading a DAO's nominations needs: BZE Scan finds them, the chain confirms each one. */
+export interface NominationDeps {
+    chain: Pick<RelationChain, 'getDao'>;
+    scan: RelationScan;
+}
+
+/**
+ * The DAOs that nominated this DAO as their admin. Scan finds the candidates; the chain's own `pending_admin`
+ * decides, so a Scan that ignores the filter cannot offer a wrong one. Null when Scan did not answer, or when its
+ * answer may be cut (never "none"). With `nominations`, each one is also checked for staleness (`isNominationStale`).
+ * Shared by the composer (`loadRelations`) and the DAO page's nomination notice.
+ */
+export async function loadNominations(deps: NominationDeps, dao: Pick<Dao, 'address'>, nominations?: NominationChain): Promise<CheckedNomination[] | null> {
     let candidates: {id: string}[];
     try {
         candidates = await deps.scan.daosNominating(dao.address);
@@ -100,7 +111,7 @@ async function loadIncoming(deps: RelationDeps, dao: Pick<Dao, 'address'>, nomin
 export async function loadRelations(deps: RelationDeps, dao: Pick<Dao, 'address' | 'type'>, nominations?: NominationChain): Promise<Relations> {
     const [subDaos, incoming] = await Promise.all([
         attempt(() => loadSubDaos(deps.chain, dao)),
-        attempt(() => loadIncoming(deps, dao, nominations)),
+        attempt(() => loadNominations(deps, dao, nominations)),
     ]);
     // the sources are for this DAO's electorate form; a stake sub-DAO carries its own
     const sources = dao.type === 'DAO_TYPE_STAKE' ? await attempt(() => deps.chain.getStakeOptions(dao.address)) : [];
@@ -146,12 +157,12 @@ export function splitStaleNominations(relations: Relations): {relations: Relatio
 }
 
 /**
- * Why a nomination is out of date, in the words of the nominee's stale card: the DAO whose admin changed (the
- * parent that runs the nominating DAO, or one above it) and the parent, which has to nominate again.
+ * Why a nomination is out of date, in one short line (the picker and the DAO page's notice): the DAO whose admin
+ * changed (the parent that runs the nominating DAO, or one above it) and the parent, which has to nominate again.
  */
-export function staleNominationText(stale: StaleNomination, nominee: string): string {
+export function staleNominationText(stale: StaleNomination): string {
     const who = stale.changed.id === stale.parent.id
-        ? `${stale.parent.name}, the DAO that runs ${stale.dao.name},`
+        ? `${stale.parent.name}, which runs ${stale.dao.name},`
         : `${stale.changed.name}, which controls ${stale.parent.name},`;
-    return `Out of date: ${who} changed its admin after ${nominee} was nominated. ${stale.parent.name} has to nominate it again.`;
+    return `Out of date: ${who} changed its admin. ${stale.parent.name} has to nominate again.`;
 }

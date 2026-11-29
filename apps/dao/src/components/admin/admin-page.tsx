@@ -8,12 +8,14 @@ import {getChainName, getTxLanding, PageContainer, PageState, Shimmer} from '@bz
 import {useAsync} from '@/hooks/useAsync';
 import {controlFingerprint} from '@/lib/admin/access';
 import type {NominationChain} from '@/lib/admin/nomination';
-import {liveDaoViewDeps, liveNominationChain, liveRelationDeps, liveSubDaoLookup} from '@/lib/dao-chain';
+import {liveDaoSearch, liveDaoViewDeps, liveNominationChain, liveRelationDeps, liveSubDaoLookup} from '@/lib/dao-chain';
+import type {DaoSearchClient} from '@/lib/dao-search';
 import {loadDaoView, type DaoView, type DaoViewDeps} from '@/lib/dao-view-loader';
 import {loadRelations, type RelationDeps} from '@/lib/propose/relations';
 import {DaoShell} from '@/components/dao/page/dao-shell';
 import {useDaoExtras} from '@/hooks/useDaoExtras';
 import {Unsupported} from '@/components/dao/unsupported';
+import {DaoSearchProvider} from '@/components/propose/nominee-field';
 import {Console} from './console';
 
 interface Props {
@@ -21,10 +23,12 @@ interface Props {
     deps?: DaoViewDeps;
     relationDeps?: RelationDeps;
     nominationChain?: NominationChain;
+    /** The nominee field's DAO name search; null leaves it paste only. */
+    daoSearch?: DaoSearchClient | null;
 }
 
 /** `/dao/[id]/admin`: the console of the DAO's admin or of the account nominated to take it over. */
-export const AdminPage = ({id, deps = liveDaoViewDeps, relationDeps = liveRelationDeps, nominationChain = liveNominationChain}: Props) => {
+export const AdminPage = ({id, deps = liveDaoViewDeps, relationDeps = liveRelationDeps, nominationChain = liveNominationChain, daoSearch = liveDaoSearch}: Props) => {
     const {address} = useChain(getChainName());
     const [reload, setReload] = useState(0);
     const key = `${id}:${reload}`;
@@ -63,7 +67,7 @@ export const AdminPage = ({id, deps = liveDaoViewDeps, relationDeps = liveRelati
     const extras = useDaoExtras(deps, loaded ? loaded.dao.id : null);
 
     return (
-        <>
+        <DaoSearchProvider value={daoSearch}>
             <PageContainer py={{base: '20px', md: '32px'}}>
                 {(result.loading || (loaded !== null && relations.loading)) && (
                     <Flex direction="column" gap="16px" aria-hidden data-testid="admin-loading">
@@ -112,6 +116,6 @@ export const AdminPage = ({id, deps = liveDaoViewDeps, relationDeps = liveRelati
                     </DaoShell>
                 )}
             </PageContainer>
-        </>
+        </DaoSearchProvider>
     );
 };

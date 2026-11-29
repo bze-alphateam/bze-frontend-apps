@@ -23,7 +23,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     }),
     useAssetsValue: () => ({denomUsdValue: () => new BigNumber(0)}),
 }));
-vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveRelationDeps: {}, liveNominationChain: {}, liveProposalDeps: {}, liveSubDaoDeps: {}}));
+vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveRelationDeps: {}, liveNominationChain: {}, liveProposalDeps: {}, liveSubDaoDeps: {}, liveDaoSearch: null}));
 
 import {DAO_ADDRESS, FOURTH, OTHER, PARAMS, SUB_ADDRESS, WALLET} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
@@ -275,7 +275,7 @@ describe("accepting a nomination", () => {
         const stale = within(picker).getByTestId("stale-nomination-9");
         expect(stale).toBeDisabled();
         expect(stale).toHaveTextContent("Stale");
-        expect(stale).toHaveTextContent("Out of date: Meadow DAO, the DAO that runs Pollen Fund, changed its admin after Founders was nominated. Meadow DAO has to nominate it again.");
+        expect(stale).toHaveTextContent("Out of date: Meadow DAO, which runs Pollen Fund, changed its admin. Meadow DAO has to nominate again.");
         expect(within(picker).queryByTestId("add-accept-nomination-9")).toBeNull();
     });
 
@@ -286,9 +286,9 @@ describe("accepting a nomination", () => {
         expect(accept).not.toBeDisabled();
         expect(within(picker).queryByTestId("stale-nomination-9")).toBeNull();
         fireEvent.click(accept);
-        // the row chose the DAO: the form card names it instead of asking again
-        expect(screen.queryByTestId("accept-dao")).toBeNull();
-        expect(screen.getByTestId("accept-text")).toHaveTextContent("Pollen Fund nominated Founders as its admin. If this passes, Founders runs Pollen Fund through its own proposals.");
+        // nothing to fill in: the card joins the list at once
+        expect(screen.queryByTestId("action-editor")).toBeNull();
+        expect(screen.getByTestId("action-card-title")).toHaveTextContent("Become the admin of Pollen Fund");
     });
 
     it("a restored draft whose accept went stale loses that action, and the DAO cannot be picked", async () => {
@@ -304,6 +304,66 @@ describe("accepting a nomination", () => {
         renderPage(pageDao(), {nominating: [pollen], meadowSeq: null});
         const picker = await openPicker();
         expect(within(picker).getByTestId("add-accept-nomination-9")).not.toBeDisabled();
+    });
+
+    it("the Propose accepting link adds the accept card, fills the title and says so once", async () => {
+        window.history.replaceState(null, "", "/dao/4/propose?shortcut=accept&dao=9");
+        try {
+            renderPage(pageDao(), {nominating: [pollen], meadowSeq: "5"});
+            expect(await screen.findByTestId("action-card-title")).toHaveTextContent("Become the admin of Pollen Fund");
+            expect(screen.getByTestId("proposal-title")).toHaveValue("Accept the admin role of Pollen Fund");
+            expect(screen.queryByTestId("action-edit")).toBeNull();
+            expect(toast.info).toHaveBeenCalledTimes(1);
+            expect(toast.info).toHaveBeenCalledWith("Form prefilled to accept Pollen Fund's nomination. Review it and submit.");
+            // the link has done its work: the query is dropped
+            expect(nav.replace).toHaveBeenCalled();
+        } finally {
+            window.history.replaceState(null, "", "/");
+        }
+    });
+
+    it("an accept link waits for a wallet: the connect state, no form and no toast", async () => {
+        nav.address = undefined;
+        window.history.replaceState(null, "", "/dao/4/propose?shortcut=accept&dao=9");
+        try {
+            renderPage(pageDao(), {nominating: [pollen], meadowSeq: "5"});
+            expect(await screen.findByTestId("shortcut-needs-wallet")).toBeTruthy();
+            expect(screen.queryByTestId("composer")).toBeNull();
+            expect(toast.info).not.toHaveBeenCalled();
+            expect(nav.replace).not.toHaveBeenCalled();
+        } finally {
+            window.history.replaceState(null, "", "/");
+        }
+    });
+
+    it("a saved draft wins over an accept link: no toast, and the link is said not to be applied", async () => {
+        window.localStorage.setItem("bze-dao:proposal-draft:4", JSON.stringify({v: 1, title: "Something else", summary: "", expedited: false, actions: [{type: "update-members", fields: {add: "", remove: WALLET}}]}));
+        window.history.replaceState(null, "", "/dao/4/propose?shortcut=accept&dao=9");
+        try {
+            renderPage(pageDao(), {nominating: [pollen], meadowSeq: "5"});
+            expect(await screen.findByTestId("draft-restored")).toHaveTextContent("so the shortcut you followed was not applied");
+            expect(screen.getByTestId("proposal-title")).toHaveValue("Something else");
+            expect(screen.getAllByTestId("action-card-title").map((t) => t.textContent)).not.toContain("Become the admin of Pollen Fund");
+            expect(toast.info).not.toHaveBeenCalled();
+        } finally {
+            window.history.replaceState(null, "", "/");
+        }
+    });
+
+    it("an accept link for a stale or unknown nomination prefills nothing and says nothing", async () => {
+        for (const link of ["/dao/4/propose?shortcut=accept&dao=9", "/dao/4/propose?shortcut=accept&dao=77"]) {
+            toast.info.mockReset();
+            window.history.replaceState(null, "", link);
+            try {
+                const view = renderPage(pageDao(), {nominating: [pollen], meadowSeq: "6"});
+                expect(await screen.findByTestId("no-actions")).toBeTruthy();
+                expect(screen.getByTestId("proposal-title")).toHaveValue("");
+                expect(toast.info).not.toHaveBeenCalled();
+                view.unmount();
+            } finally {
+                window.history.replaceState(null, "", "/");
+            }
+        }
     });
 });
 

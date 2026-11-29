@@ -88,13 +88,13 @@ const PickerItem = ({testId, title, text, onClick}: {testId: string; title: stri
 );
 
 /** A nomination that went stale: shown so its absence is explained, but it cannot be picked. */
-const StaleItem = ({stale, nominee}: {stale: StaleNomination; nominee: string}) => (
+const StaleItem = ({stale}: {stale: StaleNomination}) => (
     <chakra.button {...pickerButton} disabled aria-disabled="true" cursor="not-allowed" opacity={0.55} _hover={{}} data-testid={`stale-nomination-${stale.dao.id}`}>
         <Flex as="span" gap="8px" align="center" wrap="wrap">
             <chakra.span fontWeight="600">{`Accept: become the admin of ${stale.dao.name}`}</chakra.span>
             <chakra.span fontSize="12px" fontWeight="600" px="8px" py="1px" borderRadius="999px" borderWidth="1px" borderColor="app.border" color="fg.muted" data-testid="stale-pill">Stale</chakra.span>
         </Flex>
-        <chakra.span display="block" fontSize="13px" color="fg.muted" data-testid="stale-nomination-text">{staleNominationText(stale, nominee)}</chakra.span>
+        <chakra.span display="block" fontSize="13px" color="fg.muted" data-testid="stale-nomination-text">{staleNominationText(stale)}</chakra.span>
     </chakra.button>
 );
 
@@ -272,7 +272,7 @@ const InlineList = ({drafts, composed: given, ctx, maxActions, formatCoin, onCha
                                 <chakra.p m="0" fontSize="13px" color="fg.muted" data-testid="picker-stale-note">{STALE_NOTE}</chakra.p>
                             )}
                             {group.plain.map((entry) => <EntryItems key={entry.id} entry={entry} ctx={ctx} onAdd={add} />)}
-                            {group.stale.map((stale) => <StaleItem key={stale.dao.id} stale={stale} nominee={ctx.dao.name} />)}
+                            {group.stale.map((stale) => <StaleItem key={stale.dao.id} stale={stale} />)}
                             {group.subs.length > 0 && <SubDaoItems entries={group.subs} ctx={ctx} onAdd={add} />}
                         </Flex>
                     ))}

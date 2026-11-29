@@ -18,6 +18,7 @@ import {daoTabHref} from '@/lib/dao-tabs';
 import {shortAddress} from '@/lib/format';
 import {daoIdsOf, describeMessages} from '@/lib/proposal-describe';
 import {loadDaoRefs, loadMyVote, type ProposalDeps, type ProposalPageData} from '@/lib/proposal-loader';
+import {loadStaleAccepts, RETRY_OFF, staleRetryText, type StaleAccept} from '@/lib/proposal-accept';
 import {proposalFingerprint} from '@/lib/proposal-actions';
 import {findCreatedSubDaos, proposalSubDaos} from '@/lib/sub-dao-created';
 import {headerClock, pagePill} from '@/lib/proposal-view';
@@ -119,7 +120,17 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
     const otherIds = daoIdsOf(actions).filter((id) => id !== model.daoId);
     const refs = useAsync(otherIds.length > 0 ? `${model.id}:${otherIds.join(',')}` : null, () => loadDaoRefs(deps, otherIds));
     const daoOf = (id: string) => (id === model.daoId ? {name: model.daoName ?? undefined, address: dao?.address} : refs.data?.[id]);
-    const proposalActions = useProposalActions({deps, data, wallet, nowMs, mine, refresh, fingerprint: () => proposalFingerprint(peek()?.model)});
+    // a failed accept whose nomination went out of date (1135): retrying would fail the same way (decision 6)
+    const accepts = actions.flatMap((a) => (a.type === 'accept_admin' ? [a.daoId] : []));
+    const nominations = deps.nominations;
+    const staleRead = useAsync(
+        nominations && model.status === 'EXECUTION_FAILED' && !model.archived && accepts.length > 0 ? `${model.id}:${model.status}:${version}:${accepts.join(',')}` : null,
+        () => loadStaleAccepts({getDao: (daoId) => deps.chain.getDao(daoId), nominations: nominations!}, model.status, actions),
+    );
+    const staleAccepts: ReadonlyMap<string, StaleAccept> = staleRead.data ?? new Map();
+    const firstStale = accepts.find((daoId) => staleAccepts.has(daoId));
+    const noRetry = firstStale ? staleRetryText(daoOf(firstStale)?.name ?? 'the DAO', staleAccepts.get(firstStale)!) : '';
+    const proposalActions = useProposalActions({deps, data, wallet, nowMs, mine, refresh, fingerprint: () => proposalFingerprint(peek()?.model), retryOff: noRetry ? RETRY_OFF : undefined});
     const live: ProposalActions | null = DAO_FEATURES.proposalActions ? proposalActions : null;
     const nameOf = (a: string) => (a === dao?.address ? dao.name : undefined);
     const memberCount = model.daoType === 'DAO_TYPE_STATIC_LIST' && dao ? dao.members.length : null;
@@ -147,7 +158,7 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
             )}
             <Flex direction={{base: 'column', md: 'row'}} wrap={{md: 'wrap'}} gap={{base: '16px', md: '24px'}} align={{md: 'flex-start'}} data-testid="proposal-columns">
                 <Flex display={{base: 'contents', md: 'flex'}} direction="column" gap="20px" flex={{md: '999 1 560px'}} minW="0" data-testid="proposal-main">
-                    <Slot order={0}><StateArea actions={live} model={model} nowMs={nowMs} formatCoin={coins.format} /></Slot>
+                    <Slot order={0}><StateArea actions={live} model={model} nowMs={nowMs} formatCoin={coins.format} noRetry={noRetry} /></Slot>
                     {model.summary && (
                         <Slot order={4}>
                             <Card id="summary" title="Summary" testId="summary-panel">
@@ -158,6 +169,7 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
                     <Slot order={3}>
                         <WhatItDoes
                             actions={actions} raw={model.msgs} voting={model.status === 'VOTING'} formatCoin={coins.format} nameOf={nameOf} daoOf={daoOf} memberCount={memberCount}
+                            executed={model.status === 'EXECUTED'} staleAccepts={staleAccepts}
                             subDaos={subDaos ? {state: subDaos.state, created: created.data, fee} : undefined}
                         />
                     </Slot>

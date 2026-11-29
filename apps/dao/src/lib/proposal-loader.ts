@@ -1,3 +1,4 @@
+import type {NominationChain} from './admin/nomination';
 import type {
     Dao, DaoBallot, DaoPage, DaoPageRequest, DaoParams, DaoProposal, DaoProposalResponse, DaoProposalStatus,
     DaoStakeElectorate, DaoVoteOption, DaoVotingPowerResponse,
@@ -31,6 +32,8 @@ export interface ProposalChain {
 export interface ProposalDeps {
     chain: ProposalChain;
     scan: DaoProposalScan;
+    /** The reads of the stale-nomination check (`isNominationStale`), for a failed proposal that accepts a nomination; without it none is checked. */
+    nominations?: NominationChain;
     /** Finds the DAOs a proposal created once it ran (the "Created SubDAO" link); without it the name is not linked. */
     subDaos?: Pick<SubDaoLookup, 'txEvents' | 'daosByAdmin'>;
 }
