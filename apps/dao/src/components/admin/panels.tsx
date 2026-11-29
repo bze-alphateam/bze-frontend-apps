@@ -17,6 +17,7 @@ import {findAction} from '@/lib/actions/registry';
 import type {ActionDraft} from '@/lib/actions/types';
 import {isNominationStale, type NominationChain} from '@/lib/admin/nomination';
 import {waitingForDaoText} from '@/lib/dao-nominations';
+import {NomineeField} from '@/components/propose/nominee-field';
 import {handOverBlocked, handOverConfirmed, nominateBlocked, withdrawBlocked} from '@/lib/admin/operations';
 import {consoleAddress, handOverLine, heroLine, reviewLine, runLabel, type Segment} from '@/lib/admin/review';
 import type {DaoView} from '@/lib/dao-view-loader';
@@ -233,18 +234,7 @@ export const HandOverCard = ({view, wallet, locked, onSend}: OpProps) => {
                     {!pending && (
                         <chakra.label display="flex" flexDirection="column" gap="8px" fontSize="14px" fontWeight="600" color="fg" minW="0">
                             New admin
-                            <Input
-                                {...field}
-                                fontFamily="mono"
-                                fontSize="14px"
-                                fontWeight="500"
-                                placeholder="bze1…"
-                                autoCapitalize="none"
-                                spellCheck={false}
-                                value={nominee}
-                                onChange={(e) => setNominee(e.target.value)}
-                                data-testid="nominee"
-                            />
+                            <NomineeField value={nominee} onChange={setNominee} inputStyle={{...field, fontSize: '14px', fontWeight: '500'}} />
                             <chakra.span fontSize="12px" fontWeight="400" color="hg.text.faint">A person or a DAO. You stay admin until they accept.</chakra.span>
                         </chakra.label>
                     )}

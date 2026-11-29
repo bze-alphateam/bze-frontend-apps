@@ -12,6 +12,7 @@ import {rulesFromFields, rulesToFields} from '@/lib/actions/rules';
 import {emptyMemberRow, memberLists, memberRowErrors, memberRowsFrom, memberRowsToFields, rowsMatchFields, type MemberRow, type MemberRowKind} from '@/lib/actions/members';
 import {innerFromField, SUB_ADMIN_MODES, subContext, type SubAdminMode} from '@/lib/actions/sub-dao';
 import {acceptLine, bytesLine} from '@/lib/propose/composer-text';
+import {NomineeField} from './nominee-field';
 import type {ActionContext, ActionDraft, ActionFields} from '@/lib/actions/types';
 
 /** What every action form gets: the fields typed so far, how to change them, and the DAO. */
@@ -272,7 +273,7 @@ export const NominateForm = ({fields, onChange, error}: ActionFormProps) => (
     <Flex direction="column" gap="16px">
         <Field.Root>
             <Field.Label {...label}>Nominate as admin</Field.Label>
-            <Input {...inputProps} {...monoProps} placeholder="bze1…" value={fields.nominee ?? ''} onChange={(e) => onChange({...fields, nominee: e.target.value})} data-testid="nominee" />
+            <NomineeField value={fields.nominee ?? ''} onChange={(nominee) => onChange({...fields, nominee})} inputStyle={inputProps} />
             <Field.HelperText {...helper}>A person or another DAO, never this DAO itself. One nomination at a time.</Field.HelperText>
         </Field.Root>
         <Notice status="warning">

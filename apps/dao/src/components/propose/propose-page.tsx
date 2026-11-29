@@ -13,7 +13,8 @@ import {
 import {useAsync} from '@/hooks/useAsync';
 import {useProposalRedirect} from '@/hooks/useProposalRedirect';
 import {useProposalSubmit, type SignAndBroadcast} from '@/hooks/useProposalSubmit';
-import {liveDaoViewDeps, liveNominationChain, liveRelationDeps} from '@/lib/dao-chain';
+import {liveDaoSearch, liveDaoViewDeps, liveNominationChain, liveRelationDeps} from '@/lib/dao-chain';
+import type {DaoSearchClient} from '@/lib/dao-search';
 import type {NominationChain} from '@/lib/admin/nomination';
 import {daoTabHref} from '@/lib/dao-tabs';
 import {loadDaoView, loadVotingPower, type DaoView, type DaoViewDeps, type Part} from '@/lib/dao-view-loader';
@@ -33,6 +34,7 @@ import {
 import {useCoinFormat} from '@/components/dao/page/use-coin-format';
 import {Unsupported} from '@/components/dao/unsupported';
 import {ActionsList} from './actions-list';
+import {DaoSearchProvider} from './nominee-field';
 import {useActionContext} from './use-action-context';
 import {Basics} from './basics';
 import {SizeMeter} from './review';
@@ -257,12 +259,14 @@ const Composer = ({deps, view, relations, wallet, sign}: {deps: DaoViewDeps; vie
 };
 
 /** `/dao/[id]/propose`: write a proposal to a DAO and submit it. */
-export const ProposePage = ({id, deps = liveDaoViewDeps, relationDeps = liveRelationDeps, nominationChain = liveNominationChain}: {
+export const ProposePage = ({id, deps = liveDaoViewDeps, relationDeps = liveRelationDeps, nominationChain = liveNominationChain, daoSearch = liveDaoSearch}: {
     id: string;
     deps?: DaoViewDeps;
     relationDeps?: RelationDeps;
     /** The chain reads of the stale check, run on each nomination before the composer offers to accept it. */
     nominationChain?: NominationChain;
+    /** The nominee field's DAO name search; null leaves it paste only. */
+    daoSearch?: DaoSearchClient | null;
 }) => {
     const {address} = useChain(getChainName());
     const {tx} = useBZETx();
@@ -275,6 +279,7 @@ export const ProposePage = ({id, deps = liveDaoViewDeps, relationDeps = liveRela
     const waitingForWallet = !address && typeof window !== 'undefined' && shortcutOf(window.location.search) !== null;
 
     return (
+        <DaoSearchProvider value={daoSearch}>
         <PageContainer pt={{base: '20px', md: '28px'}} pb={{base: '40px', md: '64px'}}>
             <Flex direction="column" gap="24px">
                 {/* the proposal page's top: back to the DAO's Proposals tab, then the title; no breadcrumb */}
@@ -314,5 +319,6 @@ export const ProposePage = ({id, deps = liveDaoViewDeps, relationDeps = liveRela
                     : <Composer deps={deps} view={data.view} relations={relations.data ?? {subDaos: null, incoming: null, sources: null}} wallet={address ?? null} sign={tx} />)}
             </Flex>
         </PageContainer>
+        </DaoSearchProvider>
     );
 };

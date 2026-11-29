@@ -20,7 +20,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     }),
     useAssetsValue: () => ({denomUsdValue: () => new BigNumber(0)}),
 }));
-vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveRelationDeps: {}, liveNominationChain: {}, liveProposalDeps: {}, liveSubDaoDeps: {}}));
+vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveRelationDeps: {}, liveNominationChain: {}, liveProposalDeps: {}, liveSubDaoDeps: {}, liveDaoSearch: null}));
 
 import {PARAMS, THIRD, WALLET} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
