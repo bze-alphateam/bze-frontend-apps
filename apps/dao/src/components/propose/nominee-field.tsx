@@ -45,7 +45,8 @@ export const NomineeField = ({value, onChange, inputStyle, placeholder = 'Search
     }, []);
 
     const address = value.trim();
-    const lookup = !!search && /^bze1/i.test(address) && !noLookup.some((a) => a.toLowerCase() === address.toLowerCase());
+    const skipped = (a: string) => noLookup.some((x) => x.toLowerCase() === a.toLowerCase());
+    const lookup = !!search && /^bze1/i.test(address) && !skipped(address);
     const picked = useAsync(lookup ? `dao:${address}` : null, () => search!.byAddress(address));
     const query = term.trim();
     const results = useAsync(search && query.length >= MIN_SEARCH ? `q:${query}` : null, () => search!.search(query));
@@ -106,9 +107,9 @@ export const NomineeField = ({value, onChange, inputStyle, placeholder = 'Search
                     data-testid={testId}
                 />
             </chakra.div>
-            {answer?.state === 'ok' && answer.items.length > 0 && (
+            {answer?.state === 'ok' && answer.items.some((d) => !skipped(d.address)) && (
                 <chakra.ul m="0" p="4px" listStyleType="none" borderRadius="12px" borderWidth="1px" borderColor="hg.hairline" bg="hg.card" display="flex" flexDirection="column" gap="2px" data-testid="nominee-results">
-                    {answer.items.map((d) => (
+                    {answer.items.filter((d) => !skipped(d.address)).map((d) => (
                         <li key={d.id}>
                             <chakra.button
                                 type="button" w="100%" display="flex" gap="12px" alignItems="center" justifyContent="space-between" textAlign="start" px="10px" py="8px" borderRadius="10px"
@@ -124,7 +125,7 @@ export const NomineeField = ({value, onChange, inputStyle, placeholder = 'Search
                     ))}
                 </chakra.ul>
             )}
-            {answer?.state === 'ok' && answer.items.length === 0 && <chakra.span fontSize="12px" color="hg.text.faint" data-testid="nominee-no-results">No DAO by that name. You can paste an address instead.</chakra.span>}
+            {answer?.state === 'ok' && !answer.items.some((d) => !skipped(d.address)) && <chakra.span fontSize="12px" color="hg.text.faint" data-testid="nominee-no-results">No DAO by that name. You can paste an address instead.</chakra.span>}
             {answer?.state === 'unavailable' && <chakra.span fontSize="12px" color="hg.text.faint" data-testid="nominee-search-down">Searching by name needs BZE Scan, which is not answering. Paste the address instead.</chakra.span>}
         </Flex>
     );

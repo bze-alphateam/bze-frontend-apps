@@ -34,6 +34,7 @@ import {
     CreateDaoStep,
     DAO_RULE_PRESETS,
     daoCreationFeeText,
+    daoFeeDestinationTail,
     daoFeeDestinationText,
     describeProposalMoney,
     freeProposalsWarning,
@@ -278,7 +279,7 @@ const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) =
                 <Flex direction="column" gap="8px" p="16px" borderRadius="hg.md" bg="hg.inset" data-testid="review-fee">
                     <chakra.span fontSize="12px" fontWeight="700" letterSpacing="0.12em" textTransform="uppercase" color="fg.muted">What leaves your wallet</chakra.span>
                     {hasFee && <FeeEstimateRow txKind="create-dao" fee={{denom: fee.denom, amount: fee.amount}} label="Creation fee" description={`A one-time payment to create the DAO. It ${feeText.destination}.`}/>}
-                    <chakra.span fontSize="14px" data-testid="fee-amount">{hasFee ? <><strong>{feeText.amount}</strong>, {feeText.destination}</> : 'No creation fee'}</chakra.span>
+                    <chakra.span fontSize="14px" data-testid="fee-amount">{hasFee ? <><strong>{feeText.amount}</strong>, {daoFeeDestinationTail(params.dao_creation_fee_destination)}</> : 'No creation fee'}</chakra.span>
                     {hasFee && <chakra.span fontSize="13px" color="fg.muted">Paid in: {feeText.paidIn} {feeText.transferFeeNote}</chakra.span>}
                     <chakra.span fontSize="14px" data-testid="fee-balance">
                         You hold {prettyAmount(uAmountToBigNumberAmount(balance.amount, denomDecimals(payDenom)))} {denomTicker(payDenom)}{' '}
@@ -330,7 +331,7 @@ const SubDaoWizard = (props: FlowBaseProps & {subDao: SubDaoMode; services: Crea
     const hasFee = /[1-9]/.test(fee.amount);
     const coin = (denom: string, amount: BigNumber.Value) => `${prettyAmount(uAmountToBigNumberAmount(new BigNumber(amount).toFixed(0), denomDecimals(denom)))} ${denomTicker(denom)}`;
     const feeAmount = coin(fee.denom, fee.amount);
-    const destination = daoFeeDestinationText(params.dao_creation_fee_destination);
+    const destination = daoFeeDestinationTail(params.dao_creation_fee_destination);
     const held = subDao.treasury === null ? null : sumOf(subDao.treasury, fee.denom);
     const others = sumOf(subDao.otherSpend, fee.denom);
     const spends = others.plus(hasFee ? fee.amount : 0);
@@ -695,7 +696,7 @@ const Wizard = ({preset, locked, lockedBy = 'the app', draft: savedDraft, onDraf
                             ))}
                         </chakra.dl>
                         {end.fee}
-                        {freeWarning && <Notice status="warning" title="Free proposals">{freeWarning}</Notice>}
+                        {freeWarning && !subDao && <Notice status="warning" title="Free proposals">{freeWarning}</Notice>}
                         <Notice status="info">Permanent: the DAO, its address and its type can never be deleted. Members, rules and admin can change later by proposal.</Notice>
                         {end.footer}
                     </StepCard>

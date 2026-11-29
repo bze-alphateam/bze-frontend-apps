@@ -10,6 +10,7 @@ import {
     CREATE_DAO_STEPS,
     DAO_RULE_PRESETS,
     daoCreationFeeText,
+    daoFeeDestinationTail,
     firstInvalidStep,
     freeProposalsWarning,
     initialDraft,
@@ -328,6 +329,13 @@ describe('what a proposal costs, for the review', () => {
         const m = describeProposalMoney(configOf({costAmount: '2.5', costDestination: 'TREASURY', depositAmount: '10', depositDenom: 'factory/bze1x/honey', refundPolicy: 'ONLY_PASSED', keptDepositDestination: 'BURN'}), fmt)
         expect(m.cost).toBe("2.5 BZE, paid on submit and sent to the DAO's treasury")
         expect(m.deposit).toBe('10 HONEY, returned only when the proposal passes; a kept deposit is burned')
+    })
+})
+
+describe('fee destination tail', () => {
+    it('reads after a comma', () => {
+        expect(daoFeeDestinationTail('burner')).toBe('burned')
+        expect(daoFeeDestinationTail('community_pool')).toBe('sent to the community pool')
     })
 })
 
