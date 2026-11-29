@@ -297,6 +297,14 @@ describe("/dao/new follows the link", () => {
         expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
     });
 
+    it("Pick a token keeps the way back", async () => {
+        h.query.current = new URLSearchParams({ denom: "factory/bze1x/unope", return: "/tokens", returnLabel: "Tokens" });
+        renderPage();
+        await userEvent.click(screen.getByRole("button", { name: "Pick a token" }));
+        expect(h.push).toHaveBeenLastCalledWith("/dao/new?type=stakers&return=%2Ftokens&returnLabel=Tokens");
+        expect(screen.getByTestId("staked-token-picker")).toBeInTheDocument();
+    });
+
     it("another ?denom= switches the token, and no ?denom= goes back to the choice of voters", () => {
         h.query.current = new URLSearchParams({ denom: HONEY });
         const view = renderPage();
@@ -337,6 +345,14 @@ describe("/dao/new on a v8.2.x node", () => {
         renderPage();
         expect(screen.getByText("DAOs are not available on this network yet")).toBeInTheDocument();
         expect(screen.queryByTestId("staked-token-picker")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
+    });
+
+    it("shows the loading state for a member-list link while the params load", () => {
+        h.daoParams.current = { status: "loading" };
+        h.query.current = new URLSearchParams({ type: "members" });
+        renderPage();
+        expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
         expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
     });
 
