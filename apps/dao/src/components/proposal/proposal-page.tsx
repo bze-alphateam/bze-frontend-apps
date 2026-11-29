@@ -5,7 +5,7 @@ import NextLink from 'next/link';
 import {Box, chakra, Flex} from '@chakra-ui/react';
 import {LuArrowLeft, LuClock} from 'react-icons/lu';
 import {useChain} from '@interchain-kit/react';
-import {AppLink, getChainName, getExplorerBaseURL, HeroGlow, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
+import {AppLink, daoFeeDestinationText, getChainName, getExplorerBaseURL, HeroGlow, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
 import {PlainText} from '@/components/ui/plain-text';
 import {useCoinFormat} from '@/components/dao/page/use-coin-format';
 import {Unsupported} from '@/components/dao/unsupported';
@@ -130,9 +130,10 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
         subDaos?.state === 'executed' && lookup ? `${model.id}:created:${subDaos.txHash ?? ''}` : null,
         () => findCreatedSubDaos(lookup!, {parent: subDaos!.parent, names: subDaos!.names, txHash: subDaos!.txHash, since: subDaos!.since}),
     );
-    const params = data.params.ok ? data.params.value : null;
-    const fee = params && /[1-9]/.test(params.dao_creation_fee.amount)
-        ? `${coins.format(params.dao_creation_fee)} from the treasury, ${params.dao_creation_fee_destination === 'community_pool' ? 'sent to the community pool' : 'burned'}`
+    // the creation fee, only for a proposal that creates a SubDAO (and only when the params carry it)
+    const creationFee = subDaos && data.params.ok ? data.params.value.dao_creation_fee : undefined;
+    const fee = creationFee && /[1-9]/.test(creationFee.amount)
+        ? `${coins.format(creationFee)} from the treasury; it ${daoFeeDestinationText(data.params.ok ? data.params.value.dao_creation_fee_destination : '')}`
         : null;
 
     return (

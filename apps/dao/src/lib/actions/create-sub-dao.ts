@@ -27,7 +27,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string');
 
 /** The stored MsgCreateDao fields, every one checked for its shape (a stored draft is untrusted); a sentence when they are not. */
-export function argsFromField(text: string | undefined): CreateDaoArgs | string {
+function argsFromField(text: string | undefined): CreateDaoArgs | string {
     if (!text) return 'Set the SubDAO up first.';
     let data: unknown;
     try {
@@ -149,7 +149,7 @@ export function treasurySpend(msgs: readonly EncodeObject[], ctx: Pick<ActionCon
     const totals = new Map<string, BigNumber>();
     const add = (denom: string, amount: BigNumber.Value) => totals.set(denom, (totals.get(denom) ?? new BigNumber(0)).plus(amount));
     for (const msg of msgs) {
-        if (isSend(msg) && msg.value.fromAddress === ctx.dao.address) {
+        if (isSend(msg) && msg.value.fromAddress?.toLowerCase() === ctx.dao.address.toLowerCase()) {
             for (const coin of msg.value.amount ?? []) add(coin.denom, coin.amount);
         }
         if (msg.typeUrl === CREATE_DAO_TYPE_URL && /[1-9]/.test(ctx.params.dao_creation_fee.amount)) {

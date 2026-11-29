@@ -116,13 +116,13 @@ describe("WhatItDoes", () => {
 describe("WhatItDoes: a SubDAO", () => {
     const ctx = {formatCoin: (c: {amount: string; denom: string}) => `${c.amount} ${c.denom}`, nameOf: (a: string) => (a === "bze1dao" ? "Hive Council" : undefined), daoOf: () => undefined};
     const create: MsgAction = {type: "create_sub_dao", parent: "bze1dao", name: "Bounty Board", daoType: "DAO_TYPE_STAKE", members: 0, sources: 0, rules: "Simple majority"};
-    const fee = "50,000 BZE from the treasury, burned";
+    const fee = "50,000 BZE from the treasury; it is burned";
 
     it("before it runs: Creates SubDAO <name>, its summary, who runs it and the fee", () => {
         wrap(<WhatItDoes actions={[create]} raw={[]} memberCount={null} voting subDaos={{state: "pending", fee}} {...ctx} />);
         expect(screen.getByTestId("action-title")).toHaveTextContent("Creates SubDAO Bounty Board");
         expect(screen.getByTestId("sub-dao-summary")).toHaveTextContent("Stakers · no voters yet · Simple majority · run by Hive Council");
-        expect(screen.getByTestId("sub-dao-fee")).toHaveTextContent("Fee: 50,000 BZE from the treasury, burned");
+        expect(screen.getByTestId("sub-dao-fee")).toHaveTextContent("Fee: 50,000 BZE from the treasury; it is burned");
         expect(screen.queryByTestId("sub-dao-done")).toBeNull();
     });
 

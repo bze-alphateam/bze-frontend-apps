@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect, useMemo} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import NextLink from 'next/link';
 import {useRouter} from 'next/navigation';
 import {chakra, Flex} from '@chakra-ui/react';
@@ -14,7 +14,7 @@ import type {NominationChain} from '@/lib/admin/nomination';
 import type {DaoView} from '@/lib/dao-view-loader';
 import {browserStorage} from '@/lib/propose/draft';
 import type {Relations} from '@/lib/propose/relations';
-import {createdByTx, type SubDaoLookup} from '@/lib/sub-dao-created';
+import {createdByTx, createsDao, type SubDaoLookup} from '@/lib/sub-dao-created';
 import {FlowMessage, TxLink} from '@/components/flow-message';
 import {AcceptPanel, AdminHero, ExecutePanel, HandOverCard, HandOverPanel} from './panels';
 
@@ -60,15 +60,19 @@ export const Console = ({view, relations, wallet, flowWallet, nominationChain, r
 
     const back = `/dao/${dao.id}`;
     const done = flow.state.phase === 'sent' && flow.state.reread === 'ok';
-    // a run that created SubDAOs stays here with a link to each (board F6); any other goes back to the DAO page
-    const ran = done && flow.state.phase === 'sent' && flow.state.kind === 'admin-execute' && flow.state.txHash ? flow.state.txHash : null;
+    // a run that created SubDAOs stays here with a link to each (board F6); any other goes back to the DAO page at once
+    const [sentCreate, setSentCreate] = useState(false);
+    const ran = done && sentCreate && flow.state.phase === 'sent' && flow.state.kind === 'admin-execute' && flow.state.txHash ? flow.state.txHash : null;
     const created = useAsync(ran && subDaoLookup ? `${ran}:created` : null, () => createdByTx(subDaoLookup!, ran!, dao.address));
     const stay = ran !== null && !!subDaoLookup && (created.loading || (created.data?.length ?? 0) > 0);
     useEffect(() => {
         if (done && !stay) router.push(back);
     }, [done, stay, router, back]);
 
-    const onSend = (kind: ActionKind, msgs: Parameters<typeof run>[1]) => void run(kind, msgs);
+    const onSend = (kind: ActionKind, msgs: Parameters<typeof run>[1]) => {
+        setSentCreate(kind === 'admin-execute' && createsDao(msgs));
+        void run(kind, msgs);
+    };
     const panels = wallet ? {view, wallet, locked: flow.locked || foreignLock !== null, onSend} : null;
 
     return (

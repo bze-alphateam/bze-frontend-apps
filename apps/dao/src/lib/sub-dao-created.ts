@@ -31,7 +31,7 @@ const unquote = (value: string | undefined): string => {
 };
 
 /** Every DAO a transaction's events say was created with `admin` as its admin, in order (typed events: JSON-quoted values). */
-export function createdDaoIds(events: unknown, admin: string): string[] {
+function createdDaoIds(events: unknown, admin: string): string[] {
     if (!Array.isArray(events)) return [];
     const ids: string[] = [];
     for (const event of events as RawEvent[]) {
@@ -113,4 +113,11 @@ export function proposalSubDaos(
         txHash: model.outcome?.settledTxHash ?? null,
         since: Number.isFinite(submitted) ? Math.floor(submitted / 1000) : null,
     };
+}
+
+const CREATE_DAO = '/bze.dao.MsgCreateDao';
+
+/** Whether signed messages create a DAO run by the signing DAO: a MsgCreateDao, or one packed in an admin execute. */
+export function createsDao(msgs: readonly {typeUrl: string; value?: unknown}[]): boolean {
+    return msgs.some((m) => m.typeUrl === CREATE_DAO || ((m.value as {msgs?: {typeUrl?: string}[]} | undefined)?.msgs ?? []).some((inner) => inner?.typeUrl === CREATE_DAO));
 }

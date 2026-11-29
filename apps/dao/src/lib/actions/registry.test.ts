@@ -18,8 +18,8 @@ describe("the action registry", () => {
         expect(findAction("nope")).toBeUndefined();
     });
 
-    it("offers a self-owned member-list DAO pay, rename, rules, members, nominate and custom", () => {
-        expect(ids(availableActions(DAO, ctxWith()))).toEqual(["pay", "update-metadata", "update-rules", "update-members", "nominate-admin", "custom"]);
+    it("offers a self-owned member-list DAO pay, rename, rules, members, nominate, create a SubDAO and custom", () => {
+        expect(ids(availableActions(DAO, ctxWith()))).toEqual(["pay", "update-metadata", "update-rules", "update-members", "nominate-admin", "create-sub-dao", "custom"]);
     });
 
     it("offers a stake DAO the electorate instead of the members", () => {

@@ -34,7 +34,7 @@ export interface SubDaoOutcome {
     state: 'pending' | 'executed' | 'failed';
     /** The new DAOs, one per create action, once they ran: null where it could not be found (no link then). */
     created?: ({id: string} | null)[];
-    /** "50,000 BZE from the treasury, burned"; null when the chain's params could not be read. */
+    /** "50,000 BZE from the treasury; it is burned"; null when the chain's params could not be read. */
     fee: string | null;
 }
 

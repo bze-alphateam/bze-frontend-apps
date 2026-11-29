@@ -3,7 +3,7 @@ import type {CreateDaoArgs} from "@bze/bze-ui-kit";
 import {ctxWith, DAO, DAO_ADDRESS, OTHER, PARAMS, WALLET} from "@/test/composer-fixtures";
 import {composeAction} from "./compose-action";
 import {findAction} from "./registry";
-import {argsFromField, CREATE_SUB_DAO_ID, createSubDaoEntry, draftFromField, subDaoFields, treasurySpend} from "./create-sub-dao";
+import {CREATE_SUB_DAO_ID, createSubDaoEntry, draftFromField, subDaoFields, treasurySpend} from "./create-sub-dao";
 import {payEntry} from "./pay";
 
 const ARGS: CreateDaoArgs = {
@@ -56,9 +56,11 @@ describe("the Create a SubDAO entry", () => {
 
     it("treats the stored fields as untrusted: anything malformed asks to add it again", () => {
         const bad = "The saved SubDAO could not be read. Remove this action and add it again.";
-        expect(argsFromField("{")).toBe(bad);
-        expect(argsFromField(JSON.stringify({...ARGS, members: "x"}))).toBe(bad);
-        expect(argsFromField(JSON.stringify({...ARGS, type: "DAO_TYPE_OTHER"}))).toBe(bad);
+        const ctx = ctxWith({treasury: RICH});
+        for (const args of ["{", "[]", JSON.stringify({...ARGS, members: "x"}), JSON.stringify({...ARGS, type: "DAO_TYPE_OTHER"}), JSON.stringify({...ARGS, electorate: {sr_ids: [1]}})]) {
+            expect(createSubDaoEntry.validate({args, draft: ""}, ctx)).toBe(bad);
+            expect(() => createSubDaoEntry.build({args, draft: ""}, ctx)).toThrow(bad);
+        }
         expect(createSubDaoEntry.validate(fieldsOf({config: {...ARGS.config, voting_period: "soon"}}), ctxWith())).toBe("Enter valid voting periods.");
         expect(draftFromField("[]")).toBeUndefined();
         expect(draftFromField("")).toBeUndefined();
@@ -78,7 +80,7 @@ describe("the Create a SubDAO entry", () => {
     it("keeps the wizard's draft next to the message, to reopen it", () => {
         const draft = {type: "DAO_TYPE_STAKE", name: "Bounty Board", rules: {}, electorate: {sr_ids: [], dr_denom: ""}} as never;
         const fields = subDaoFields({args: ARGS, draft});
-        expect(argsFromField(fields.args)).toEqual(ARGS);
+        expect(createSubDaoEntry.build(fields, ctxWith({treasury: RICH})).value).toMatchObject({creator: DAO_ADDRESS, admin: DAO_ADDRESS, name: "Bounty Board"});
         expect(draftFromField(fields.draft)).toEqual(draft);
     });
 });

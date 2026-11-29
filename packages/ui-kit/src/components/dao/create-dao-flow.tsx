@@ -34,6 +34,7 @@ import {
     CreateDaoStep,
     DAO_RULE_PRESETS,
     daoCreationFeeText,
+    daoFeeDestinationText,
     describeProposalMoney,
     freeProposalsWarning,
     withPresetDeposit,
@@ -329,7 +330,7 @@ const SubDaoWizard = (props: FlowBaseProps & {subDao: SubDaoMode; services: Crea
     const hasFee = /[1-9]/.test(fee.amount);
     const coin = (denom: string, amount: BigNumber.Value) => `${prettyAmount(uAmountToBigNumberAmount(new BigNumber(amount).toFixed(0), denomDecimals(denom)))} ${denomTicker(denom)}`;
     const feeAmount = coin(fee.denom, fee.amount);
-    const destination = params.dao_creation_fee_destination === 'community_pool' ? 'sent to the community pool' : 'burned';
+    const destination = daoFeeDestinationText(params.dao_creation_fee_destination);
     const held = subDao.treasury === null ? null : sumOf(subDao.treasury, fee.denom);
     const others = sumOf(subDao.otherSpend, fee.denom);
     const spends = others.plus(hasFee ? fee.amount : 0);

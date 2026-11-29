@@ -10,6 +10,19 @@ const push = vi.hoisted(() => vi.fn());
 
 vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
+    // the SubDAO wizard is ui-kit's (tested there): a stand-in hands back what it would build
+    CreateDaoFlow: (props: {subDao?: {parent: {address: string}; onAdd: (added: unknown) => void}}) => (
+        <button type="button" data-testid="wizard-add" onClick={async () => {
+            const kit = await importActual<typeof import("@bze/bze-ui-kit")>();
+            const parent = props.subDao!.parent.address;
+            const args = {
+                creator: parent, admin: parent, type: "DAO_TYPE_STAKE" as const, name: "Bounty Board", description: "",
+                config: {min_quorum: "0.400000000000000000", threshold: "0.500000000000000000", voting_period: "604800s", allow_expedite: false, expedited_period: "86400s", expedite_quorum: "0.400000000000000000", expedite_threshold: "0.500000000000000000", open_submission: false, proposal_cost: null, proposal_deposit: null, deposit_refund_policy: "ALWAYS" as const, cost_destination: "BURN" as const, kept_deposit_destination: "TREASURY" as const},
+                members: [], electorate: {sr_ids: [], dr_denom: ""},
+            };
+            props.subDao!.onAdd({msg: kit.buildCreateDaoMsg(args), args, draft: {name: "Bounty Board", type: "DAO_TYPE_STAKE", rules: {}, electorate: {sr_ids: [], dr_denom: ""}}});
+        }}>add the SubDAO</button>
+    ),
     useSDKTx: () => ({tx: txMock, progressTrack: ""}),
     useToast: () => ({toast: vi.fn()}),
     useAssets: () => ({
@@ -478,12 +491,21 @@ describe("after a run that created SubDAOs", () => {
         daosByAdmin: vi.fn(async () => []),
         getDao: vi.fn(async (id: string) => ({id, name: "Bounty Board"})),
     });
+    // enough for the 50,000 BZE creation fee, which runs at once here
+    const rich = {treasury: {ok: true as const, value: [{denom: "ubze", amount: "90000000000"}]}};
+
+    async function addSubDao() {
+        await pick("create-sub-dao");
+        fireEvent.click(await screen.findByTestId("wizard-add"));
+        await waitFor(() => expect(screen.queryByTestId("sub-dao-dialog")).toBeNull());
+        expect(await screen.findByTestId("action-card-title")).toHaveTextContent("Create a SubDAO");
+    }
 
     it("stays with a note that links the new DAO, read from the transaction", async () => {
         landed();
         const subDaoLookup = lookup([created("21", DAO_ADDRESS)]);
-        renderConsole(administered, {subDaoLookup});
-        await addPay("1");
+        renderConsole(administered, {subDaoLookup, view: rich});
+        await addSubDao();
         await userEvent.click(screen.getByTestId("execute-submit"));
         const note = await screen.findByTestId("sub-dao-created-note");
         expect(note).toHaveTextContent("Created Bounty Board");
@@ -494,12 +516,23 @@ describe("after a run that created SubDAOs", () => {
         expect(push).not.toHaveBeenCalled();
     });
 
-    it("goes back to the DAO page when the run created none (or the lookup fails)", async () => {
+    it("goes back to the DAO page when the transaction names no SubDAO of this DAO", async () => {
         landed();
-        renderConsole(administered, {subDaoLookup: lookup([created("21", OTHER)])});
+        renderConsole(administered, {subDaoLookup: lookup([created("21", OTHER)]), view: rich});
+        await addSubDao();
+        await userEvent.click(screen.getByTestId("execute-submit"));
+        await waitFor(() => expect(push).toHaveBeenCalledWith("/dao/4"));
+        expect(screen.queryByTestId("sub-dao-created-note")).toBeNull();
+    });
+
+    it("a run that creates no DAO goes back at once, without looking anything up", async () => {
+        landed();
+        const subDaoLookup = lookup([created("21", DAO_ADDRESS)]);
+        renderConsole(administered, {subDaoLookup});
         await addPay("1");
         await userEvent.click(screen.getByTestId("execute-submit"));
         await waitFor(() => expect(push).toHaveBeenCalledWith("/dao/4"));
+        expect(subDaoLookup.txEvents).not.toHaveBeenCalled();
         expect(screen.queryByTestId("sub-dao-created-note")).toBeNull();
     });
 });

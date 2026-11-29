@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from "vitest";
-import {createdByTx, createdDaoIds, findCreatedSubDaos, proposalSubDaos, type SubDaoLookup} from "./sub-dao-created";
+import {createdByTx, findCreatedSubDaos, proposalSubDaos, type SubDaoLookup} from "./sub-dao-created";
 
 const PARENT = "bze1parent";
 const event = (id: string, admin = PARENT) => ({
@@ -13,18 +13,28 @@ const lookup = (over: Partial<SubDaoLookup> = {}): SubDaoLookup => ({
     ...over,
 });
 
-describe("createdDaoIds", () => {
-    it("lists every DAO created with the parent as admin, in order", () => {
-        expect(createdDaoIds([event("21"), {type: "transfer"}, event("22", "bze1other"), event("23")], PARENT)).toEqual(["21", "23"]);
-        expect(createdDaoIds(null, PARENT)).toEqual([]);
-    });
-});
-
 describe("findCreatedSubDaos", () => {
     it("trusts the transaction's events when they name one new DAO per action", async () => {
         const deps = lookup({txEvents: vi.fn(async () => [event("21"), event("22")])});
         expect(await findCreatedSubDaos(deps, {parent: PARENT, names: ["A", "B"], txHash: "H", since: 100})).toEqual([{id: "21"}, {id: "22"}]);
         expect(deps.daosByAdmin).not.toHaveBeenCalled();
+    });
+
+    it("counts only the DAOs created with the parent as admin, in order, skipping other events", async () => {
+        const deps = lookup({txEvents: vi.fn(async () => [event("21"), {type: "transfer"}, event("22", "bze1other"), event("23")])});
+        expect(await findCreatedSubDaos(deps, {parent: PARENT, names: ["A", "B"], txHash: "H", since: 100})).toEqual([{id: "21"}, {id: "23"}]);
+        expect(deps.daosByAdmin).not.toHaveBeenCalled();
+    });
+
+    it("does not trust events that name another number of new DAOs: the parent's DAOs are read instead", async () => {
+        const deps = lookup({
+            txEvents: vi.fn(async () => [event("21")]),
+            daosByAdmin: vi.fn(async () => [{id: "30", name: "A", created_at: "150"}, {id: "31", name: "B", created_at: "150"}]),
+        });
+        expect(await findCreatedSubDaos(deps, {parent: PARENT, names: ["A", "B"], txHash: "H", since: 100})).toEqual([{id: "30"}, {id: "31"}]);
+        // events that are not a list name nothing
+        const none = lookup({txEvents: vi.fn(async () => null), daosByAdmin: vi.fn(async () => [])});
+        expect(await findCreatedSubDaos(none, {parent: PARENT, names: ["A"], txHash: "H", since: null})).toEqual([null]);
     });
 
     it("falls back to the parent's DAOs, by name and creation time, linking only a single match", async () => {
