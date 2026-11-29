@@ -4,7 +4,7 @@ import {useEffect} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
 import type {IconType} from 'react-icons';
 import {LuCircleDot, LuCoins, LuCrown, LuFlag, LuPencil, LuPlus, LuSlidersHorizontal, LuSparkles, LuUsers, LuX} from 'react-icons/lu';
-import {getExplorerBlockURL, getExplorerTxURL, Shimmer} from '@bze/bze-ui-kit';
+import {AppLink, getExplorerBlockURL, getExplorerTxURL, Shimmer} from '@bze/bze-ui-kit';
 import {Pagination, PrevNext} from '@/components/ui/pagination';
 import {useHistoryUrl} from '@/hooks/useDaoTabUrl';
 import {useNow} from '@/hooks/useNow';
@@ -13,7 +13,7 @@ import {describeDaoEvent, historyTime, type EventIcon} from '@/lib/dao-history';
 import {HISTORY_PAGE, loadHistoryPage, type DaoViewDeps, type HistoryPage} from '@/lib/dao-view-loader';
 import {formatDateTime} from '@/lib/format';
 import {clampPage, cursorCount, rangeCount} from '@/lib/pagination';
-import {Card, OutLink} from './bits';
+import {Card} from './bits';
 import {ScanRetry} from './panel';
 
 interface HistoryTabProps {
@@ -39,7 +39,7 @@ const ICONS: Record<EventIcon, IconType> = {
 };
 
 /**
- * What happened to the DAO, newest first, in one card: time, icon, what happened, the event's name, and the transaction. The
+ * What happened to the DAO, newest first, in one card: time, icon, what happened, the event's name, and an Explorer link (the transaction, else the block). The
  * list starts right under the tabs (no heading, no source line). Numbered pages while Scan answers totals (`?tab=history&page=2`),
  * Prev / Next with an older Scan; Scan is the only source, so a failure offers a retry.
  */
@@ -117,8 +117,8 @@ export const HistoryTab = ({deps, daoId, daoAddress, nameOf, creator}: HistoryTa
                                     )}
                                     <chakra.span fontSize="12px" color="hg.text.faint" overflowWrap="anywhere" data-testid="history-meta">{described.meta}</chakra.span>
                                 </Flex>
-                                <chakra.span pt={{base: '0', md: '5px'}} gridColumn={{base: '2', md: 'auto'}}>
-                                    <OutLink href={href} testId="history-link">{event.tx_hash ? 'Tx' : 'Block'}</OutLink>
+                                <chakra.span pt={{base: '0', md: '5px'}} gridColumn={{base: '2', md: 'auto'}} data-testid="history-link">
+                                    <AppLink app="explorer" href={href}>Explorer</AppLink>
                                 </chakra.span>
                             </chakra.li>
                         );

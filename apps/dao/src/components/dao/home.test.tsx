@@ -84,6 +84,9 @@ describe("the DAOs table", () => {
         expect(within(rows()[0]).getByTestId("dao-link")).toHaveAttribute("href", "/dao/4");
         expect(within(rows()[1]).getByTestId("dao-governed")).toHaveTextContent("A member list");
         expect(screen.getByTestId("list-count")).toHaveTextContent("2 DAOs");
+        // the name stands alone: no "#<id>" under it
+        expect(within(rows()[0]).getByTestId("dao-link")).toHaveTextContent(/^Dao 4$/);
+        expect(rows()[0]).not.toHaveTextContent("#4");
     });
 
     it("shows a dash where the open count is unknown (the chain's list)", async () => {
@@ -417,6 +420,15 @@ describe("the page", () => {
         expect(card).toHaveAttribute("href", "/dao/4");
         expect(within(card).getByTestId("dao-card-governed")).toHaveTextContent("Governed by stakers");
         expect(within(card).getByTestId("dao-card-open")).toHaveTextContent("0");
-        expect(card).toHaveTextContent("#4 · Created 1 Nov 2026");
+        expect(within(card).getByTestId("dao-card-created")).toHaveTextContent(/^Created 1 Nov 2026$/);
+        expect(card).not.toHaveTextContent("#4");
+    });
+
+    it("draws no date line on a phone card when the day is unknown, and still no number", async () => {
+        renderHome(deps(() => list([scanDao(4, {created_time: ""})])));
+
+        const card = await screen.findByTestId("dao-card");
+        expect(within(card).queryByTestId("dao-card-created")).toBeNull();
+        expect(card).not.toHaveTextContent("#4");
     });
 });
