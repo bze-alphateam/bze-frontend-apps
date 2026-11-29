@@ -21,10 +21,11 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     }),
     useAssetsValue: () => ({denomUsdValue: () => new BigNumber(0)}),
 }));
-vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveProposalDeps: {}, liveSubDaoDeps: {}}));
+vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveProposalDeps: {}, liveSubDaoDeps: {}, liveRelationDeps: {}, liveNominationChain: {}}));
 
 import {FOURTH, PARAMS, THIRD, WALLET} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
+import type {NominationNoticeDeps} from "@/lib/dao-nominations";
 import type {SubDaoDeps} from "@/lib/dao-subdaos";
 import type {ScanDaoDetail} from "@/lib/dao-types";
 import type {DaoViewDeps} from "@/lib/dao-view-loader";
@@ -58,12 +59,18 @@ const proposalDeps = {
 
 const subDaoDeps: SubDaoDeps = {chain: {getDaosByAdmin: async () => ({items: [], nextKey: null})}, scan: {listDaos: async () => ({items: [], next_cursor: null, supported: true, total: null})}};
 
-function renderPage(dao: Dao, {search = "", address}: {search?: string; address?: string} = {}) {
+/** No DAO nominated this one, unless a test says so. */
+const noNominations: NominationNoticeDeps = {
+    nominations: {chain: {getDao: async () => null}, scan: {daosNominating: async () => []}},
+    staleness: {getController: async () => null, getDaoByAddress: async () => null},
+};
+
+function renderPage(dao: Dao, {search = "", address, nominationDeps = noNominations}: {search?: string; address?: string; nominationDeps?: NominationNoticeDeps} = {}) {
     nav.search = search;
     nav.address = address;
     return render(
         <ChakraProvider value={defaultSystem}>
-            <DaoPage id={dao.id} deps={deps(dao)} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} />
+            <DaoPage id={dao.id} deps={deps(dao)} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} nominationDeps={nominationDeps} />
         </ChakraProvider>,
     );
 }
@@ -160,6 +167,69 @@ describe("the DAO page", () => {
     it("the Admin console tab is there for the admin", async () => {
         renderPage(pageDao({admin: THIRD}), {address: THIRD});
         expect(await screen.findByTestId("admin-console-link")).toHaveAttribute("href", "/dao/4/admin");
+    });
+});
+
+describe("the nomination notice (D2): another DAO nominated this one to run it", () => {
+    // Wax Works (9) nominated Founders; Pollen Fund (11), run by Meadow DAO (12), nominated it at sequence 5
+    const MEADOW = "bze1qyqszqgpqyqszqgpqyqszqgpqyqszqgp0hd4lt";
+    const waxWorks = pageDao({id: "9", address: THIRD, admin: THIRD, name: "Wax Works", pending_admin: pageDao().address});
+    const pollen = pageDao({id: "11", address: FOURTH, admin: MEADOW, name: "Pollen Fund", pending_admin: pageDao().address, pending_admin_seq: "5"});
+    const nominated = (list: Dao[], meadowSeq = "6"): NominationNoticeDeps => ({
+        nominations: {chain: {getDao: async (id: string) => list.find((d) => d.id === id) ?? null}, scan: {daosNominating: async () => list.map((d) => ({id: d.id}))}},
+        staleness: {
+            getController: async () => ({controller: "bze1person", end_reason: "ACCOUNT", path: [FOURTH, MEADOW]}),
+            getDaoByAddress: async (address: string) => (address === MEADOW ? pageDao({id: "12", address: MEADOW, name: "Meadow DAO", admin_seq: meadowSeq}) : null),
+        },
+    });
+
+    it("a member sees one notice per nomination: Propose accepting opens the composer with the accept action", async () => {
+        renderPage(pageDao(), {address: WALLET, nominationDeps: nominated([waxWorks])});
+        const notice = await screen.findByTestId("nomination-notice-9");
+        expect(screen.getByTestId("nomination-notice-title")).toHaveTextContent("Wax Works nominated Founders to run it");
+        expect(screen.getByTestId("nomination-notice-pill")).toHaveTextContent("Nominated");
+        expect(screen.getByTestId("nomination-notice-text")).toHaveTextContent("Accepting needs a proposal.");
+        expect(screen.getByTestId("nomination-notice-view")).toHaveAttribute("href", "/dao/9");
+        expect(screen.getByTestId("nomination-notice-view")).toHaveTextContent("View Wax Works");
+        expect(screen.getByTestId("nomination-notice-propose")).toHaveAttribute("href", "/dao/4/propose?shortcut=accept&dao=9");
+        expect(notice).toHaveTextContent("Propose accepting");
+    });
+
+    it("a stale nomination: the Stale pill, the out-of-date line and View only", async () => {
+        renderPage(pageDao(), {address: WALLET, nominationDeps: nominated([pollen])});
+        const notice = await screen.findByTestId("nomination-notice-11");
+        expect(notice).toHaveTextContent("Pollen Fund nominated Founders to run it");
+        expect(screen.getByTestId("nomination-notice-pill")).toHaveTextContent("Stale");
+        expect(screen.getByTestId("nomination-notice-text")).toHaveTextContent("Out of date: Meadow DAO, which runs Pollen Fund, changed its admin. Meadow DAO has to nominate again.");
+        expect(screen.getByTestId("nomination-notice-view")).toBeInTheDocument();
+        expect(screen.queryByTestId("nomination-notice-propose")).toBeNull();
+    });
+
+    it("a check that cannot be done counts as live", async () => {
+        const broken = {...nominated([pollen]), staleness: {getController: async () => { throw new Error("down"); }, getDaoByAddress: async () => null}};
+        renderPage(pageDao(), {address: WALLET, nominationDeps: broken});
+        await screen.findByTestId("nomination-notice-11");
+        expect(screen.getByTestId("nomination-notice-pill")).toHaveTextContent("Nominated");
+        expect(screen.getByTestId("nomination-notice-propose")).toBeInTheDocument();
+    });
+
+    it("is not shown to a wallet that cannot propose here, nor without a wallet", async () => {
+        const outsider = renderPage(pageDao(), {address: FOURTH, nominationDeps: nominated([waxWorks])});
+        await screen.findByTestId("voters-panel");
+        expect(screen.queryByTestId("nomination-notices")).toBeNull();
+        outsider.unmount();
+
+        renderPage(pageDao(), {nominationDeps: nominated([waxWorks])});
+        await screen.findByTestId("voters-panel");
+        expect(screen.queryByTestId("nomination-notices")).toBeNull();
+    });
+
+    it("the DAO's own account admin is sent to the Admin console instead", async () => {
+        renderPage(pageDao({admin: FOURTH}), {address: FOURTH, nominationDeps: nominated([waxWorks])});
+        await screen.findByTestId("nomination-notice-9");
+        expect(screen.getByTestId("nomination-notice-console")).toHaveAttribute("href", "/dao/4/admin");
+        expect(screen.getByTestId("nomination-notice-console")).toHaveTextContent("Accept in the Admin console");
+        expect(screen.queryByTestId("nomination-notice-propose")).toBeNull();
     });
 });
 
