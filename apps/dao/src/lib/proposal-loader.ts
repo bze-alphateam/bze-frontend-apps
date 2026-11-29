@@ -8,6 +8,7 @@ import {createPagingMemory, isLaterPage, readScanPage, type PagedPage, type Page
 import {DaoModuleUnsupported, parseDaoId, type Part} from './dao-view-loader';
 import {modelFromChain, modelFromScan, type ProposalModel} from './proposal-model';
 import type {ScanOptionCounts, ScanProposalDetail, ScanVoteList} from './proposal-types';
+import type {SubDaoLookup} from './sub-dao-created';
 
 /** What the proposal pages read from the chain, injected so tests need no network. */
 export interface ProposalChain {
@@ -30,6 +31,8 @@ export interface ProposalChain {
 export interface ProposalDeps {
     chain: ProposalChain;
     scan: DaoProposalScan;
+    /** Finds the DAOs a proposal created once it ran (the "Created SubDAO" link); without it the name is not linked. */
+    subDaos?: Pick<SubDaoLookup, 'txEvents' | 'daosByAdmin'>;
 }
 
 const settle = <T,>(read: () => Promise<T>): Promise<Part<T>> =>

@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import type {DaoCoin, DaoProposalMessage} from "@bze/bze-ui-kit";
-import {daoIdsOf, type MsgAction, configValueText, describeMessage, describeMessages, MAX_NESTING, titleOfType, type DescribeContext} from "./proposal-describe";
+import {daoIdsOf, type MsgAction, configValueText, describeMessage, describeMessages, MAX_NESTING, subDaoSummary, titleOfType, type DescribeContext} from "./proposal-describe";
 import {CONFIG} from "@/test/proposal-fixtures";
 
 const fmt = (c: DaoCoin) => `${Number(c.amount) / 1e6} ${c.denom === "ubze" ? "BZE" : c.denom}`;
@@ -145,5 +145,44 @@ describe("daoIdsOf", () => {
         ];
         expect(daoIdsOf(actions)).toEqual(["4", "12", "13", "14"]);
         expect(daoIdsOf([])).toEqual([]);
+    });
+});
+
+describe("a SubDAO being created", () => {
+    const create = (rest: Record<string, unknown> = {}) => msg("/bze.dao.MsgCreateDao", {
+        creator: "bze1dao", admin: "bze1dao", type: "DAO_TYPE_STAKE", name: "Bounty Board", description: "",
+        config: {min_quorum: "0.500000000000000000", threshold: "0.500000000000000000", voting_period: "259200s", allow_expedite: true, expedited_period: "86400s", expedite_quorum: "0.500000000000000000", expedite_threshold: "0.500000000000000000"},
+        members: [], electorate: {sr_ids: [], dr_denom: ""},
+        ...rest,
+    });
+
+    it("reads the chain's MsgCreateDao with this DAO as creator and admin as Create a SubDAO", () => {
+        expect(describeMessage(create(), ctx)).toEqual({type: "create_sub_dao", parent: "bze1dao", name: "Bounty Board", daoType: "DAO_TYPE_STAKE", members: 0, sources: 0, rules: "Small council"});
+    });
+
+    it("counts the voters and names custom rules", () => {
+        const action = describeMessage(create({type: "DAO_TYPE_STATIC_LIST", members: ["bze1a", "bze1b", "bze1c"], electorate: null, config: {min_quorum: "0.2", threshold: "0.5", voting_period: "86400s"}}), ctx);
+        expect(action).toMatchObject({daoType: "DAO_TYPE_STATIC_LIST", members: 3, rules: "Custom rules"});
+        expect(subDaoSummary(action as Extract<MsgAction, {type: "create_sub_dao"}>)).toBe("Member list · 3 members · Custom rules");
+    });
+
+    it("says 'no voters yet' for a Stakers SubDAO without sources, and counts them otherwise", () => {
+        expect(subDaoSummary(describeMessage(create(), ctx) as Extract<MsgAction, {type: "create_sub_dao"}>)).toBe("Stakers · no voters yet · Small council");
+        const two = describeMessage(create({electorate: {sr_ids: ["1"], dr_denom: "factory/x/honey"}}), ctx);
+        expect(subDaoSummary(two as Extract<MsgAction, {type: "create_sub_dao"}>)).toBe("Stakers · 2 rewards · Small council");
+    });
+
+    it("reads the codec's shape too: the type as a number, a member list left out as 0", () => {
+        expect(describeMessage(create({type: 1}), ctx)).toMatchObject({daoType: "DAO_TYPE_STAKE"});
+        const noType: Record<string, unknown> = {...create()};
+        delete noType.type;
+        expect(describeMessage(noType as DaoProposalMessage, ctx)).toMatchObject({daoType: "DAO_TYPE_STATIC_LIST"});
+    });
+
+    it("any other MsgCreateDao stays a raw message", () => {
+        expect(describeMessage(create({admin: ""}), ctx).type).toBe("other");
+        expect(describeMessage(create({creator: "bze1someone", admin: "bze1someone"}), ctx).type).toBe("other");
+        // inside an admin execute the account is the SubDAO's: creator = admin is enough
+        expect(describeMessage(create({creator: "bze1sub", admin: "bze1sub"}), {...ctx, daoAddress: null}).type).toBe("create_sub_dao");
     });
 });

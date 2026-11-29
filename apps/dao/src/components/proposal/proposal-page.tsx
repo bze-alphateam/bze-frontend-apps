@@ -19,6 +19,7 @@ import {shortAddress} from '@/lib/format';
 import {daoIdsOf, describeMessages} from '@/lib/proposal-describe';
 import {loadDaoRefs, loadMyVote, type ProposalDeps, type ProposalPageData} from '@/lib/proposal-loader';
 import {proposalFingerprint} from '@/lib/proposal-actions';
+import {findCreatedSubDaos, proposalSubDaos} from '@/lib/sub-dao-created';
 import {headerClock, pagePill} from '@/lib/proposal-view';
 import {useProposalActions, type ProposalActions} from './actions-slot';
 import {ProposalDialogs} from './dialogs';
@@ -122,6 +123,17 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
     const live: ProposalActions | null = DAO_FEATURES.proposalActions ? proposalActions : null;
     const nameOf = (a: string) => (a === dao?.address ? dao.name : undefined);
     const memberCount = model.daoType === 'DAO_TYPE_STATIC_LIST' && dao ? dao.members.length : null;
+    // the SubDAOs it creates: once they ran, their ids are read back to link them
+    const subDaos = proposalSubDaos(model, actions);
+    const lookup = deps.subDaos;
+    const created = useAsync(
+        subDaos?.state === 'executed' && lookup ? `${model.id}:created:${subDaos.txHash ?? ''}` : null,
+        () => findCreatedSubDaos(lookup!, {parent: subDaos!.parent, names: subDaos!.names, txHash: subDaos!.txHash, since: subDaos!.since}),
+    );
+    const params = data.params.ok ? data.params.value : null;
+    const fee = params && /[1-9]/.test(params.dao_creation_fee.amount)
+        ? `${coins.format(params.dao_creation_fee)} from the treasury, ${params.dao_creation_fee_destination === 'community_pool' ? 'sent to the community pool' : 'burned'}`
+        : null;
 
     return (
         <Flex direction="column" gap={{base: '16px', md: '24px'}}>
@@ -143,7 +155,10 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
                         </Slot>
                     )}
                     <Slot order={3}>
-                        <WhatItDoes actions={actions} raw={model.msgs} voting={model.status === 'VOTING'} formatCoin={coins.format} nameOf={nameOf} daoOf={daoOf} memberCount={memberCount} />
+                        <WhatItDoes
+                            actions={actions} raw={model.msgs} voting={model.status === 'VOTING'} formatCoin={coins.format} nameOf={nameOf} daoOf={daoOf} memberCount={memberCount}
+                            subDaos={subDaos ? {state: subDaos.state, created: created.data, fee} : undefined}
+                        />
                     </Slot>
                     <Slot order={2}><TallyPanel model={model} formatWeight={formatWeight} /></Slot>
                     <Slot order={7}><VotesPanel key={version} deps={deps} proposalId={model.id} daoType={model.daoType} formatWeight={formatWeight} /></Slot>

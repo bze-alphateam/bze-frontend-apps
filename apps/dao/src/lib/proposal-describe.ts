@@ -1,4 +1,4 @@
-import {ratioAtomics, type DaoCoin, type DaoProposalMessage} from '@bze/bze-ui-kit';
+import {ratioAtomics, rulesPresetName, type DaoCoin, type DaoProposalMessage, type DaoType} from '@bze/bze-ui-kit';
 import {MAX_EXECUTION_DEPTH} from './actions/execution';
 import {formatDuration, formatRatio} from './format';
 import {fieldName} from './dao-history';
@@ -30,6 +30,11 @@ export type MsgAction =
     | {type: 'withdraw_nomination'; daoId: string}
     | {type: 'accept_admin'; daoId: string; nominee: string}
     | {type: 'admin_execute'; daoId: string; actions: MsgAction[]}
+    /**
+     * A MsgCreateDao whose creator and admin are the DAO that runs it: a SubDAO. `parent` is that DAO's account,
+     * `members` / `sources` count the voters (0 / 0: a Stakers SubDAO with none yet), `rules` the preset's name.
+     */
+    | {type: 'create_sub_dao'; parent: string; name: string; daoType: DaoType; members: number; sources: number; rules: string}
     | {type: 'other'; typeUrl: string; title: string; json: string};
 
 export interface DescribeContext {
@@ -166,6 +171,61 @@ function describeConfig(body: Record<string, unknown>, ctx: DescribeContext): Ms
     return {type: 'update_config', changes, unchanged: !!before && changes.length === 0};
 }
 
+/** The DAO type of a message body: the REST name or the codec's number (0, or left out, is a member list). */
+const daoTypeOf = (v: unknown): DaoType | null => {
+    if (v === 'DAO_TYPE_STAKE' || v === 1) return 'DAO_TYPE_STAKE';
+    if (v === 'DAO_TYPE_STATIC_LIST' || v === 0 || v === undefined) return 'DAO_TYPE_STATIC_LIST';
+    return null;
+};
+
+/** The preset name of a config as the chain or the codec writes it; "Custom rules" when it matches none or cannot be read. */
+function presetOf(config: unknown): string {
+    if (!isObject(config)) return 'Custom rules';
+    const c = snakeKeys(config);
+    const seconds = durationSecondsOf(c.voting_period);
+    try {
+        return rulesPresetName({
+            min_quorum: str(c.min_quorum) || '0',
+            threshold: str(c.threshold) || '0',
+            voting_period: `${seconds ?? 0}s`,
+            allow_expedite: c.allow_expedite === true,
+            expedite_quorum: str(c.expedite_quorum) || '0',
+            expedite_threshold: str(c.expedite_threshold) || '0',
+        });
+    } catch {
+        return 'Custom rules';
+    }
+}
+
+/** A MsgCreateDao as "Create a SubDAO" when the DAO running it is creator and admin; else null (it stays a raw message). */
+function describeCreate(body: Record<string, unknown>, ctx: DescribeContext): MsgAction | null {
+    const creator = str(field(body, 'creator'));
+    const admin = str(field(body, 'admin'));
+    const daoType = daoTypeOf(field(body, 'type'));
+    // inside an admin execute the account is the SubDAO's, which is not known here: creator = admin is the test then
+    if (!creator || creator !== admin || !daoType || (ctx.daoAddress !== null && creator !== ctx.daoAddress)) return null;
+    const e = field(body, 'electorate');
+    const electorate = isObject(e) ? snakeKeys(e) : {};
+    return {
+        type: 'create_sub_dao',
+        parent: creator,
+        name: str(field(body, 'name')),
+        daoType,
+        members: strings(field(body, 'members')).length,
+        sources: strings(electorate.sr_ids).length + (str(electorate.dr_denom) ? 1 : 0),
+        rules: presetOf(field(body, 'config')),
+    };
+}
+
+/** "Stakers · no voters yet · Simple majority": the type, the voters and the rules of a SubDAO being created. */
+export function subDaoSummary(action: Extract<MsgAction, {type: 'create_sub_dao'}>): string {
+    const stake = action.daoType === 'DAO_TYPE_STAKE';
+    const voters = stake
+        ? action.sources === 0 ? 'no voters yet' : `${action.sources} reward${action.sources === 1 ? '' : 's'}`
+        : `${action.members} member${action.members === 1 ? '' : 's'}`;
+    return [stake ? 'Stakers' : 'Member list', voters, action.rules].join(' · ');
+}
+
 /** One message as an action. `depth` counts the `MsgAdminExecute` levels already entered. */
 export function describeMessage(msg: DaoProposalMessage, ctx: DescribeContext, depth = 0, subDao: string | null = null): MsgAction {
     const typeUrl = str(msg['@type']);
@@ -196,6 +256,8 @@ export function describeMessage(msg: DaoProposalMessage, ctx: DescribeContext, d
             return {type: 'withdraw_nomination', daoId: str(field(body, 'dao_id'))};
         case '/bze.dao.MsgAcceptAdminNomination':
             return {type: 'accept_admin', daoId: str(field(body, 'dao_id')), nominee: str(field(body, 'nominee'))};
+        case '/bze.dao.MsgCreateDao':
+            return describeCreate(body, ctx) ?? raw();
         case '/bze.dao.MsgAdminExecute': {
             if (depth + 1 >= MAX_NESTING) return raw();
             const inner = field(body, 'msgs');

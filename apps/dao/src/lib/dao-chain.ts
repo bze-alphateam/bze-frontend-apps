@@ -3,6 +3,7 @@ import {
     getAddressBalances, getDao, getDaoBallot, getDaoBallots, getDaoProposal, getDaoByAddress, getDaoController, getDaoParams, getDaoProposals, getDaoVotingPower,
     getDaos, getDaosByAdmin, getDenomReward, getDenomRewardParticipations, getRestClient,
     getDaoStakeSources, getStakingRewardParticipantByAddress, isDaoModuleSupported, getDaoJoinRecord, daoStakingRewardSource, daoDenomRewardSource,
+    getTxEvents,
 } from '@bze/bze-ui-kit';
 import {bze} from '@bze/bzejs';
 import {PageRequest} from '@bze/bzejs/cosmos/base/query/v1beta1/pagination';
@@ -16,6 +17,7 @@ import type {StakeSource} from './dao-voters';
 import type {NominationChain} from './admin/nomination';
 import {createRelationScan, type RelationChain, type RelationDeps} from './propose/relations';
 import type {SubDaoDeps} from './dao-subdaos';
+import type {SubDaoLookup} from './sub-dao-created';
 
 /** The chain side of the loaders: ui-kit's x/dao and x/rewards queries. */
 export const liveDaoChain: DaoChain = {
@@ -118,10 +120,31 @@ export const liveProposalChain: ProposalChain = {
     getJoinHeight: getDaoJoinRecord,
 };
 
+/** At most this many key pages of a parent's DAOs are read to find what it created (50 each). */
+const MAX_ADMIN_PAGES = 20;
+
+/** Where the DAOs a proposal or an admin's run created are read back from: the node's copy of the transaction, else the parent's DAOs. */
+export const liveSubDaoLookup: SubDaoLookup = {
+    txEvents: getTxEvents,
+    async daosByAdmin(admin) {
+        const daos: Awaited<ReturnType<SubDaoLookup['daosByAdmin']>> = [];
+        let key: string | undefined;
+        for (let page = 0; page < MAX_ADMIN_PAGES; page++) {
+            const {items, nextKey} = await getDaosByAdmin(admin, {limit: 50, ...(key ? {key} : {})});
+            daos.push(...items);
+            if (!nextKey) break;
+            key = nextKey;
+        }
+        return daos;
+    },
+    getDao,
+};
+
 /** The app's real collaborators for the proposal pages. */
 export const liveProposalDeps: ProposalDeps = {
     chain: liveProposalChain,
     scan: createDaoProposalScan(browserScanGetter),
+    subDaos: liveSubDaoLookup,
 };
 
 /** The chain side of the composer's relations: the DAOs this DAO administers, and the sources it could vote with. */
