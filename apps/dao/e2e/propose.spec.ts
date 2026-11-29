@@ -89,7 +89,7 @@ test.describe("a member of a free DAO", () => {
         const aside = await page.getByTestId("composer-aside").boundingBox();
         expect(card && aside && aside.x > card.x + card.width - 1).toBe(true);
         await expect(page.getByTestId("submit-panel")).toContainText("Before you submit");
-        await expect(page.getByTestId("size-text")).toHaveText(/^\d[\d,]* of 20,000 bytes · 0 of 16 actions$/);
+        await expect(page.getByTestId("size-meter")).toHaveCount(0);
     });
 
     test("the picker has no Text only entry: no actions already is a text proposal", async ({page}) => {
@@ -130,7 +130,7 @@ test.describe("a member of a free DAO", () => {
         await expect(row).toHaveCount(1);
         await expect(row.getByTestId("action-card-title")).toHaveText("Pay from the treasury");
         await expect(row.getByTestId("action-preview")).toContainText("25.5 TBZE to");
-        await expect(page.getByTestId("size-text")).toContainText("of 20,000 bytes · 1 of 16 actions");
+        await expect(page.getByTestId("size-meter")).toHaveCount(0);
         await expect(page.getByTestId("submit-proposal")).toBeEnabled();
 
         // edit it past the treasury: still allowed, with the warning on the card

@@ -15,14 +15,16 @@ export function bytesLine(used: number, max: number): {text: string; over: boole
 }
 
 /**
- * The size bar under the actions: the packed messages against `max_proposal_bytes` and the action count
- * against `max_msgs_per_proposal`. `percent` is the bar's fill (bytes), capped at 100.
+ * The size line under the actions, only when it has something to say: nothing while the packed messages are
+ * under 80 % of `max_proposal_bytes`, a warning from there, and the danger line once the bytes or the action
+ * count (`max_msgs_per_proposal`) are over the limit.
  */
-export function sizeLine(size: number, maxBytes: number, count: number, maxActions: number): {text: string; over: boolean; percent: number} {
-    const percent = maxBytes > 0 ? Math.min(100, Math.round((size / maxBytes) * 100)) : 0;
-    if (size > maxBytes) return {text: `${n(size)} of ${n(maxBytes)} bytes: remove an action or make one smaller`, over: true, percent};
-    if (count > maxActions) return {text: `${n(count)} of ${n(maxActions)} actions: remove an action`, over: true, percent};
-    return {text: `${n(size)} of ${n(maxBytes)} bytes · ${n(count)} of ${n(maxActions)} actions`, over: false, percent};
+export function sizeLine(size: number, maxBytes: number, count: number, maxActions: number): {level: 'ok' | 'near' | 'over'; text: string | null} {
+    if (size > maxBytes) return {level: 'over', text: `${n(size)} of ${n(maxBytes)} bytes: remove an action or make one smaller`};
+    if (count > maxActions) return {level: 'over', text: `${n(count)} of ${n(maxActions)} actions: remove an action`};
+    // 80 %, in integers so exactly 80 % warns
+    if (maxBytes > 0 && size * 5 >= maxBytes * 4) return {level: 'near', text: `Actions are near the size limit (${n(size)} of ${n(maxBytes)} bytes).`};
+    return {level: 'ok', text: null};
 }
 
 /** "2 of 10 proposal slots are in use." */

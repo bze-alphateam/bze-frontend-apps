@@ -308,13 +308,15 @@ describe("accepting a nomination", () => {
 });
 
 describe("the composer's layout (board F1)", () => {
-    it("is a main card (basics, actions, size bar) next to the Before you submit aside and the draft card", async () => {
+    it("is a main card (basics, actions; no size line while small) next to the Before you submit aside and the draft card", async () => {
         renderPage(pageDao());
         const card = await screen.findByTestId("proposal-card");
         expect(within(card).getByTestId("proposal-title")).toBeTruthy();
         expect(within(card).getByTestId("actions-header")).toHaveTextContent(/^Actions$/);
         expect(within(card).getByTestId("actions-editor")).not.toHaveTextContent(/What it does if it passes|in this order/);
-        expect(within(card).getByTestId("size-text")).toHaveTextContent("of 20,000 bytes · 0 of 16 actions");
+        // a small proposal shows no size line at all
+        expect(within(card).queryByTestId("size-meter")).toBeNull();
+        expect(card).not.toHaveTextContent(/of 20,000 bytes|of 16 actions/);
         const aside = screen.getByTestId("composer-aside");
         expect(within(aside).getByTestId("submit-panel")).toHaveTextContent("Before you submit");
         expect(within(aside).getByTestId("draft-note")).toHaveTextContent("Draft saved on this device. It's cleared once the proposal is submitted.");

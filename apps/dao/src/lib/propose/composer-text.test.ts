@@ -27,14 +27,21 @@ describe("bytesLine", () => {
 });
 
 describe("sizeLine", () => {
-    it("shows the bytes and the actions against both limits", () => {
-        expect(sizeLine(3620, 20000, 2, 16)).toEqual({text: "3,620 of 20,000 bytes · 2 of 16 actions", over: false, percent: 18});
+    it("says nothing below 80 % of the byte limit", () => {
+        expect(sizeLine(0, 20000, 0, 16)).toEqual({level: "ok", text: null});
+        expect(sizeLine(3620, 20000, 2, 16)).toEqual({level: "ok", text: null});
+        expect(sizeLine(15999, 20000, 16, 16)).toEqual({level: "ok", text: null});
     });
-    it("over the bytes: a full bar and what to do", () => {
-        expect(sizeLine(21400, 20000, 3, 16)).toEqual({text: "21,400 of 20,000 bytes: remove an action or make one smaller", over: true, percent: 100});
+    it("warns from 80 % up to the limit itself", () => {
+        expect(sizeLine(16000, 20000, 2, 16)).toEqual({level: "near", text: "Actions are near the size limit (16,000 of 20,000 bytes)."});
+        expect(sizeLine(16400, 20000, 2, 16)).toEqual({level: "near", text: "Actions are near the size limit (16,400 of 20,000 bytes)."});
+        expect(sizeLine(20000, 20000, 2, 16).level).toBe("near");
+    });
+    it("over the bytes: what to do", () => {
+        expect(sizeLine(21400, 20000, 3, 16)).toEqual({level: "over", text: "21,400 of 20,000 bytes: remove an action or make one smaller"});
     });
     it("over the action count", () => {
-        expect(sizeLine(10, 20000, 17, 16)).toMatchObject({text: "17 of 16 actions: remove an action", over: true});
+        expect(sizeLine(10, 20000, 17, 16)).toEqual({level: "over", text: "17 of 16 actions: remove an action"});
     });
 });
 
