@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react'
 import NextLink from 'next/link'
-import { Button, Link, Text, VStack } from '@chakra-ui/react'
+import { Button, Grid, Link, Text, VStack } from '@chakra-ui/react'
 import { LuRefreshCw, LuSearchX } from 'react-icons/lu'
 import {
     CreateDaoFlow,
@@ -14,11 +14,14 @@ import {
     uAmountToBigNumberAmount,
     useAssets,
     type Asset,
+    type CreateDaoLocked,
+    type CreateDaoPreset,
     type DaoCreated,
     type DenomReward,
 } from '@bze/bze-ui-kit'
 import { DaoDone } from '@/components/dao-new/dao-done'
-import { BlockerNote, FormFrame, FormPage, GuidedForm, Question, useGuidedSteps, useReturnTo, withReturn } from '@/components/guided'
+import { MemberDaoDone } from '@/components/dao-new/member-dao-done'
+import { BlockerNote, ChoiceCard, FormFrame, FormPage, GuidedForm, Question, useGuidedSteps, useReturnTo, withReturn } from '@/components/guided'
 import { StakedTokenPicker } from '@/components/pickers/staked-token-picker'
 import { useDaoParams } from '@/hooks/useDaoParams'
 import { useDenomReward } from '@/hooks/useDenomReward'
@@ -26,23 +29,62 @@ import { useNavigationWithParams } from '@/hooks/useNavigation'
 import { useStakingRewards } from '@/hooks/useStakingRewards'
 import { compoundedNewHref } from '@/lib/denom-reward'
 import { simpleRewardHref } from '@/lib/create-routes'
-import { leftOutLine, pickTokenElectorate, tokenRowState, votersLine } from '@/lib/token-dao'
+import { type DaoVoters, daoNewHref, leftOutLine, pickTokenElectorate, readDaoVoters, tokenRowState, votersLine } from '@/lib/token-dao'
 import { isFactoryToken } from '@/lib/tokens-directory'
 
 function Frame({ children }: { children: React.ReactNode }) {
     return <FormFrame narrow><HgCard p="16px" data-testid="dao-new-state">{children}</HgCard></FormFrame>
 }
 
+// A member-list DAO: the Type step is skipped and the members are entered in the flow (the
+// creator is the first one).
+const MEMBERS_PRESET: CreateDaoPreset = { type: 'DAO_TYPE_STATIC_LIST' }
+const MEMBERS_LOCKED: CreateDaoLocked = { type: true }
+
+// From a token's link (`?denom=`) only the Token step shows, as the voters are its stakers.
+const TOKEN_STEPS = ['token'] as const
+const STAKER_STEPS = ['voters', 'token'] as const
+const MEMBER_STEPS = ['voters'] as const
+type StepKey = typeof STAKER_STEPS[number]
+
+const VOTERS: { value: DaoVoters; title: string; text: string }[] = [
+    {
+        value: 'stakers',
+        title: 'Token stakers',
+        text: 'Everyone who stakes a token in its rewards. Voting power = stake. Good for a token community.',
+    },
+    {
+        value: 'members',
+        title: 'A member list',
+        text: 'A fixed list of addresses, one vote each. Good for a team, a council or a small group that knows each other.',
+    },
+]
+
+const SUBTITLES: Record<DaoVoters | 'none', string> = {
+    stakers: 'A DAO voted by the people who stake a token.',
+    members: 'A DAO voted by a fixed list of members, one vote each.',
+    none: 'A member list or the stakers of a token, with its own rules.',
+}
+
 function DaoNewContent() {
-    const { denomParam, navigate } = useNavigationWithParams()
+    const { denomParam, getQueryParam, navigate } = useNavigationWithParams()
     const returnTo = useReturnTo()
     const daoParams = useDaoParams()
     const { getAsset, isLoading: isAssetsLoading } = useAssets()
     const staking = useStakingRewards()
 
+    // Who votes is the link's (`?denom=` or `?type=`); a choice overrides it until the link changes.
+    const typeParam = getQueryParam('type') ?? ''
+    const linkKey = `${denomParam ?? ''}|${typeParam}`
+    const linkVoters = readDaoVoters({ get: getQueryParam })
+    const [choice, setChoice] = useState<{ link: string; voters: DaoVoters } | undefined>(undefined)
+    const voters = choice && choice.link === linkKey ? choice.voters : linkVoters
+
     // The token is the link's (`?denom=`); a pick in the picker overrides it until the link changes.
+    // A member-list DAO has no token, whatever was picked before switching to it.
     const [pick, setPick] = useState<{ param: string; denom: string } | undefined>(undefined)
-    const denom = pick && pick.param === (denomParam ?? '') ? pick.denom : (denomParam ?? '')
+    const pickedDenom = pick && pick.param === (denomParam ?? '') ? pick.denom : (denomParam ?? '')
+    const denom = voters === 'stakers' ? pickedDenom : ''
     const [done, setDone] = useState<DaoCreated | undefined>(undefined)
 
     const asset: Asset | undefined = denom ? getAsset(denom) : undefined
@@ -61,7 +103,8 @@ function DaoNewContent() {
     )
     const locked = useMemo(() => ({ type: true, stakingDenom: denom }), [denom])
 
-    const steps = useGuidedSteps(['token'] as const, { token: Boolean(denom) })
+    const stepKeys: readonly StepKey[] = denomParam ? TOKEN_STEPS : voters === 'members' ? MEMBER_STEPS : STAKER_STEPS
+    const steps = useGuidedSteps(stepKeys, { voters: Boolean(voters), token: Boolean(denom) })
 
     if (daoParams.status === 'loading' || (denomParam && isAssetsLoading)) {
         return <FormFrame><Shimmer h="256px" borderRadius="hg.lg" aria-busy="true" /></FormFrame>
@@ -93,18 +136,24 @@ function DaoNewContent() {
                     icon={<LuSearchX />}
                     title="We couldn't find this token."
                     description="Check the link, or pick a token from the list."
-                    action={<Button variant="outline" onClick={() => navigate('/dao/new')}>Pick a token</Button>}
+                    action={<Button variant="outline" onClick={() => navigate(withReturn(daoNewHref('stakers'), returnTo))}>Pick a token</Button>}
                 />
             </Frame>
         )
     }
 
+    if (done && voters === 'members') return <MemberDaoDone created={done} />
     if (done && asset) return <DaoDone asset={asset} created={done} />
 
     const stateOf = (a: Asset, row?: DenomReward) => {
         if (staking.isLoading || staking.hasError) return undefined
         const e = pickTokenElectorate({ denom: a.denom, rewards: staking.rewards, denomReward: row, params: daoParams.params })
         return tokenRowState(e, `${prettyAmount(uAmountToBigNumberAmount(e.totalStaked.toFixed(0), a.decimals))} ${a.ticker} staked`)
+    }
+
+    const chooseVoters = (v: DaoVoters) => {
+        setChoice({ link: linkKey, voters: v })
+        steps.close()
     }
 
     const choose = (a: Asset) => {
@@ -115,8 +164,11 @@ function DaoNewContent() {
     const ticker = asset?.ticker ?? ''
     const back = returnTo
 
+    const votersOpen = steps.state.voters === 'active'
     let flow: React.ReactNode = null
-    if (denom && steps.state.token === 'done') {
+    if (voters === 'members' && steps.state.voters === 'done') {
+        flow = <CreateDaoFlow key="members" preset={MEMBERS_PRESET} locked={MEMBERS_LOCKED} lockedBy="Factory" onCreated={setDone} />
+    } else if (voters === 'stakers' && denom && steps.state.token === 'done' && !votersOpen) {
         if (staking.hasError || dr.hasError) {
             flow = (
                 <BlockerNote action={<Button size="xs" variant="ghost" color="hg.link" fontWeight="600" onClick={() => { staking.refresh(); void dr.refresh() }}><LuRefreshCw /> Retry</Button>}>
@@ -152,16 +204,32 @@ function DaoNewContent() {
             parent={returnTo ?? { href: '/', label: 'Create' }}
             crumb="DAO"
             title={<>Create a <GradientText>DAO</GradientText></>}
-            subtitle="A DAO voted by the people who stake a token."
+            subtitle={SUBTITLES[voters ?? 'none']}
         >
-            <Question
-                title="Token"
-                question="Whose stakers will vote?"
-                {...steps.step('token')}
-                summary={ticker && `${ticker} stakers`}
-            >
-                <StakedTokenPicker mode="anyToken" includeLP={false} factoryOnly value={denom} onChange={choose} stateOf={stateOf} />
-            </Question>
+            {!denomParam && (
+                <Question
+                    title="Voters"
+                    question="Who votes in your DAO?"
+                    {...steps.step('voters')}
+                    summary={VOTERS.find(v => v.value === voters)?.title}
+                >
+                    <Grid role="radiogroup" aria-label="Who votes" templateColumns={{ base: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }} gap="12px">
+                        {VOTERS.map(v => (
+                            <ChoiceCard key={v.value} selected={v.value === voters} title={v.title} text={v.text} onSelect={() => chooseVoters(v.value)} />
+                        ))}
+                    </Grid>
+                </Question>
+            )}
+            {voters === 'stakers' && (
+                <Question
+                    title="Token"
+                    question="Whose stakers will vote?"
+                    {...steps.step('token')}
+                    summary={ticker && `${ticker} stakers`}
+                >
+                    <StakedTokenPicker mode="anyToken" includeLP={false} factoryOnly value={denom} onChange={choose} stateOf={stateOf} />
+                </Question>
+            )}
             {flow}
         </GuidedForm>
     )

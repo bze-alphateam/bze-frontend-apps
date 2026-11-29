@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { noEligibleText, pickTokenElectorate, tokenDaoHref, tokenRowState, votersLine, leftOutLine } from './token-dao'
+import { daoNewHref, noEligibleText, pickTokenElectorate, readDaoVoters, tokenDaoHref, tokenRowState, votersLine, leftOutLine } from './token-dao'
 
 // The two params as a v8.3.0 node answers them (GET /bze/dao/params).
 const PARAMS = { max_sr_per_dao: '5', min_electorate_lock_days: 5 }
@@ -78,5 +78,27 @@ describe('row state and links', () => {
         expect(tokenDaoHref()).toBe('/dao/new')
         expect(tokenDaoHref(DENOM)).toBe(`/dao/new?denom=${encodeURIComponent(DENOM)}`)
         expect(tokenDaoHref(DENOM, { href: '/tokens/token?denom=x', label: 'HONEY' })).toContain('return=%2Ftokens%2Ftoken%3Fdenom%3Dx&returnLabel=HONEY')
+    })
+})
+
+describe('who votes in a new DAO', () => {
+    const q = (init: Record<string, string>) => new URLSearchParams(init)
+
+    it('reads ?type=, and a token always means its stakers', () => {
+        expect(readDaoVoters(q({}))).toBeUndefined()
+        expect(readDaoVoters(q({ type: 'members' }))).toBe('members')
+        expect(readDaoVoters(q({ type: 'stakers' }))).toBe('stakers')
+        expect(readDaoVoters(q({ denom: DENOM }))).toBe('stakers')
+        expect(readDaoVoters(q({ denom: DENOM, type: 'members' }))).toBe('stakers')
+    })
+
+    it('ignores an unknown ?type=', () => {
+        expect(readDaoVoters(q({ type: 'DAO_TYPE_STATIC_LIST' }))).toBeUndefined()
+        expect(readDaoVoters(q({ type: '' }))).toBeUndefined()
+    })
+
+    it('builds the deep link', () => {
+        expect(daoNewHref('members')).toBe('/dao/new?type=members')
+        expect(daoNewHref('stakers')).toBe('/dao/new?type=stakers')
     })
 })
