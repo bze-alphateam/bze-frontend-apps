@@ -58,6 +58,17 @@ describe("the nominee field", () => {
         expect(await screen.findByTestId("nominee-picked-name")).toHaveTextContent("Hive Council");
     });
 
+    it("never looks up the addresses it is told to keep as typed (the DAO itself, its admin)", async () => {
+        const search = client();
+        render(
+            <ChakraProvider value={defaultSystem}>
+                <DaoSearchProvider value={search}><NomineeField value={OTHER} onChange={() => {}} noLookup={[OTHER]} /></DaoSearchProvider>
+            </ChakraProvider>,
+        );
+        expect(screen.getByTestId("nominee")).toHaveValue(OTHER);
+        expect(search.byAddress).not.toHaveBeenCalled();
+    });
+
     it("a restored nominee that is a DAO shows its name at once", async () => {
         render(<Harness search={client()} start={OTHER} />);
         expect(await screen.findByTestId("nominee-picked-name")).toHaveTextContent("Hive Council");

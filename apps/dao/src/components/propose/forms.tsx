@@ -269,11 +269,11 @@ export const ElectorateForm = ({fields, onChange, ctx, error}: ActionFormProps) 
     );
 };
 
-export const NominateForm = ({fields, onChange, error}: ActionFormProps) => (
+export const NominateForm = ({fields, onChange, ctx, error}: ActionFormProps) => (
     <Flex direction="column" gap="16px">
         <Field.Root>
             <Field.Label {...label}>Nominate as admin</Field.Label>
-            <NomineeField value={fields.nominee ?? ''} onChange={(nominee) => onChange({...fields, nominee})} inputStyle={inputProps} />
+            <NomineeField value={fields.nominee ?? ''} onChange={(nominee) => onChange({...fields, nominee})} inputStyle={inputProps} noLookup={[ctx.dao.address, ctx.dao.admin]} />
             <Field.HelperText {...helper}>A person or another DAO, never this DAO itself. One nomination at a time.</Field.HelperText>
         </Field.Root>
         <Notice status="warning">

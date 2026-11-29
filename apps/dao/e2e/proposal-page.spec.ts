@@ -1,5 +1,9 @@
 import {expect, test} from "./support/mock-network";
 import {connectWallet, installFakeKeplr} from "./support/fake-keplr";
+import {bzeWallets} from "./support/wallets";
+import daoTwo from "./fixtures/lcd/dao.dao.2.json";
+import daoFour from "./fixtures/lcd/dao.dao.4.json";
+import proposalTen from "./fixtures/lcd/dao.proposal.10.json";
 
 // The page of one proposal against hand-written chain and Scan answers (testnet has no DAO yet, see
 // fixtures/README.md). Proposal 8 is a static-list proposal of DAO 2 "Founders" in voting; 9 a stake
@@ -293,6 +297,38 @@ test.describe("a proposal the chain cleaned up", () => {
         await expect(page.locator('[data-kind="cleaned"]')).toBeVisible();
         await expect(page.getByTestId("vote-row")).toHaveCount(2);
         await expect(page.getByTestId("action")).toHaveCount(1);
+    });
+});
+
+test.describe("a proposal that accepts another DAO's nomination (F7)", () => {
+    // proposal 10 of DAO 4 "Stakers club", made to accept DAO 2 "Founders"'s nomination; Founders is run by "Meadow DAO"
+    const MEADOW = bzeWallets(6)[5];
+    const accept = {"@type": "/bze.dao.MsgAcceptAdminNomination", nominee: daoFour.body.dao.address, dao_id: "2"};
+    const withAccept = (status: string) => ({...proposalTen.body, proposal: {...proposalTen.body.proposal, status, msgs: [accept]}});
+
+    test("once it ran: Became the admin of Founders, linked, Done", async ({page, network}) => {
+        network.use("lcd", {path: "/bze/dao/proposal/10", status: 200, body: {...withAccept("EXECUTED"), retry_deadline: "0"}});
+        await page.goto("/proposal/10");
+        const card = page.getByTestId("action");
+        await expect(card.getByTestId("action-title")).toHaveText("Became the admin of Founders");
+        await expect(card.getByTestId("accept-dao-link")).toHaveAttribute("href", "/dao/2");
+        await expect(card.getByTestId("accept-done")).toHaveText("Done");
+        await expect(card.getByTestId("accept-line")).toHaveText("Founders is now a SubDAO of Stakers club.");
+    });
+
+    test("failed because the nomination went out of date: retrying won't help, and Retry is off", async ({page, network}) => {
+        // a retry window still open (the fixture's is over), so the card is the retry one
+        network.use("lcd", {path: "/bze/dao/proposal/10", status: 200, body: {...withAccept("EXECUTION_FAILED"), retry_deadline: "4102444800"}});
+        // Founders still names Stakers club (sequence 2), but Meadow DAO, which runs it, changed its admin since (sequence 3)
+        network.use("lcd", {path: "/bze/dao/dao/2", status: 200, body: {dao: {...daoTwo.body.dao, admin: MEADOW, pending_admin: daoFour.body.dao.address, pending_admin_seq: "2"}}});
+        network.use("lcd", {path: "/bze/dao/dao_controller/2", status: 200, body: {controller: MEADOW, end_reason: "SELF_OWNED", path: [daoTwo.body.dao.address, MEADOW]}});
+        network.use("lcd", {path: `/bze/dao/dao_by_address/${MEADOW}`, status: 200, body: {dao: {...daoTwo.body.dao, id: "12", name: "Meadow DAO", address: MEADOW, admin: MEADOW, admin_seq: "3"}}});
+        await page.goto("/proposal/10");
+
+        await expect(page.getByTestId("action").getByTestId("accept-stale")).toHaveText("Stale");
+        await expect(page.getByTestId("action").getByTestId("action-title")).toHaveText("Become the admin of Founders");
+        await expect(page.getByTestId("status-note")).toContainText("It passed, but the nomination went out of date: Meadow DAO, which runs Founders, changed its admin. Retrying won't help; Meadow DAO has to nominate again.");
+        await expect(page.getByTestId("settle-blocked")).toHaveText("Retry is off: it would fail the same way.");
     });
 });
 

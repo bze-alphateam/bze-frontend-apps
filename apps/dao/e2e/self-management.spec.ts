@@ -139,7 +139,8 @@ test.describe("rename and rules", () => {
 });
 
 test.describe("the admin", () => {
-    test("nominate an admin: for the DAO, who has to accept, with what an external admin can do", async ({page}) => {
+    test("nominate an admin: for the DAO, who has to accept, with what an external admin can do", async ({page, network}) => {
+        network.use("lcd", {path: `/bze/dao/dao_by_address/${STRANGER}`, status: 404, body: {code: 5, message: "dao not found: key not found", details: []}});
         await openComposer(page);
         await add(page, "nominate-admin");
 
@@ -156,6 +157,28 @@ test.describe("the admin", () => {
         await commit(page);
         await expect(page.getByTestId("action-preview")).toContainText("Nominate bze1");
         await expect(page.getByTestId("submit-proposal")).toBeEnabled();
+    });
+
+    test("nominate a DAO found by name: its name, its address and that its voters have to accept", async ({page, network}) => {
+        const stakersClub = daoFour.body.dao;
+        network.use("scan", {path: "/api/scan/daos", query: {q: "Stakers", limit: "8"}, status: 200, body: {
+            items: [{id: 4, name: stakersClub.name, type: "stake", address: stakersClub.address, admin: stakersClub.admin, self_governed: false, created_time: null, proposals_open: 0}],
+            next_cursor: null, supported: true,
+        }});
+        network.use("lcd", {path: `/bze/dao/dao_by_address/${stakersClub.address}`, status: 200, body: {dao: stakersClub}});
+        await openComposer(page);
+        await add(page, "nominate-admin");
+
+        await page.getByTestId("nominee").fill("Stakers");
+        const result = page.getByTestId("nominee-result-4");
+        await expect(result).toContainText("Stakers club");
+        await expect(result).toContainText("Governed by stakers");
+        await result.click();
+        await expect(page.getByTestId("nominee-picked-name")).toHaveText("Stakers club");
+        await expect(page.getByTestId("nominee-dao-line")).toHaveText("Stakers club is a DAO: its voters will need to pass a proposal to accept.");
+        await expect(page.getByTestId("action-error")).toHaveCount(0);
+        await commit(page);
+        await expect(page.getByTestId("action-preview")).toContainText("Nominate");
     });
 
     test("a DAO with an admin is not offered the handover", async ({page, network}) => {
@@ -251,22 +274,52 @@ test.describe("accepting a nomination as this DAO", () => {
         await expect(stale).toBeDisabled();
         await expect(stale).toContainText("Accept: become the admin of Stakers club");
         await expect(stale.getByTestId("stale-pill")).toHaveText("Stale");
-        await expect(stale).toContainText("Out of date: Meadow DAO, the DAO that runs Stakers club, changed its admin after Founders was nominated. Meadow DAO has to nominate it again.");
+        await expect(stale).toContainText("Out of date: Meadow DAO, which runs Stakers club, changed its admin. Meadow DAO has to nominate again.");
         await expect(page.getByTestId("add-accept-nomination-4")).toHaveCount(0);
     });
 
-    test("a nomination that is still valid is offered and picks that DAO", async ({page, network}) => {
+    test("a nomination that is still valid is offered, and picking it adds its card at once", async ({page, network}) => {
         nominatedBy(network, "2");
         await openComposer(page);
         await page.getByTestId("add-action").click();
         await expect(page.getByTestId("add-accept-nomination-4")).toContainText("Accept: become the admin of Stakers club");
         await expect(page.getByTestId("stale-nomination-4")).toHaveCount(0);
         await page.getByTestId("add-accept-nomination-4").click();
-        await expect(page.getByTestId("accept-dao")).toHaveCount(0);
-        await expect(page.getByTestId("accept-text")).toContainText("Stakers club nominated Founders as its admin.");
-        await commit(page);
-        await expect(page.getByTestId("action-card-title")).toHaveText("Accept: become the admin of Stakers club");
+        await expect(page.getByTestId("action-editor")).toHaveCount(0);
+        await expect(page.getByTestId("action-card-title")).toHaveText("Become the admin of Stakers club");
+        await expect(page.getByTestId("action-preview")).toHaveText("Founders's proposals will act for Stakers club, its treasury included.");
+        await expect(page.getByTestId("action-edit")).toHaveCount(0);
         await expect(page.getByTestId("action-row")).not.toContainText("DAO 4");
+    });
+
+    test("the DAO page's notice: Propose accepting opens the composer with the accept action and the title", async ({page, network}) => {
+        nominatedBy(network, "2");
+        await installFakeKeplr(page, WALLET);
+        await page.goto("/dao/2");
+        await connectWallet(page);
+        const notice = page.getByTestId("nomination-notice-4");
+        await expect(notice).toContainText("Stakers club nominated Founders to run it");
+        await expect(notice.getByTestId("nomination-notice-pill")).toHaveText("Nominated");
+        await expect(notice).toContainText("Accepting needs a proposal.");
+        await expect(notice.getByTestId("nomination-notice-view")).toHaveAttribute("href", "/dao/4");
+        await notice.getByTestId("nomination-notice-propose").click();
+
+        await expect(page).toHaveURL(/\/dao\/2\/propose$/);
+        await expect(page.getByTestId("action-card-title")).toHaveText("Become the admin of Stakers club");
+        await expect(page.getByTestId("proposal-title")).toHaveValue("Accept the admin role of Stakers club");
+        await expect(page.getByText("Form prefilled to accept Stakers club's nomination. Review it and submit.")).toBeVisible();
+    });
+
+    test("the DAO page's notice of a stale nomination: the out-of-date line and View only", async ({page, network}) => {
+        nominatedBy(network, "3");
+        await installFakeKeplr(page, WALLET);
+        await page.goto("/dao/2");
+        await connectWallet(page);
+        const notice = page.getByTestId("nomination-notice-4");
+        await expect(notice.getByTestId("nomination-notice-pill")).toHaveText("Stale");
+        await expect(notice).toContainText("Out of date: Meadow DAO, which runs Stakers club, changed its admin. Meadow DAO has to nominate again.");
+        await expect(notice.getByTestId("nomination-notice-view")).toBeVisible();
+        await expect(notice.getByTestId("nomination-notice-propose")).toHaveCount(0);
     });
 });
 

@@ -24,6 +24,8 @@ interface Props {
     inputStyle?: InputProps;
     placeholder?: string;
     testId?: string;
+    /** Addresses never looked up (the DAO itself, its admin): the nominee check refuses them, and the field keeps them as typed. */
+    noLookup?: readonly string[];
 }
 
 /**
@@ -32,14 +34,15 @@ interface Props {
  * that its voters have to accept. Pasting any bze1… address still works, and with Scan down (or a Scan without the
  * search) the field is paste only. The form keeps only the address, so a draft or an edit shows the same thing.
  */
-export const NomineeField = ({value, onChange, inputStyle, placeholder = 'Search a DAO by name, or paste bze1…', testId = 'nominee'}: Props) => {
+export const NomineeField = ({value, onChange, inputStyle, placeholder = 'Search a DAO by name, or paste bze1…', testId = 'nominee', noLookup = []}: Props) => {
     const search = useContext(DaoSearchContext);
     const [typed, setTyped] = useState(value);
     const [term, setTerm] = useState('');
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const address = value.trim();
-    const picked = useAsync(search && looksLikeAddress(address) ? `dao:${address}` : null, () => search!.byAddress(address));
+    const lookup = !!search && /^bze1/i.test(address) && !noLookup.some((a) => a.toLowerCase() === address.toLowerCase());
+    const picked = useAsync(lookup ? `dao:${address}` : null, () => search!.byAddress(address));
     const query = term.trim();
     const results = useAsync(search && query.length >= MIN_SEARCH ? `q:${query}` : null, () => search!.search(query));
 

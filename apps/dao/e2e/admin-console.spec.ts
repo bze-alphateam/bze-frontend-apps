@@ -172,6 +172,8 @@ test.describe("run actions as the DAO", () => {
 test.describe("the handover", () => {
     test("nominate: the nominee is checked, the message shown, and the signature is refused here", async ({page, network}) => {
         adminRun(network);
+        // the nominee field asks the chain whether a pasted address is a DAO's
+        network.use("lcd", {path: `/bze/dao/dao_by_address/${NOMINEE}`, status: 404, body: NOT_A_DAO});
         await openConsole(page, WALLET);
 
         await page.getByTestId("nominee").fill("cosmos1nope");
@@ -185,6 +187,14 @@ test.describe("the handover", () => {
         await expect(page.getByTestId("nominate-panel")).toContainText("A person or a DAO. You stay admin until they accept.");
         await page.getByTestId("nominate-submit").click();
         await expect(page.getByTestId("action-error")).toBeVisible({timeout: 20_000});
+    });
+
+    test("a DAO nominee: the Pending line says its voters need to pass a proposal", async ({page, network}) => {
+        adminRun(network, {pending_admin: daoFour.body.dao.address, pending_admin_seq: "1"});
+        network.use("lcd", {path: `/bze/dao/dao_by_address/${daoFour.body.dao.address}`, status: 200, body: {dao: daoFour.body.dao}});
+        await openConsole(page, WALLET);
+
+        await expect(page.getByTestId("withdraw-nominee")).toHaveText("Stakers club (a DAO) was nominated. Waiting for Stakers club to accept: its voters need to pass a proposal.");
     });
 
     test("with a nomination pending it can be withdrawn, and neither a new one nor the handover to voters is offered", async ({page, network}) => {
@@ -300,6 +310,7 @@ test.describe("accept a nomination", () => {
 
 test("nominate, then accept as the nominee: two wallets, each stopping before the signature", async ({page, network}) => {
     adminRun(network);
+    network.use("lcd", {path: `/bze/dao/dao_by_address/${NOMINEE}`, status: 404, body: NOT_A_DAO});
     asWallet(network, NOMINEE);
     await openConsole(page, WALLET);
     await page.getByTestId("nominee").fill(NOMINEE);

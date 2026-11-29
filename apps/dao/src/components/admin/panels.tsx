@@ -234,7 +234,7 @@ export const HandOverCard = ({view, wallet, locked, onSend}: OpProps) => {
                     {!pending && (
                         <chakra.label display="flex" flexDirection="column" gap="8px" fontSize="14px" fontWeight="600" color="fg" minW="0">
                             New admin
-                            <NomineeField value={nominee} onChange={setNominee} inputStyle={{...field, fontSize: '14px', fontWeight: '500'}} />
+                            <NomineeField value={nominee} onChange={setNominee} inputStyle={{...field, fontSize: '14px', fontWeight: '500'}} noLookup={[dao.address, dao.admin]} />
                             <chakra.span fontSize="12px" fontWeight="400" color="hg.text.faint">A person or a DAO. You stay admin until they accept.</chakra.span>
                         </chakra.label>
                     )}

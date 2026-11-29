@@ -53,6 +53,8 @@ describe("the words", () => {
         expect(governedText("DAO_TYPE_STATIC_LIST")).toBe("Governed by a member list");
         expect(nomineeDaoLine("Hive Council")).toBe("Hive Council is a DAO: its voters will need to pass a proposal to accept.");
         expect(looksLikeAddress(" bze1abc")).toBe(true);
+        expect(looksLikeAddress("cosmos1nope")).toBe(true);
         expect(looksLikeAddress("hive")).toBe(false);
+        expect(looksLikeAddress("Hive Council")).toBe(false);
     });
 });

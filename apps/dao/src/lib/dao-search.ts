@@ -29,8 +29,11 @@ export function governedText(type: string): string {
     return type === 'stake' || type === 'DAO_TYPE_STAKE' ? 'Governed by stakers' : 'Governed by a member list';
 }
 
-/** Whether what was typed is meant as an address (pasted or typed): anything starting with bze1. */
-export const looksLikeAddress = (text: string): boolean => /^bze1/i.test(text.trim());
+/**
+ * Whether what was typed is meant as an address (pasted or typed), not a name to search: anything starting with
+ * bze1, or shaped like another chain's bech32 address (`cosmos1…`), which the nominee check then refuses.
+ */
+export const looksLikeAddress = (text: string): boolean => /^bze1/i.test(text.trim()) || /^[a-z]{2,12}1[a-z0-9]{3,}$/i.test(text.trim());
 
 /** The line under a picked DAO (F7): accepting needs its voters. */
 export const nomineeDaoLine = (name: string): string => `${name} is a DAO: its voters will need to pass a proposal to accept.`;
