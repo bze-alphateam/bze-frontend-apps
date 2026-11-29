@@ -5,13 +5,13 @@ import {buildNominateAdminMsg, daoTxOptions, prettyError, type TxLanding, type T
 import {OTHER, WALLET} from "@/test/composer-fixtures";
 import {adminPendingKey} from "@/lib/admin/pending";
 import type {SignAndSend} from "@/lib/dao-tx";
-import type {DraftStorage} from "@/lib/propose/draft";
+import type {KeyValueStorage} from "@/lib/browser-storage";
 import {useAdminFlow, type AdminFlowDeps} from "./useAdminFlow";
 
 const HASH = "AB".repeat(32);
 const MSGS: EncodeObject[] = [buildNominateAdminMsg({authority: WALLET, daoId: "4", nominee: OTHER})];
 
-const memory = (): DraftStorage & {data: Map<string, string>} => {
+const memory = (): KeyValueStorage & {data: Map<string, string>} => {
     const data = new Map<string, string>();
     return {data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v), removeItem: (k) => void data.delete(k)};
 };
@@ -49,7 +49,8 @@ describe("a simulation the chain refuses signs nothing and says why, in words", 
         await act(async () => { await hook.result.current.run("nominate", MSGS); });
 
         expect(sign).toHaveBeenCalledTimes(1);
-        expect(sign).toHaveBeenCalledWith(MSGS, expect.objectContaining({...daoTxOptions, toasts: false}));
+        expect(sign).toHaveBeenCalledWith(MSGS, expect.objectContaining(daoTxOptions));
+        expect(vi.mocked(sign).mock.calls[0][1]).not.toHaveProperty("toasts", false);
         const {state} = hook.result.current.flow;
         expect(state).toMatchObject({phase: "failed", kind: "nominate"});
         expect(state.phase === "failed" && state.error).toMatch(expected);

@@ -77,7 +77,7 @@ test.describe("a member of a free DAO", () => {
         await expect(page.getByTestId("cost-deposit").getByTestId("cost-full")).toHaveText("None");
         await expect(page.getByTestId("cost-cost").getByTestId("cost-full")).toHaveText("None");
         await expect(page.getByTestId("cost-back")).toHaveCount(0);
-        await expect(page.getByTestId("draft-note")).toHaveText("Draft saved on this device. It's cleared once the proposal is submitted.");
+        await expect(page.getByTestId("draft-note")).toHaveCount(0);
         await expect(page.getByTestId("submit-proposal")).toBeEnabled();
     });
 
@@ -199,31 +199,57 @@ test.describe("a member of a free DAO", () => {
         await expect(page.getByTestId("action-preview")).toContainText("1.5 TBZE to");
     });
 
-    test("an unsent draft survives a reload and can be discarded", async ({page}) => {
+    test("nothing is kept on the device: a reload starts a blank form", async ({page}) => {
         await page.goto("/dao/2/propose");
-        await page.getByTestId("proposal-title").fill("Keep me");
+        await page.getByTestId("proposal-title").fill("Forget me");
         await pick(page, "pay");
         await page.getByTestId("pay-amount").fill("7");
         await page.getByTestId("pay-to").fill(STRANGER);
         await page.getByTestId("action-commit").click();
+        await expect(page.getByTestId("action-row")).toHaveCount(1);
 
         await page.reload();
-        await expect(page.getByTestId("draft-restored")).toBeVisible();
-        await expect(page.getByTestId("proposal-title")).toHaveValue("Keep me");
-        await expect(page.getByTestId("action-preview")).toContainText("7 TBZE to");
-
-        await page.getByTestId("draft-discard").click();
         await expect(page.getByTestId("proposal-title")).toHaveValue("");
         await expect(page.getByTestId("action-row")).toHaveCount(0);
-        await page.reload();
         await expect(page.getByTestId("draft-restored")).toHaveCount(0);
+        await expect(page.getByTestId("draft-card")).toHaveCount(0);
     });
 
-    test("a corrupt draft is ignored", async ({page}) => {
-        await page.addInitScript(() => window.localStorage.setItem("bze-dao:proposal-draft:2", "{\"v\":1,\"title\":5,\"actions\":\"x\"}{"));
+    test("a draft saved by an older version of the page is ignored", async ({page}) => {
+        await page.addInitScript(() => window.localStorage.setItem("bze-dao:proposal-draft:2", JSON.stringify({v: 1, title: "Old draft", summary: "", expedited: false, actions: []})));
         await page.goto("/dao/2/propose");
         await expect(page.getByTestId("proposal-title")).toHaveValue("");
         await expect(page.getByTestId("draft-restored")).toHaveCount(0);
+    });
+
+    test("Clear all removes one action at once, and asks first for two or more", async ({page}) => {
+        await page.goto("/dao/2/propose");
+        await expect(page.getByTestId("actions-clear-all")).toHaveCount(0);
+        for (const amount of ["7", "8"]) {
+            await pick(page, "pay");
+            await page.getByTestId("pay-amount").fill(amount);
+            await page.getByTestId("pay-to").fill(STRANGER);
+            await page.getByTestId("action-commit").click();
+        }
+        await expect(page.getByTestId("action-row")).toHaveCount(2);
+
+        await page.getByTestId("actions-clear-all").click();
+        await expect(page.getByTestId("clear-all-confirm")).toContainText("Remove all 2 actions?");
+        await page.getByTestId("clear-all-keep").click();
+        await expect(page.getByTestId("action-row")).toHaveCount(2);
+
+        await page.getByTestId("actions-clear-all").click();
+        await page.getByTestId("clear-all-confirm-button").click();
+        await expect(page.getByTestId("action-row")).toHaveCount(0);
+        await expect(page.getByTestId("no-actions")).toBeVisible();
+
+        await pick(page, "pay");
+        await page.getByTestId("pay-amount").fill("1");
+        await page.getByTestId("pay-to").fill(STRANGER);
+        await page.getByTestId("action-commit").click();
+        await page.getByTestId("actions-clear-all").click();
+        await expect(page.getByTestId("clear-all-confirm")).toHaveCount(0);
+        await expect(page.getByTestId("action-row")).toHaveCount(0);
     });
 });
 
@@ -331,7 +357,7 @@ test.describe("on a phone (board I5)", () => {
         await expect(page.getByTestId("action-buttons")).toBeHidden();
     });
 
-    test("the short expedited line, the short cost values, and no footnotes or draft card", async ({page}) => {
+    test("the short expedited line, the short cost values, and no footnotes", async ({page}) => {
         // no wallet: a phone's header connects through its menu, and none of this needs one
         await page.goto("/dao/4/propose");
         await expect(page.getByTestId("expedite-explanation-phone")).toHaveText("1-day vote that can settle early.");
@@ -346,7 +372,6 @@ test.describe("on a phone (board I5)", () => {
 
         await expect(page.getByTestId("cost-note")).toBeHidden();
         await expect(page.getByTestId("proposal-slots")).toBeHidden();
-        await expect(page.getByTestId("draft-card")).toBeHidden();
         await expect(page.getByTestId("gate-wallet")).toBeVisible();
     });
 });

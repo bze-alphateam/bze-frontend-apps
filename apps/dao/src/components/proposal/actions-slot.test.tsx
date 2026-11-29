@@ -94,7 +94,8 @@ describe("the proposal's actions", () => {
         const [msgs, options] = txMock.mock.calls[0];
         expect(msgs).toHaveLength(1);
         expect(msgs[0].typeUrl).toBe("/bze.dao.MsgVote");
-        expect(options).toMatchObject({useDirectSign: true, abortOnSimulationError: true, toasts: false});
+        expect(options).toMatchObject({useDirectSign: true, abortOnSimulationError: true});
+        expect(options).not.toHaveProperty("toasts", false);
         // the transaction panel takes the dialog's place
         await waitFor(() => expect(screen.getByTestId("action-sent")).toHaveTextContent("Your vote is recorded."));
         expect(screen.queryByTestId("vote-confirm")).not.toBeInTheDocument();

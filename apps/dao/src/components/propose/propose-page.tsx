@@ -2,7 +2,7 @@
 
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import NextLink from 'next/link';
-import {usePathname, useRouter} from 'next/navigation';
+import {useRouter} from 'next/navigation';
 import {chakra, Flex} from '@chakra-ui/react';
 import {LuArrowLeft} from 'react-icons/lu';
 import {useChain} from '@interchain-kit/react';
@@ -18,18 +18,18 @@ import type {DaoSearchClient} from '@/lib/dao-search';
 import type {NominationChain} from '@/lib/admin/nomination';
 import {daoTabHref} from '@/lib/dao-tabs';
 import {loadDaoView, loadVotingPower, type DaoView, type DaoViewDeps, type Part} from '@/lib/dao-view-loader';
-import {availableActions, findAction} from '@/lib/actions/registry';
 import type {ActionDraft} from '@/lib/actions/types';
 import {composeProposal} from '@/lib/propose/compose';
 import {costRows, summarizeCost} from '@/lib/propose/cost';
 import {slotsLine} from '@/lib/propose/composer-text';
 import {dexSourceHref} from '@/lib/dao-voters';
 import {describeAll} from '@/lib/propose/describe';
-import {browserStorage, clearDraft, loadDraft, saveDraft} from '@/lib/propose/draft';
+import {browserStorage} from '@/lib/browser-storage';
+import {forgetLegacyDraft} from '@/lib/propose/pending';
 import {proposerStatus} from '@/lib/propose/eligibility';
 import {loadRelations, splitStaleNominations, type RelationDeps, type Relations} from '@/lib/propose/relations';
 import {
-    acceptPrefilledToast, acceptShortcutDraft, acceptShortcutOf, prefilledToast, shortcutDraft, shortcutInDraft, shortcutOf, type Shortcut,
+    acceptPrefilledToast, acceptShortcutDraft, composerLinkOf, prefilledToast, shortcutDraft, shortcutInDraft, withoutComposerLink, type ComposerLink, type Prefill, type Shortcut,
 } from '@/lib/propose/shortcuts';
 import {useCoinFormat} from '@/components/dao/page/use-coin-format';
 import {Unsupported} from '@/components/dao/unsupported';
@@ -38,58 +38,67 @@ import {DaoSearchProvider} from './nominee-field';
 import {useActionContext} from './use-action-context';
 import {Basics} from './basics';
 import {SizeMeter} from './review';
-import {SHORTCUT_NOTE, ShortcutApplied, ShortcutsBar} from './shortcuts-bar';
+import {ShortcutApplied, ShortcutsBar} from './shortcuts-bar';
 import {SubmitArea} from './submit-area';
+
+/** What the form opens with: a link's prefill, and which info toast that prefill gets. */
+interface Opening {
+    draft: Prefill | null;
+    prefilled: Shortcut | null;
+    accepted: string | null;
+}
 
 const newKey = (): string => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
-const Composer = ({deps, view, relations, wallet, sign}: {deps: DaoViewDeps; view: DaoView; relations: Relations; wallet: string | null; sign: SignAndBroadcast}) => {
+interface ComposerProps {
+    deps: DaoViewDeps;
+    view: DaoView;
+    relations: Relations;
+    wallet: string | null;
+    sign: SignAndBroadcast;
+    /** The shortcut or accept link the page was opened with, until it has filled the form once. */
+    link: ComposerLink | null;
+    /** The link has filled the form (or could not): the page forgets it and drops it from the URL. */
+    onLinkUsed: () => void;
+}
+
+const Composer = ({deps, view, relations, wallet, sign, link, onLinkUsed}: ComposerProps) => {
     const {dao, openProposals, sources} = view;
     const params = view.params.ok ? view.params.value : null;
     const router = useRouter();
-    const pathname = usePathname();
     const coins = useCoinFormat();
     const {toast} = useToast();
     const {getBalanceByDenom, isLoading: balancesLoading} = useBalances();
     const storage = useMemo(() => browserStorage(), []);
 
-    // a stale nomination is never offered to the actions (picker, accept form, restored draft): the picker only shows it greyed out
+    // a stale nomination is never offered to the actions (picker, accept form, accept link): the picker only shows it greyed out
     const {relations: usable, stale} = useMemo(() => splitStaleNominations(relations), [relations]);
     const ctx = useActionContext(view, usable);
 
-    // an unsent draft wins; with none, a shortcut link ("Request to join", "Leave", "Propose accepting") opens with its one action filled in
-    const [opening] = useState(() => {
-        const saved = loadDraft(storage, dao.id, (type) => !!findAction(type) && (!ctx || availableActions(dao, ctx).some((e) => e.id === type) || (type === 'accept-nomination' && ctx.incoming === null)), newKey, {
-            allowExpedite: dao.config.allow_expedite,
-            allowSummary: Number(params?.max_summary_len ?? '0') > 0,
-        });
-        const shortcut = typeof window === 'undefined' ? null : shortcutOf(window.location.search);
-        // "Propose accepting" names the nominating DAO; it only picks from the confirmed, not stale nominations
-        const accept = typeof window === 'undefined' || shortcut ? null : acceptShortcutOf(window.location.search);
-        const linked = shortcut !== null || accept !== null;
-        if (saved) return {draft: saved, restored: true, linked, prefilled: null, accepted: null};
+    // the form starts blank, or filled in by the link it was opened with ("Request to join", "Leave", "Propose accepting");
+    // nothing is kept on the device, so leaving the page and coming back starts again
+    const [opening] = useState<Opening>(() => {
+        if (link === null) return {draft: null, prefilled: null, accepted: null};
         // the same rule as the buttons: a DAO that cannot take a proposal now (no voters, full) gets no shortcut
         const blocked = wallet && params
             ? proposerStatus({dao, params, wallet, power: {ok: false}, openCount: openProposals.ok ? openProposals.value.length : null, sources})
             : null;
-        if (accept !== null) {
-            const draft = acceptShortcutDraft(accept, ctx?.incoming ?? null, newKey, blocked);
-            const name = draft ? ctx?.incoming?.find((n) => n.id === accept)?.name ?? null : null;
-            return {draft, restored: false, linked, prefilled: null, accepted: name};
+        if (link.kind === 'accept') {
+            // "Propose accepting" names the nominating DAO; it only picks from the confirmed, not stale nominations
+            const draft = acceptShortcutDraft(link.daoId, ctx?.incoming ?? null, newKey, blocked);
+            const name = draft ? ctx?.incoming?.find((n) => n.id === link.daoId)?.name ?? null : null;
+            return {draft, prefilled: null, accepted: name};
         }
-        const prefilled = shortcut ? shortcutDraft(shortcut, dao, wallet, newKey, blocked) : null;
-        return {draft: prefilled, restored: false, linked, prefilled: prefilled !== null ? shortcut : null, accepted: null};
+        const prefilled = shortcutDraft(link.shortcut, dao, wallet, newKey, blocked);
+        return {draft: prefilled, prefilled: prefilled !== null ? link.shortcut : null, accepted: null};
     });
-    const restored = opening.restored ? opening.draft : null;
 
     const [title, setTitle] = useState(opening.draft?.title ?? '');
     const [summary, setSummary] = useState(opening.draft?.summary ?? '');
     const [expedited, setExpedited] = useState(opening.draft?.expedited ?? false);
     const [drafts, setDrafts] = useState<ActionDraft[]>(opening.draft?.actions ?? []);
-    const [notice, setNotice] = useState(restored !== null);
     // a form card the user has not added yet: its action is not in the proposal, so nothing is sent while it is open
     const [formOpen, setFormOpen] = useState(false);
-    const finished = useRef(false);
     const {state, submit, check, allowResubmit} = useProposalSubmit({sign, daoId: dao.id, storage, getTxLanding, fetchTxEvents: getTxEvents});
 
     const power = useAsync<Part<DaoVotingPowerResponse | null>>(
@@ -118,18 +127,20 @@ const Composer = ({deps, view, relations, wallet, sign}: {deps: DaoViewDeps; vie
         })
         : null;
 
-    const onDone = useCallback(() => {
-        finished.current = true;
-        clearDraft(storage, dao.id);
-    }, [storage, dao.id]);
-    useProposalRedirect(state, router.push, onDone);
+    useProposalRedirect(state, router.push);
 
-    // the link has done its work: drop the query so a reload shows the saved draft, not a fresh shortcut
+    // a draft an older version of the page saved is never restored: it is deleted
     useEffect(() => {
-        if (opening.linked) router.replace(pathname);
-    }, [opening.linked, router, pathname]);
+        forgetLegacyDraft(storage, dao.id);
+    }, [storage, dao.id]);
 
-    // a shortcut link that filled the form says so, once per load (a restored draft never does)
+    // the link has done its work: it never fills the form again, after a remount, a reload or a return to the page
+    const linked = link !== null;
+    useEffect(() => {
+        if (linked) onLinkUsed();
+    }, [linked, onLinkUsed]);
+
+    // a shortcut link that filled the form says so, once per load
     const linkToastShown = useRef(false);
     useEffect(() => {
         if ((opening.prefilled === null && opening.accepted === null) || linkToastShown.current) return;
@@ -137,21 +148,7 @@ const Composer = ({deps, view, relations, wallet, sign}: {deps: DaoViewDeps; vie
         toast.info(opening.accepted !== null ? acceptPrefilledToast(opening.accepted) : prefilledToast(opening.prefilled!, dao.name));
     }, [opening.prefilled, opening.accepted, dao.name, toast]);
 
-    useEffect(() => {
-        if (finished.current) return;
-        saveDraft(storage, dao.id, {title, summary, expedited, actions: drafts});
-    }, [storage, dao.id, title, summary, expedited, drafts]);
-
-    const discard = useCallback(() => {
-        clearDraft(storage, dao.id);
-        setTitle('');
-        setSummary('');
-        setExpedited(false);
-        setDrafts([]);
-        setNotice(false);
-    }, [storage, dao.id]);
-
-    // "Prefilled" while the wallet's own members change is in the list (from a link, a button or a restored draft): removing it offers the button again
+    // "Prefilled" while the wallet's own members change is in the list (from a link or a button): removing it offers the button again
     const applied = shortcutInDraft(drafts, wallet);
     const maxActions = Number(params?.max_msgs_per_proposal ?? '0');
     const full = drafts.length >= maxActions;
@@ -218,7 +215,6 @@ const Composer = ({deps, view, relations, wallet, sign}: {deps: DaoViewDeps; vie
                             staleNominations={stale}
                             onEditing={setFormOpen}
                         />
-                        {applied !== null && <chakra.span fontSize="12px" lineHeight="1.5" color="hg.text.faint" data-testid="shortcut-note">{SHORTCUT_NOTE[applied]}</chakra.span>}
                         <SizeMeter size={composition.size} max={composition.maxBytes} count={drafts.length} maxActions={maxActions} />
                     </Flex>
                 </chakra.section>
@@ -243,16 +239,6 @@ const Composer = ({deps, view, relations, wallet, sign}: {deps: DaoViewDeps; vie
                     onCheck={check}
                     onAllowResubmit={allowResubmit}
                 />
-                <chakra.section bg="hg.card" borderWidth="1px" borderColor="hg.hairline" borderRadius="16px" px="16px" py="14px" display={{base: notice ? 'flex' : 'none', md: 'flex'}} flexDirection="column" gap="8px" data-testid="draft-card">
-                    {notice ? (
-                        <Flex gap="4px 10px" align="center" wrap="wrap" fontSize="12px" lineHeight="1.5" color="hg.text.faint" data-testid="draft-restored">
-                            <span>{opening.linked ? 'Your unsent draft for this DAO was restored, so the shortcut you followed was not applied. Discard the draft to start from the shortcut.' : 'Your unsent draft for this DAO was restored.'}</span>
-                            <chakra.button type="button" color="hg.link" fontWeight="600" cursor="pointer" onClick={discard} data-testid="draft-discard">Discard it</chakra.button>
-                        </Flex>
-                    ) : (
-                        <chakra.span fontSize="12px" lineHeight="1.5" color="hg.text.faint" data-testid="draft-note">Draft saved on this device. It&apos;s cleared once the proposal is submitted.</chakra.span>
-                    )}
-                </chakra.section>
             </Flex>
         </Flex>
     );
@@ -273,11 +259,21 @@ export const ProposePage = ({id, deps = liveDaoViewDeps, relationDeps = liveRela
     const [reload, setReload] = useState(0);
     const result = useAsync(`${id}:${reload}`, () => loadDaoView(deps, id));
     const data = result.data;
-    // what the actions need to know about the DAO's relations is read before the composer opens: a saved draft is checked against it once
+    // what the actions need to know about the DAO's relations is read before the composer opens: an accept link is checked against it once
     const dao = data?.state === 'ok' ? data.view.dao : null;
     const relations = useAsync(dao ? `${id}:${reload}:relations` : null, () => loadRelations(relationDeps, dao!, nominationChain));
+    // the link is read from the URL until it has filled the form once, then forgotten: clearing the form keeps it clear.
+    // It is read on render, not at mount: after a client-side navigation the new URL is only in place once that commits.
+    const [linkUsed, setLinkUsed] = useState(false);
+    const link: ComposerLink | null = linkUsed || typeof window === 'undefined' ? null : composerLinkOf(window.location.search);
+    const onLinkUsed = useCallback(() => {
+        setLinkUsed(true);
+        // the History API keeps Next's router in step without a navigation, so the form is not reloaded; the state
+        // must be null (Next skips a call that carries its own state)
+        window.history.replaceState(null, '', `${window.location.pathname}${withoutComposerLink(window.location.search)}${window.location.hash}`);
+    }, []);
     // a shortcut link (join / leave / accept) waits for a wallet: it prepares a proposal that wallet submits
-    const waitingForWallet = !address && typeof window !== 'undefined' && (shortcutOf(window.location.search) !== null || acceptShortcutOf(window.location.search) !== null);
+    const waitingForWallet = !address && link !== null;
 
     return (
         <DaoSearchProvider value={daoSearch}>
@@ -317,7 +313,7 @@ export const ProposePage = ({id, deps = liveDaoViewDeps, relationDeps = liveRela
                 )}
                 {data?.state === 'ok' && !relations.loading && (waitingForWallet
                     ? <div data-testid="shortcut-needs-wallet"><PageState kind="empty" title="Connect your wallet" description="Connect a wallet to open the proposal this link prepares for you." /></div>
-                    : <Composer deps={deps} view={data.view} relations={relations.data ?? {subDaos: null, incoming: null, sources: null}} wallet={address ?? null} sign={tx} />)}
+                    : <Composer deps={deps} view={data.view} relations={relations.data ?? {subDaos: null, incoming: null, sources: null}} wallet={address ?? null} sign={tx} link={link} onLinkUsed={onLinkUsed} />)}
             </Flex>
         </PageContainer>
         </DaoSearchProvider>

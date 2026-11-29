@@ -2,14 +2,14 @@ import {describe, expect, it, vi} from "vitest";
 import {act, renderHook} from "@testing-library/react";
 import type {TxFailureDetails, TxOptions, TxSuccessResponse} from "@bze/bze-ui-kit";
 import {daoTxOptions} from "@bze/bze-ui-kit";
-import type {DraftStorage} from "@/lib/propose/draft";
+import type {KeyValueStorage} from "@/lib/browser-storage";
 import {pendingKey, loadPending} from "@/lib/propose/pending";
 import {useProposalSubmit, type ProposalSubmitDeps, type SignAndBroadcast} from "./useProposalSubmit";
 
 const MSG = {typeUrl: "/bze.dao.MsgSubmitProposal", value: {}};
 const HASH = "A".repeat(64);
 
-const memory = (): DraftStorage & {data: Map<string, string>} => {
+const memory = (): KeyValueStorage & {data: Map<string, string>} => {
     const data = new Map<string, string>();
     return {data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v), removeItem: (k) => void data.delete(k)};
 };
@@ -28,14 +28,16 @@ const signer = (run: (o: TxOptions) => void | Promise<void>): SignAndBroadcast &
 const refuse = (message: string, details: TxFailureDetails) => signer((o) => o.onFailure?.(message, details));
 
 describe("useProposalSubmit", () => {
-    it("signs one message with direct signing, the simulation required and no toasts", async () => {
+    it("signs one message with direct signing, the simulation required and the usual transaction toasts", async () => {
         const sign = signer((o) => o.onSuccess?.({height: 5, txhash: "AB", code: 0}));
         const {result} = renderHook(() => useIt(sign));
         await act(async () => { await result.current.submit(MSG); });
         expect(sign).toHaveBeenCalledTimes(1);
         const [msgs, options] = sign.mock.calls[0];
         expect(msgs).toEqual([MSG]);
-        expect(options).toMatchObject({...daoTxOptions, toasts: false});
+        expect(options).toMatchObject(daoTxOptions);
+        // ui-kit shows its pending, success and failure toasts, as in every other app
+        expect(options).not.toHaveProperty("toasts", false);
     });
 
     it("done: the proposal id comes from the EventProposalSubmitted event", async () => {

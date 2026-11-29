@@ -14,10 +14,11 @@ const failing = (error: string, details: TxFailureDetails, hash?: string) => fak
 });
 
 describe("sendDaoTx", () => {
-    it("always signs direct and aborts on a simulation error, with the toasts off", async () => {
+    it("always signs direct and aborts on a simulation error, with the usual transaction toasts", async () => {
         const {tx} = fake((o) => { o.onSuccess?.({height: 1, txhash: "H1", code: 0}); return true; });
         await sendDaoTx(tx, MSGS);
-        expect(tx).toHaveBeenCalledWith(MSGS, expect.objectContaining({...daoTxOptions, toasts: false}));
+        expect(tx).toHaveBeenCalledWith(MSGS, expect.objectContaining(daoTxOptions));
+        expect(vi.mocked(tx).mock.calls[0][1]).not.toHaveProperty("toasts", false);
     });
 
     it("returns the hash of a transaction the chain accepted", async () => {
@@ -48,6 +49,11 @@ describe("sendDaoTx", () => {
     it("an error after the broadcast without a chain verdict is unconfirmed too", async () => {
         const {tx} = failing("socket closed", {stage: "chain", txHash: "H4"}, "H4");
         expect(await sendDaoTx(tx, MSGS)).toMatchObject({unconfirmed: true, txHash: "H4"});
+    });
+
+    it("a check before the wallet opens that only toasts its reason (no wallet, a paused message) is not sent", async () => {
+        const {tx} = fake(() => false);
+        expect(await sendDaoTx(tx, MSGS)).toEqual({ok: false, stage: "prepare", error: "The transaction was not sent.", txHash: undefined, unconfirmed: false});
     });
 
     it("a tx that throws after the broadcast is unconfirmed; before it, not", async () => {

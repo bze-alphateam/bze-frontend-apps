@@ -1,8 +1,8 @@
 import {describe, expect, it} from "vitest";
-import type {DraftStorage} from "./draft";
-import {clearPending, clearPendingAt, loadPending, loadPendingAt, pendingKey, readProposalId, savePending, savePendingAt} from "./pending";
+import type {KeyValueStorage} from "@/lib/browser-storage";
+import {clearPending, clearPendingAt, forgetLegacyDraft, loadPending, loadPendingAt, pendingKey, readProposalId, savePending, savePendingAt} from "./pending";
 
-const memory = (): DraftStorage & {data: Map<string, string>} => {
+const memory = (): KeyValueStorage & {data: Map<string, string>} => {
     const data = new Map<string, string>();
     return {data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v), removeItem: (k) => void data.delete(k)};
 };
@@ -32,7 +32,7 @@ describe("the pending transaction of a DAO", () => {
     });
 
     it("storage that throws, or none, never breaks the page", () => {
-        const broken: DraftStorage = {getItem: () => { throw new Error("x"); }, setItem: () => { throw new Error("x"); }, removeItem: () => { throw new Error("x"); }};
+        const broken: KeyValueStorage = {getItem: () => { throw new Error("x"); }, setItem: () => { throw new Error("x"); }, removeItem: () => { throw new Error("x"); }};
         expect(() => savePending(broken, "4", HASH)).not.toThrow();
         expect(() => clearPending(broken, "4")).not.toThrow();
         expect(loadPending(broken, "4")).toBeNull();
@@ -68,5 +68,22 @@ describe("readProposalId", () => {
         expect(await readProposalId({}, HASH, async () => event)).toBe("8");
         expect(await readProposalId({}, HASH, async () => { throw new Error("down"); })).toBeNull();
         expect(await readProposalId({}, HASH, async () => [])).toBeNull();
+    });
+});
+
+describe("forgetLegacyDraft", () => {
+    it("deletes only the old draft key of that DAO, never the pending lock or another DAO's", () => {
+        const s = memory();
+        s.setItem("bze-dao:proposal-draft:4", "{}");
+        s.setItem("bze-dao:proposal-draft:4:pending", "lock");
+        s.setItem("bze-dao:proposal-draft:40", "{}");
+        forgetLegacyDraft(s, "4");
+        expect([...s.data.keys()].sort()).toEqual(["bze-dao:proposal-draft:40", "bze-dao:proposal-draft:4:pending"]);
+    });
+
+    it("storage that throws, or none, is left as it is", () => {
+        const broken: KeyValueStorage = {getItem: () => { throw new Error("x"); }, setItem: () => { throw new Error("x"); }, removeItem: () => { throw new Error("x"); }};
+        expect(() => forgetLegacyDraft(broken, "4")).not.toThrow();
+        expect(() => forgetLegacyDraft(null, "4")).not.toThrow();
     });
 });

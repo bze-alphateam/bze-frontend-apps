@@ -1,8 +1,8 @@
 import {describe, expect, it} from "vitest";
-import type {DraftStorage} from "@/lib/propose/draft";
+import type {KeyValueStorage} from "@/lib/browser-storage";
 import {adminPendingKey, clearAdminPending, loadAdminPending, saveAdminPending} from "./pending";
 
-const memory = (): DraftStorage & {data: Map<string, string>} => {
+const memory = (): KeyValueStorage & {data: Map<string, string>} => {
     const data = new Map<string, string>();
     return {data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v), removeItem: (k) => void data.delete(k)};
 };
@@ -44,7 +44,7 @@ describe("the console's pending transaction", () => {
 
     it("storage that is missing or throws never breaks the page", () => {
         expect(loadAdminPending(null, "4", "bze1abc")).toBeNull();
-        const broken: DraftStorage = {getItem: () => { throw new Error("x"); }, setItem: () => { throw new Error("x"); }, removeItem: () => { throw new Error("x"); }};
+        const broken: KeyValueStorage = {getItem: () => { throw new Error("x"); }, setItem: () => { throw new Error("x"); }, removeItem: () => { throw new Error("x"); }};
         expect(() => saveAdminPending(broken, "4", "bze1abc", HASH, "accept")).not.toThrow();
         expect(loadAdminPending(broken, "4", "bze1abc")).toBeNull();
     });

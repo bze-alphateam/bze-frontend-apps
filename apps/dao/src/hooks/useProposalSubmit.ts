@@ -2,7 +2,7 @@ import {useCallback, useRef, useState} from 'react';
 import type {EncodeObject} from '@bze/bzejs/types';
 import {daoTxOptions} from '@bze/bze-ui-kit';
 import type {TxLanding, TxOptions} from '@bze/bze-ui-kit';
-import type {DraftStorage} from '@/lib/propose/draft';
+import type {KeyValueStorage} from '@/lib/browser-storage';
 import {clearPending, loadPending, readProposalId, savePending, type FetchTxEvents} from '@/lib/propose/pending';
 import {proposalIdFromTx} from '@/lib/propose/submit-result';
 
@@ -26,7 +26,7 @@ export interface ProposalSubmitDeps {
     sign: SignAndBroadcast;
     daoId: string;
     /** Where an unconfirmed hash is remembered across a reload (null: only this page remembers it). */
-    storage: DraftStorage | null;
+    storage: KeyValueStorage | null;
     /** Where a broadcast transaction stands, from the node. */
     getTxLanding: (txHash: string) => Promise<TxLanding>;
     /** The events of a transaction, to read the new proposal's id when the response carries none. */
@@ -39,7 +39,7 @@ const RESTORED = 'A transaction you sent for this DAO was not confirmed. It may 
 
 /**
  * Sends one MsgSubmitProposal and tracks where it stands. Direct signing with the simulation required
- * (`daoTxOptions`): a proposal the chain would refuse (1118 not a voter, 1119 no voters, 1120 too many
+ * (`daoTxOptions`) and ui-kit's transaction toasts, as in every other app: a proposal the chain would refuse (1118 not a voter, 1119 no voters, 1120 too many
  * open, 1121 expedited not allowed, a payment from nowhere) is reported with the chain's reason and
  * nothing is signed. After a broadcast the outcome can be unknown (a confirmation timeout): the state
  * is `unconfirmed`, with the hash, which is also kept in storage, so a slow block or a reload never turns
@@ -76,7 +76,6 @@ export function useProposalSubmit({sign, daoId, storage, getTxLanding, fetchTxEv
         try {
             await sign([msg], {
                 ...daoTxOptions,
-                toasts: false,
                 onBroadcast: (txHash) => {
                     seen.hash = txHash;
                     savePending(storage, daoId, txHash);
