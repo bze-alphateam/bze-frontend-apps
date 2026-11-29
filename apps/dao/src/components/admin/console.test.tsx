@@ -125,7 +125,7 @@ describe("a wallet that disconnects", () => {
         const props = {view, relations: noRelations, flowWallet: WALLET, nominationChain: chainOf(), refresh: async () => "ok" as const, fingerprint: () => "x", lookupTx: async (): Promise<TxLanding> => "notfound"};
         const {rerender} = render(<ChakraProvider value={defaultSystem}><Console {...props} wallet={WALLET} /></ChakraProvider>);
         await userEvent.click(screen.getByTestId("handover-understood"));
-        fireEvent.change(screen.getByTestId("handover-confirm"), {target: {value: "Founders"}});
+        fireEvent.change(screen.getByTestId("handover-confirm"), {target: {value: "confirm"}});
         await userEvent.click(screen.getByTestId("handover-submit"));
         await waitFor(() => expect(screen.getByTestId("action-error")).toBeInTheDocument());
 
@@ -334,13 +334,15 @@ describe("nominate, withdraw, hand over", () => {
         expect(screen.getByTestId("handover-submit")).toHaveTextContent("Hand to its voters");
 
         expect(screen.getByTestId("handover-voters")).toHaveTextContent("Its voters can vote: 2 members ✓ (the chain refuses a DAO nobody can vote in).");
-        // the name typed but the box not ticked, then the box ticked but a wrong name: neither is enough
-        fireEvent.change(screen.getByTestId("handover-confirm"), {target: {value: "Founders"}});
+        expect(screen.getByText('Type "confirm" to hand it over')).toBeInTheDocument();
+        expect(screen.getByTestId("handover-confirm")).toHaveAttribute("placeholder", "confirm");
+        // the word typed but the box not ticked, then the box ticked but the wrong word: neither is enough
+        fireEvent.change(screen.getByTestId("handover-confirm"), {target: {value: "confirm"}});
         expect(screen.getByTestId("handover-submit")).toBeDisabled();
         await userEvent.click(screen.getByTestId("handover-understood"));
-        fireEvent.change(screen.getByTestId("handover-confirm"), {target: {value: "Founder"}});
+        fireEvent.change(screen.getByTestId("handover-confirm"), {target: {value: "Founders"}});
         expect(screen.getByTestId("handover-submit")).toBeDisabled();
-        fireEvent.change(screen.getByTestId("handover-confirm"), {target: {value: " Founders "}});
+        fireEvent.change(screen.getByTestId("handover-confirm"), {target: {value: " Confirm "}});
         await userEvent.click(screen.getByTestId("handover-submit"));
 
         const [msgs] = txMock.mock.calls[0];

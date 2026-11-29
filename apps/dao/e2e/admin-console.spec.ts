@@ -207,9 +207,9 @@ test.describe("the handover", () => {
         await expect(page.getByTestId("handover-voters")).toContainText("2 members ✓");
         await expect(page.getByTestId("handover-submit")).toBeDisabled();
         await page.getByTestId("handover-understood").check();
-        await page.getByTestId("handover-confirm").fill("Founder");
-        await expect(page.getByTestId("handover-submit")).toBeDisabled();
         await page.getByTestId("handover-confirm").fill("Founders");
+        await expect(page.getByTestId("handover-submit")).toBeDisabled();
+        await page.getByTestId("handover-confirm").fill("confirm");
         await expect(page.getByTestId("handover-submit")).toBeEnabled();
         await page.getByTestId("handover-submit").click();
         await expect(page.getByTestId("action-error")).toBeVisible({timeout: 20_000});

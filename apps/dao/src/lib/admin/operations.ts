@@ -36,8 +36,8 @@ export function handOverBlocked(dao: Pick<Dao, 'name' | 'type' | 'members' | 'el
 }
 
 /**
- * What it takes to hand the DAO to its voters: the box ticked and the DAO's name typed (as it is, spaces at the
- * ends aside), so it cannot be a stray click.
+ * What it takes to hand the DAO to its voters: the box ticked and the word "confirm" typed (any case, spaces at
+ * the ends aside), so it cannot be a stray click.
  */
-export const handOverConfirmed = (dao: Pick<Dao, 'name'>, typedName: string, understood: boolean): boolean =>
-    understood && typedName.trim() !== '' && typedName.trim() === dao.name.trim();
+export const handOverConfirmed = (typed: string, understood: boolean): boolean =>
+    understood && typed.trim().toLowerCase() === 'confirm';
