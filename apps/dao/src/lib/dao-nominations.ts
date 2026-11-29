@@ -51,3 +51,6 @@ export async function loadNominationNotices(deps: NominationNoticeDeps, dao: Pic
 
 /** The notice's title (D2): "<X> nominated <Y> to run it". */
 export const noticeTitle = (nominating: string, nominee: string): string => `${nominating} nominated ${nominee} to run it`;
+
+/** The nominator's side when the nominee is a DAO (F7, G1): it accepts only once its voters pass a proposal. */
+export const waitingForDaoText = (nominee: string): string => `Waiting for ${nominee} to accept: its voters need to pass a proposal.`;

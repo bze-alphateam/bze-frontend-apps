@@ -16,6 +16,7 @@ import {composeAdminActions} from '@/lib/actions/sub-dao';
 import {findAction} from '@/lib/actions/registry';
 import type {ActionDraft} from '@/lib/actions/types';
 import {isNominationStale, type NominationChain} from '@/lib/admin/nomination';
+import {waitingForDaoText} from '@/lib/dao-nominations';
 import {handOverBlocked, handOverConfirmed, nominateBlocked, withdrawBlocked} from '@/lib/admin/operations';
 import {consoleAddress, handOverLine, heroLine, reviewLine, runLabel, type Segment} from '@/lib/admin/review';
 import type {DaoView} from '@/lib/dao-view-loader';
@@ -219,6 +220,8 @@ export const HandOverCard = ({view, wallet, locked, onSend}: OpProps) => {
     const pending = withdrawBlocked(dao) === undefined;
     const withdrawMsg = pending ? buildWithdrawAdminNominationMsg({authority: wallet, daoId: dao.id}) : null;
     const withdrawUnreadable = withdrawMsg !== null && unreadableOf(withdrawMsg, view, coins.exact);
+    // G1: a DAO nominee accepts only once its voters pass a proposal
+    const nomineeDao = pending ? view.knownDaos.get(dao.pending_admin) : undefined;
 
     return (
         <Card testId="hand-over-card" label="Hand over">
@@ -257,10 +260,17 @@ export const HandOverCard = ({view, wallet, locked, onSend}: OpProps) => {
                     <Flex direction="column" gap="10px" minW="0" data-testid="withdraw-panel">
                         <Eyebrow>Pending</Eyebrow>
                         <Notice status="warning">
-                            <span data-testid="withdraw-nominee">
-                                <chakra.strong color="fg" title={dao.pending_admin}>{consoleAddress(dao.pending_admin)}</chakra.strong>
-                                {" was nominated. They haven't accepted yet."}
-                            </span>
+                            {nomineeDao ? (
+                                <span data-testid="withdraw-nominee">
+                                    <chakra.strong color="fg" title={dao.pending_admin}>{nomineeDao.name}</chakra.strong>
+                                    {` (a DAO) was nominated. ${waitingForDaoText(nomineeDao.name)}`}
+                                </span>
+                            ) : (
+                                <span data-testid="withdraw-nominee">
+                                    <chakra.strong color="fg" title={dao.pending_admin}>{consoleAddress(dao.pending_admin)}</chakra.strong>
+                                    {" was nominated. They haven't accepted yet."}
+                                </span>
+                            )}
                         </Notice>
                         {withdrawUnreadable && <chakra.p m="0" fontSize="13px" color="hg.danger.text" role="alert">{UNREADABLE}</chakra.p>}
                         <div>
