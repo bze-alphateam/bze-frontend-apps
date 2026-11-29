@@ -78,7 +78,7 @@ describe("forgetLegacyDraft", () => {
         s.setItem("bze-dao:proposal-draft:4:pending", "lock");
         s.setItem("bze-dao:proposal-draft:40", "{}");
         forgetLegacyDraft(s, "4");
-        expect([...s.data.keys()].sort()).toEqual(["bze-dao:proposal-draft:4:pending", "bze-dao:proposal-draft:40"]);
+        expect([...s.data.keys()].sort()).toEqual(["bze-dao:proposal-draft:40", "bze-dao:proposal-draft:4:pending"]);
     });
 
     it("storage that throws, or none, is left as it is", () => {
