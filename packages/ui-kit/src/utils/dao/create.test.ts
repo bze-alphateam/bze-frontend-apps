@@ -23,6 +23,11 @@ import {
     rulesToConfig,
     validateCreateDaoStep,
     validMembers,
+    initialSubDaoDraft,
+    rulesPresetName,
+    subDaoArgsFromDraft,
+    validateSubDaoStep,
+    withoutVotersDeposit,
     type CreateDaoContext,
     type CreateDaoDraft,
 } from './create'
@@ -346,5 +351,55 @@ describe('creation fee text', () => {
     it('another native-like fee token has no transfer-fee note', () => {
         const t = daoCreationFeeText({fee, destination: 'burner', txFeeDenom: 'ibc/ABC', decimalsOf: c.decimalsOf, tickerOf: () => 'ATOM'})
         expect(t.transferFeeNote).toBeUndefined()
+    })
+})
+
+describe('a SubDAO draft', () => {
+    const PARENT = addr(9)
+    const sub = (over: Partial<CreateDaoDraft> = {}) => ({...initialSubDaoDraft({parent: PARENT}), name: 'Bounty Board', ...over})
+    const subCtx = ctx({creator: PARENT})
+
+    it('starts with no member (the parent is not one), the parent as admin, and a Stakers SubDAO with no voters', () => {
+        const d = initialSubDaoDraft({parent: PARENT})
+        expect(d.membersText).toBe('')
+        expect(adminOf(d, PARENT)).toBe(PARENT)
+        expect(d.votersLater).toBe(true)
+    })
+
+    it('a Stakers SubDAO with no voters needs no reward; picking them needs one; a member list needs a member', () => {
+        expect(validateSubDaoStep('voters', sub({type: 'DAO_TYPE_STAKE'}), subCtx)).toBeUndefined()
+        expect(validateSubDaoStep('voters', sub({type: 'DAO_TYPE_STAKE', votersLater: false}), subCtx)).toBe('Pick at least one staking reward, or choose "None yet".')
+        expect(validateSubDaoStep('voters', sub({type: 'DAO_TYPE_STAKE', votersLater: false, electorate: {sr_ids: ['1'], dr_denom: ''}}), subCtx)).toBeUndefined()
+        expect(validateSubDaoStep('voters', sub(), subCtx)).toBe('Add at least one member.')
+        expect(validateSubDaoStep('admin', sub(), subCtx)).toBeUndefined()
+    })
+
+    it('builds creator = admin = the parent, sending no electorate while it has no voters', () => {
+        const built = subDaoArgsFromDraft(sub({type: 'DAO_TYPE_STAKE', electorate: {sr_ids: ['1'], dr_denom: ''}}), subCtx)
+        expect(built).toMatchObject({args: {creator: PARENT, admin: PARENT, type: 'DAO_TYPE_STAKE', members: [], electorate: {sr_ids: [], dr_denom: ''}}})
+        expect(subDaoArgsFromDraft(sub(), subCtx)).toEqual({error: 'Add at least one member.'})
+        expect(subDaoArgsFromDraft(sub({membersText: addr(3)}), subCtx)).toMatchObject({args: {type: 'DAO_TYPE_STATIC_LIST', members: [addr(3)], electorate: null}})
+    })
+
+    it('with no voters the Token community preset asks no deposit (and keeps an edited one)', () => {
+        const withDeposit = sub({type: 'DAO_TYPE_STAKE', presetId: 'token-community', rules: presetRules('token-community', 'factory/bze1x/honey')})
+        expect(withoutVotersDeposit(withDeposit).rules).toMatchObject({depositAmount: '', depositDenom: ''})
+        expect(withoutVotersDeposit({...withDeposit, votersLater: false}).rules.depositAmount).toBe('1000')
+        expect(withoutVotersDeposit({...withDeposit, presetId: 'custom'}).rules.depositAmount).toBe('1000')
+    })
+})
+
+describe('rulesPresetName', () => {
+    it.each([['small-council', 'Small council'], ['simple-majority', 'Simple majority'], ['token-community', 'Token community']] as const)('names the %s preset', (id, name) => {
+        const r = rulesToConfig(presetRules(id, 'factory/bze1x/honey'), ctx())
+        if (!('config' in r)) throw new Error(r.error)
+        expect(rulesPresetName(r.config)).toBe(name)
+    })
+
+    it('anything else is Custom rules, and an unreadable period never throws', () => {
+        const r = rulesToConfig({...presetRules('simple-majority'), votingDays: '5'}, ctx())
+        if (!('config' in r)) throw new Error(r.error)
+        expect(rulesPresetName(r.config)).toBe('Custom rules')
+        expect(rulesPresetName({...r.config, voting_period: 'soon'})).toBe('Custom rules')
     })
 })

@@ -7,15 +7,15 @@ import {toBech32} from '@interchainjs/encoding'
 import {RECORDED_PARAMS} from '../../query/dao.fixtures'
 import type {DaoStakeSource} from '../../utils/dao/create-sources'
 import type {CreateDaoTx} from '../../hooks/useCreateDao'
-import {CreateDaoFlow, type CreateDaoFlowProps} from './create-dao-flow'
+import {CreateDaoFlow, type CreateDaoFlowProps, type SubDaoMode} from './create-dao-flow'
 
 const addr = (n: number) => toBech32('bze', new Uint8Array(20).fill(n))
 const CREATOR = addr(1)
 
 // The wallet, assets and fee hooks are fed directly; the chain reads go through `services`.
-const {txMock} = vi.hoisted(() => ({txMock: {current: undefined as unknown as CreateDaoTx}}))
+const {txMock, chain} = vi.hoisted(() => ({txMock: {current: undefined as unknown as CreateDaoTx}, chain: {address: undefined as string | undefined}}))
 
-vi.mock('@interchain-kit/react', () => ({useChain: () => ({address: CREATOR})}))
+vi.mock('@interchain-kit/react', () => ({useChain: () => ({address: chain.address ?? CREATOR})}))
 vi.mock('../../hooks/useAssets', () => ({
     useAssets: () => ({denomTicker: (d: string) => (d === 'ubze' ? 'BZE' : d.split('/').pop()!.toUpperCase()), denomDecimals: () => 6}),
 }))
@@ -56,6 +56,7 @@ const current = () => document.querySelector('[data-state="current"]')!.getAttri
 beforeEach(() => {
     cleanup()
     txMock.current = vi.fn(async () => true)
+    chain.address = undefined
 })
 
 describe('CreateDaoFlow with a locked type and staking token', () => {
@@ -148,5 +149,161 @@ describe('creating', () => {
         await toReview({onCreated})
         fireEvent.click(screen.getByRole('button', {name: /Create DAO/}))
         await waitFor(() => expect(onCreated).toHaveBeenCalledWith({id: '9', address: 'bze1d', txHash: 'ABC'}))
+    })
+})
+
+describe('the SubDAO mode', () => {
+    const PARENT = addr(7)
+    const MEMBER = addr(3)
+    const subDao = (over: Partial<SubDaoMode> = {}): SubDaoMode => ({
+        parent: {name: 'Hive Council', address: PARENT},
+        treasury: [{denom: 'ubze', amount: '250000000000'}],
+        onAdd: vi.fn(),
+        ...over,
+    })
+    const renderSub = (mode: SubDaoMode, props: Partial<CreateDaoFlowProps> = {}, svc = services()) =>
+        render(
+            <ChakraProvider value={defaultSystem}>
+                <CreateDaoFlow subDao={mode} services={svc} {...(props as object)}/>
+            </ChakraProvider>,
+        )
+    const fillName = (name = 'Bounty Board') => fireEvent.change(screen.getByPlaceholderText('Hive Council'), {target: {value: name}})
+    /** Type (Stakers) → Name → Voters (None yet) → Rules → Review. */
+    const stakersToReview = async () => {
+        await screen.findByTestId('create-dao-flow')
+        fireEvent.click(screen.getByTestId('type-stake').querySelector('input')!)
+        next(); fillName(); next()
+        expect(current()).toBe('step-voters')
+        next()
+        next('Continue to review')
+        await screen.findByTestId('review')
+    }
+
+    it('needs no wallet: the parent DAO is the creator, with a fixed "Run by" line and five steps, no Admin step', async () => {
+        chain.address = ''
+        renderSub(subDao())
+        await screen.findByTestId('create-dao-flow')
+        expect(screen.queryByText('Connect your wallet')).toBeNull()
+        expect(screen.getByTestId('subdao-run-by').textContent).toContain('Run by Hive Council')
+        fireEvent.click(within(screen.getByTestId('subdao-run-by')).getByRole('button', {name: 'About Run by'}))
+        expect(screen.getByTestId('subdao-run-by').textContent).toContain("Hive Council's proposals act for it, without its own vote.")
+        expect(screen.getByText(/Step 1 of 5 · Type/)).toBeTruthy()
+        expect(screen.queryByTestId('step-admin')).toBeNull()
+    })
+
+    it('a Stakers SubDAO starts with "None yet": no rewards are read, no deposit, and the message comes back unsigned', async () => {
+        const getSources = vi.fn(async () => SOURCES)
+        const mode = subDao()
+        renderSub(mode, {}, services({getSources}))
+        await screen.findByTestId('create-dao-flow')
+        fireEvent.click(screen.getByTestId('type-stake').querySelector('input')!)
+        next(); fillName(); next()
+        expect(screen.getByTestId('voters-later').textContent).toContain('None yet, Hive Council runs it')
+        expect(screen.getByTestId('voters-later').textContent).toContain('Default')
+        expect(screen.getByTestId('voters-later').querySelector('input')!.checked).toBe(true)
+        expect(screen.queryByTestId('source-picker')).toBeNull()
+        next()
+        next('Continue to review')
+        await screen.findByTestId('review')
+        expect(getSources).not.toHaveBeenCalled()
+        expect(screen.getByTestId('review-voters').textContent).toBe('None yet, Hive Council runs it')
+        expect(screen.getByTestId('review-run by').textContent).toBe('Hive Council')
+        expect(screen.getByTestId('review-rules').textContent).toContain('Token community')
+        expect(screen.getByTestId('review-proposal deposit').textContent).toContain('None')
+        expect(screen.getByTestId('fee-amount').textContent).toBe("Paid from Hive Council's treasury: 50,000 BZE, burned")
+        expect(screen.getByTestId('fee-balance').textContent).toContain('Treasury holds 250,000 BZE ✓ enough')
+        expect(txMock.current).not.toHaveBeenCalled()
+
+        fireEvent.click(screen.getByRole('button', {name: /Add to proposal/}))
+        const added = (mode.onAdd as ReturnType<typeof vi.fn>).mock.calls[0][0]
+        expect(added.msg.typeUrl).toBe('/bze.dao.MsgCreateDao')
+        expect(added.args).toMatchObject({creator: PARENT, admin: PARENT, type: 'DAO_TYPE_STAKE', name: 'Bounty Board', members: [], electorate: {sr_ids: [], dr_denom: ''}})
+        expect(added.args.config.proposal_deposit).toBeNull()
+        expect(added.draft.votersLater).toBe(true)
+        expect(txMock.current).not.toHaveBeenCalled()
+    })
+
+    it('drops the deposit the rewards gave once the voters go back to "None yet"', async () => {
+        const mode = subDao()
+        renderSub(mode)
+        await screen.findByTestId('create-dao-flow')
+        fireEvent.click(screen.getByTestId('type-stake').querySelector('input')!)
+        next(); fillName(); next()
+        fireEvent.click(screen.getByTestId('voters-now').querySelector('input')!)
+        await screen.findByTestId('source-picker')
+        fireEvent.click(screen.getByTestId('source-sr-1').querySelector('input')!)
+        next()
+        await waitFor(() => expect(current()).toBe('step-rules'))
+        next('Continue to review')
+        expect((await screen.findByTestId('review-proposal deposit')).textContent).toContain('1,000 HONEY')
+
+        fireEvent.click(screen.getByRole('button', {name: 'Edit Voters'}))
+        fireEvent.click(screen.getByTestId('voters-later').querySelector('input')!)
+        next()
+        next('Continue to review')
+        expect((await screen.findByTestId('review-proposal deposit')).textContent).toContain('None')
+        fireEvent.click(screen.getByRole('button', {name: /Add to proposal/}))
+        expect((mode.onAdd as ReturnType<typeof vi.fn>).mock.calls[0][0].args.electorate).toEqual({sr_ids: [], dr_denom: ''})
+    })
+
+    it('"Pick staking rewards now" needs at least one reward', async () => {
+        renderSub(subDao())
+        await screen.findByTestId('create-dao-flow')
+        fireEvent.click(screen.getByTestId('type-stake').querySelector('input')!)
+        next(); fillName(); next()
+        fireEvent.click(screen.getByTestId('voters-now').querySelector('input')!)
+        await screen.findByTestId('source-picker')
+        expect(screen.getByTestId('step-error').textContent).toBe('Pick at least one staking reward, or choose "None yet".')
+    })
+
+    it('a member list starts empty (the parent is not a member) and needs at least one member', async () => {
+        renderSub(subDao())
+        await screen.findByTestId('create-dao-flow')
+        next(); fillName(); next()
+        expect(current()).toBe('step-voters')
+        expect((screen.getByLabelText('Members') as HTMLTextAreaElement).value).toBe('')
+        expect(screen.queryByTestId('voters-later')).toBeNull()
+        expect(screen.getByTestId('step-error').textContent).toBe('Add at least one member.')
+        expect(screen.getByRole('button', {name: 'About Members'})).toBeTruthy()
+        fireEvent.change(screen.getByLabelText('Members'), {target: {value: MEMBER}})
+        expect(screen.queryByTestId('step-error')).toBeNull()
+    })
+
+    it('warns when the treasury is short but still adds, counting the rest of the proposal', async () => {
+        const mode = subDao({treasury: [{denom: 'ubze', amount: '250000000000'}], otherSpend: [{denom: 'ubze', amount: '210000000000'}]})
+        renderSub(mode)
+        await stakersToReview()
+        expect(screen.getByTestId('treasury-short').textContent).toBe('Not enough today: with the fee this proposal spends 260,000 BZE, the treasury holds 250,000 BZE. If it is still short when it passes, the actions fail and anyone can retry until the deadline.')
+        fireEvent.click(screen.getByRole('button', {name: /Add to proposal/}))
+        expect(mode.onAdd).toHaveBeenCalledTimes(1)
+    })
+
+    it('blocks adding when the actions run at once and the treasury is short', async () => {
+        const mode = subDao({treasury: [{denom: 'ubze', amount: '30000000000'}], runsNow: true, addLabel: 'Add to the list'})
+        renderSub(mode)
+        await stakersToReview()
+        expect(screen.getByTestId('fee-amount').textContent).toBe("Paid from Hive Council's treasury now: 50,000 BZE, burned")
+        expect(screen.getByTestId('treasury-short').textContent).toBe('The treasury holds 30,000 BZE; the fee is 50,000 BZE. Add funds first: this runs now, all or nothing.')
+        expect((screen.getByRole('button', {name: /Add to the list/}) as HTMLButtonElement).disabled).toBe(true)
+    })
+
+    it('says so when the treasury could not be read', async () => {
+        renderSub(subDao({treasury: null}))
+        await stakersToReview()
+        expect(screen.getByTestId('fee-balance').textContent).toBe('The treasury could not be read right now.')
+    })
+
+    it('reopens a draft on Review (Edit)', async () => {
+        const first = subDao()
+        renderSub(first)
+        await stakersToReview()
+        fireEvent.click(screen.getByRole('button', {name: /Add to proposal/}))
+        const {draft} = (first.onAdd as ReturnType<typeof vi.fn>).mock.calls[0][0]
+        cleanup()
+
+        renderSub(subDao({startAt: 'review'}), {draft})
+        await screen.findByTestId('review')
+        expect(current()).toBe('step-review')
+        expect(screen.getByTestId('review-name').textContent).toBe('Bounty Board')
     })
 })

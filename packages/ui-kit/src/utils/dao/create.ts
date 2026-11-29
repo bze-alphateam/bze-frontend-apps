@@ -74,6 +74,8 @@ export interface CreateDaoDraft {
     adminAddress: string;
     presetId: DaoRulePresetId;
     rules: DaoRulesDraft;
+    /** A Stakers SubDAO only: it starts with no voters, its parent DAO runs it (no electorate is sent). */
+    votersLater?: boolean;
 }
 
 /** What a host (the Factory) can fill in beforehand. */
@@ -531,4 +533,101 @@ export const describeProposalMoney = (
             ? `${coin(config.proposal_deposit!)}, ${refund[config.deposit_refund_policy]}${config.deposit_refund_policy === 'ALWAYS' ? '' : `; a kept deposit is ${dest(config.kept_deposit_destination)}`}`
             : 'None',
     };
+}
+
+// ---------------------------------------------------------------------------
+// A SubDAO: a DAO created by another DAO, by proposal or from the admin console
+
+/** A SubDAO's admin is the parent DAO, fixed, so its flow has no Admin step. */
+export const CREATE_SUBDAO_STEPS: CreateDaoStep[] = ['type', 'name', 'voters', 'rules', 'review'];
+
+/** The fields of a MsgCreateDao, plain JSON (what `buildCreateDaoMsg` takes), so a host can store them. */
+export type CreateDaoArgs = Parameters<typeof buildCreateDaoMsg>[0];
+
+/**
+ * The first draft of a SubDAO of `parent` (the parent DAO's address): the parent is creator and admin, the
+ * member list starts empty (the parent is not a member of its SubDAO) and a Stakers SubDAO starts with no voters.
+ */
+export const initialSubDaoDraft = (input: {parent: string; ctx?: Pick<CreateDaoContext, 'decimalsOf' | 'nativeDenom'>}): CreateDaoDraft => ({
+    ...initialDraft({creator: input.parent, preset: {admin: input.parent, members: []}, ctx: input.ctx}),
+    votersLater: true,
+});
+
+/** A Stakers SubDAO that waits for its voters: the chain accepts an empty electorate when another DAO is the admin. */
+export const subDaoHasNoVoters = (draft: CreateDaoDraft): boolean => draft.type === 'DAO_TYPE_STAKE' && draft.votersLater === true;
+
+/**
+ * Decision of the SubDAO design: with no voters yet the rules preset asks no deposit (there is no staking token
+ * to take it in). An unedited Token community preset loses the deposit it got from rewards picked before.
+ */
+export const withoutVotersDeposit = (draft: CreateDaoDraft): CreateDaoDraft => {
+    if (!subDaoHasNoVoters(draft) || draft.presetId !== 'token-community' || draft.rules.depositAmount === '') return draft;
+    return {...draft, rules: {...draft.rules, depositAmount: '', depositDenom: ''}};
+}
+
+const NO_ELECTORATE: DaoStakeElectorate = {sr_ids: [], dr_denom: ''};
+
+/** The draft as it is sent: a SubDAO with no voters yet carries no electorate, whatever was picked before. */
+const subDaoSent = (draft: CreateDaoDraft): CreateDaoDraft => (subDaoHasNoVoters(draft) ? {...draft, electorate: NO_ELECTORATE} : draft);
+
+/** The checks of one step of a SubDAO's flow (`ctx.creator` is the parent DAO). */
+export const validateSubDaoStep = (step: CreateDaoStep, draft: CreateDaoDraft, ctx: CreateDaoContext): string | undefined => {
+    switch (step) {
+        case 'admin':
+            return undefined;
+        case 'voters':
+            if (subDaoHasNoVoters(draft)) return undefined;
+            if (draft.type === 'DAO_TYPE_STAKE' && draft.electorate.sr_ids.length === 0 && draft.electorate.dr_denom === '') {
+                return 'Pick at least one staking reward, or choose "None yet".';
+            }
+            return validateCreateDaoStep('voters', draft, ctx);
+        case 'review':
+            return CREATE_SUBDAO_STEPS.slice(0, -1).map(s => validateSubDaoStep(s, draft, ctx)).find(Boolean);
+        default:
+            return validateCreateDaoStep(step, draft, ctx);
+    }
+}
+
+/** The MsgCreateDao fields of a valid SubDAO draft (creator = admin = the parent DAO), or the first problem. */
+export const subDaoArgsFromDraft = (draft: CreateDaoDraft, ctx: CreateDaoContext): {args: CreateDaoArgs} | {error: string} => {
+    const error = validateSubDaoStep('review', draft, ctx);
+    if (error) return {error};
+    const sent = subDaoSent(draft);
+    const rules = rulesToConfig(sent.rules, ctx);
+    if ('error' in rules) return {error: rules.error};
+    const stake = sent.type === 'DAO_TYPE_STAKE';
+    return {
+        args: {
+            creator: ctx.creator,
+            admin: ctx.creator,
+            type: sent.type,
+            name: sent.name,
+            description: sent.description,
+            config: rules.config,
+            members: stake ? [] : validMembers(sent.membersText),
+            electorate: stake ? {sr_ids: [...sent.electorate.sr_ids], dr_denom: sent.electorate.dr_denom} : null,
+        },
+    };
+}
+
+/** The name of the rules preset a config matches (the deposit and cost aside), else "Custom rules". */
+export const rulesPresetName = (config: Pick<DaoConfig, 'min_quorum' | 'threshold' | 'voting_period' | 'allow_expedite' | 'expedite_quorum' | 'expedite_threshold'>): string => {
+    const same = (a: string, b: string) => new BigNumber(a).isEqualTo(b);
+    let days: number;
+    try {
+        days = durationSeconds(config.voting_period) / 86_400;
+    } catch {
+        return 'Custom rules';
+    }
+    for (const id of ['small-council', 'simple-majority', 'token-community'] as const) {
+        const r = presetRules(id);
+        const match = same(percentFromRatio(config.min_quorum).toString(), r.quorumPct)
+            && same(percentFromRatio(config.threshold).toString(), r.thresholdPct)
+            && same(String(days), r.votingDays)
+            && config.allow_expedite === r.allowExpedite
+            && (!r.allowExpedite || (same(percentFromRatio(config.expedite_quorum).toString(), r.expediteQuorumPct)
+                && same(percentFromRatio(config.expedite_threshold).toString(), r.expediteThresholdPct)));
+        if (match) return DAO_RULE_PRESETS.find(p => p.id === id)!.name;
+    }
+    return 'Custom rules';
 }
