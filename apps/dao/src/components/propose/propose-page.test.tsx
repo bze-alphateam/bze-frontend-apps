@@ -305,6 +305,38 @@ describe("accepting a nomination", () => {
         const picker = await openPicker();
         expect(within(picker).getByTestId("add-accept-nomination-9")).not.toBeDisabled();
     });
+
+    it("the Propose accepting link adds the accept card, fills the title and says so once", async () => {
+        window.history.replaceState(null, "", "/dao/4/propose?shortcut=accept&dao=9");
+        try {
+            renderPage(pageDao(), {nominating: [pollen], meadowSeq: "5"});
+            expect(await screen.findByTestId("action-card-title")).toHaveTextContent("Become the admin of Pollen Fund");
+            expect(screen.getByTestId("proposal-title")).toHaveValue("Accept the admin role of Pollen Fund");
+            expect(screen.queryByTestId("action-edit")).toBeNull();
+            expect(toast.info).toHaveBeenCalledTimes(1);
+            expect(toast.info).toHaveBeenCalledWith("Form prefilled to accept Pollen Fund's nomination. Review it and submit.");
+            // the link has done its work: the query is dropped
+            expect(nav.replace).toHaveBeenCalled();
+        } finally {
+            window.history.replaceState(null, "", "/");
+        }
+    });
+
+    it("an accept link for a stale or unknown nomination prefills nothing and says nothing", async () => {
+        for (const link of ["/dao/4/propose?shortcut=accept&dao=9", "/dao/4/propose?shortcut=accept&dao=77"]) {
+            toast.info.mockReset();
+            window.history.replaceState(null, "", link);
+            try {
+                const view = renderPage(pageDao(), {nominating: [pollen], meadowSeq: "6"});
+                expect(await screen.findByTestId("no-actions")).toBeTruthy();
+                expect(screen.getByTestId("proposal-title")).toHaveValue("");
+                expect(toast.info).not.toHaveBeenCalled();
+                view.unmount();
+            } finally {
+                window.history.replaceState(null, "", "/");
+            }
+        }
+    });
 });
 
 describe("the composer's layout (board F1)", () => {

@@ -1,7 +1,8 @@
 import type {Dao} from '@bze/bze-ui-kit';
+import {ACCEPT_ID} from '../actions/admin';
 import {MEMBERS_ID} from '../actions/members';
 import {shortAddress} from '../format';
-import type {ActionDraft} from '../actions/types';
+import type {ActionDraft, IncomingNomination} from '../actions/types';
 import type {Draft} from './draft';
 import type {ProposerStatus} from './eligibility';
 
@@ -94,3 +95,41 @@ export const shortcutLabel = (shortcut: Shortcut, daoName: string): string => (s
 export const prefilledToast = (shortcut: Shortcut, daoName: string): string => (shortcut === 'join'
     ? `Form prefilled to request joining ${daoName}. Review it and submit.`
     : `Form prefilled to leave ${daoName}. Review it and submit.`);
+
+// ---- "Propose accepting" (the DAO page's nomination notice) ----
+
+/** The value of `?shortcut=` that opens the composer with an accept action; the nominating DAO is `?dao=<id>`. */
+export const ACCEPT_SHORTCUT = 'accept';
+
+/** The nominating DAO's id an accept link names (`?shortcut=accept&dao=<id>`); null for any other link. */
+export function acceptShortcutOf(search: string): string | null {
+    const query = new URLSearchParams(search);
+    const dao = query.get('dao') ?? '';
+    return query.get(SHORTCUT_PARAM) === ACCEPT_SHORTCUT && /^\d+$/.test(dao) ? dao : null;
+}
+
+export const acceptShortcutHref = (daoId: string, nominatingId: string): string => `/dao/${daoId}/propose?${SHORTCUT_PARAM}=${ACCEPT_SHORTCUT}&dao=${nominatingId}`;
+
+/**
+ * The draft an accept link opens: the accept action for that nomination and the title prefilled. The id only
+ * picks from `incoming`, the nominations the chain confirmed and that are not stale, so a link cannot add an
+ * accept the chain would refuse. Null when it names none of them (or they are unknown), or when the DAO cannot
+ * take a proposal now (`status` blocked).
+ */
+export function acceptShortcutDraft(nominatingId: string, incoming: readonly IncomingNomination[] | null, newKey: () => string, status?: Pick<ProposerStatus, 'kind'> | null): Draft | null {
+    if (status?.kind === 'blocked') return null;
+    const nominating = incoming?.find((n) => n.id === nominatingId);
+    if (!nominating) return null;
+    return {
+        title: acceptTitle(nominating.name),
+        summary: '',
+        expedited: false,
+        actions: [{key: newKey(), type: ACCEPT_ID, fields: {daoId: nominating.id}}],
+    };
+}
+
+/** The title an accept link fills in (F7): a suggestion the proposer can change. */
+export const acceptTitle = (nominating: string): string => `Accept the admin role of ${nominating}`;
+
+/** The info toast once an accept link filled the form (once per load, never for a restored draft). */
+export const acceptPrefilledToast = (nominating: string): string => `Form prefilled to accept ${nominating}'s nomination. Review it and submit.`;

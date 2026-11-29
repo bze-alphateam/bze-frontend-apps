@@ -1,6 +1,9 @@
 import {describe, expect, it} from "vitest";
 import {DAO, DAO_ADDRESS, FOURTH, OTHER, WALLET} from "@/test/composer-fixtures";
-import {isLastMember, LAST_MEMBER_TEXT, prefilledToast, shortcutApplies, shortcutDraft, shortcutHref, shortcutInDraft, shortcutLabel, shortcutOf} from "./shortcuts";
+import {
+    acceptPrefilledToast, acceptShortcutDraft, acceptShortcutHref, acceptShortcutOf, acceptTitle,
+    isLastMember, LAST_MEMBER_TEXT, prefilledToast, shortcutApplies, shortcutDraft, shortcutHref, shortcutInDraft, shortcutLabel, shortcutOf,
+} from "./shortcuts";
 
 describe("isLastMember", () => {
     it("is the only member of a member list, unless nobody can propose now", () => {
@@ -135,5 +138,33 @@ describe("prefilledToast", () => {
     it("names the shortcut and the DAO, and asks to review", () => {
         expect(prefilledToast("join", "Founders")).toBe("Form prefilled to request joining Founders. Review it and submit.");
         expect(prefilledToast("leave", "Founders")).toBe("Form prefilled to leave Founders. Review it and submit.");
+    });
+});
+
+describe("the Propose accepting link", () => {
+    const incoming = [{id: "9", name: "Wax Works", address: "bze1waxworks"}];
+    const key = () => "k1";
+
+    it("names the nominating DAO by number, and nothing else counts", () => {
+        expect(acceptShortcutHref("4", "9")).toBe("/dao/4/propose?shortcut=accept&dao=9");
+        expect(acceptShortcutOf("?shortcut=accept&dao=9")).toBe("9");
+        for (const search of ["?shortcut=accept", "?shortcut=accept&dao=", "?shortcut=accept&dao=x9", "?shortcut=join&dao=9", "?dao=9"]) expect(acceptShortcutOf(search)).toBeNull();
+        // the members shortcuts do not take it for one of theirs
+        expect(shortcutOf("?shortcut=accept&dao=9")).toBeNull();
+    });
+
+    it("opens the accept action and the title, only for a confirmed nomination", () => {
+        expect(acceptShortcutDraft("9", incoming, key)).toEqual({
+            title: "Accept the admin role of Wax Works", summary: "", expedited: false,
+            actions: [{key: "k1", type: "accept-nomination", fields: {daoId: "9"}}],
+        });
+        expect(acceptShortcutDraft("10", incoming, key)).toBeNull();
+        expect(acceptShortcutDraft("9", null, key)).toBeNull();
+        expect(acceptShortcutDraft("9", incoming, key, {kind: "blocked"})).toBeNull();
+    });
+
+    it("words the title and the toast as the board does", () => {
+        expect(acceptTitle("Wax Works")).toBe("Accept the admin role of Wax Works");
+        expect(acceptPrefilledToast("Wax Works")).toBe("Form prefilled to accept Wax Works's nomination. Review it and submit.");
     });
 });
