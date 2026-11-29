@@ -210,7 +210,7 @@ describe('the SubDAO mode', () => {
         expect(screen.getByTestId('review-run by').textContent).toBe('Hive Council')
         expect(screen.getByTestId('review-rules').textContent).toContain('Token community')
         expect(screen.getByTestId('review-proposal deposit').textContent).toContain('None')
-        expect(screen.getByTestId('fee-amount').textContent).toBe("Paid from Hive Council's treasury: 50,000 BZE, is burned")
+        expect(screen.getByTestId('fee-amount').textContent).toBe("Paid from Hive Council's treasury: 50,000 BZE, burned")
         expect(screen.getByTestId('fee-balance').textContent).toContain('Treasury holds 250,000 BZE ✓ enough')
         expect(txMock.current).not.toHaveBeenCalled()
 
@@ -278,11 +278,18 @@ describe('the SubDAO mode', () => {
         expect(mode.onAdd).toHaveBeenCalledTimes(1)
     })
 
+    it('does not show the Factory free-proposals warning in SubDAO mode', async () => {
+        renderSub(subDao())
+        await stakersToReview()
+        expect(screen.queryByText(/Proposals are free here/)).toBeNull()
+        expect(screen.queryByText('Free proposals')).toBeNull()
+    })
+
     it('blocks adding when the actions run at once and the treasury is short', async () => {
         const mode = subDao({treasury: [{denom: 'ubze', amount: '30000000000'}], runsNow: true, addLabel: 'Add to the list'})
         renderSub(mode)
         await stakersToReview()
-        expect(screen.getByTestId('fee-amount').textContent).toBe("Paid from Hive Council's treasury now: 50,000 BZE, is burned")
+        expect(screen.getByTestId('fee-amount').textContent).toBe("Paid from Hive Council's treasury now: 50,000 BZE, burned")
         expect(screen.getByTestId('treasury-short').textContent).toBe('The treasury holds 30,000 BZE; the fee is 50,000 BZE. Add funds first: this runs now, all or nothing.')
         expect((screen.getByRole('button', {name: /Add to the list/}) as HTMLButtonElement).disabled).toBe(true)
     })

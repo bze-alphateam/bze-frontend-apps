@@ -476,6 +476,10 @@ export const buildCreateDaoFromDraft = (draft: CreateDaoDraft, ctx: CreateDaoCon
 export const daoFeeDestinationText = (destination: string): string =>
     destination === 'community_pool' ? 'goes to the community pool' : 'is burned';
 
+/** Where the fee goes as the tail of "<amount>, <tail>": a clause that reads after a comma. */
+export const daoFeeDestinationTail = (destination: string): string =>
+    destination === 'community_pool' ? 'sent to the community pool' : 'burned';
+
 /**
  * The creation fee in words: the amount, where it goes, and what it is paid in. The chain takes it
  * in the transaction fee token when that can be swapped to the fee denom (BZE), otherwise in BZE;
