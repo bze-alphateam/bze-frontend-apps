@@ -1,5 +1,5 @@
 import type {EncodeObject} from '@bze/bzejs/types';
-import type {Dao, DaoCoin, DaoParams, DaoStakeSource} from '@bze/bze-ui-kit';
+import type {CoinOption, Dao, DaoCoin, DaoParams, DaoStakeSource} from '@bze/bze-ui-kit';
 
 /** The form values of one action: every input is text, so a draft can be stored and checked field by field. */
 export type ActionFields = Record<string, string>;
@@ -46,6 +46,11 @@ export interface ActionContext {
     /** The exponent of a token; null when the app does not know the token. */
     decimalsOf: (denom: string) => number | null;
     ticker: (denom: string) => string;
+    /**
+     * The coins the app knows, as coin-field options (LP shares left out): what a proposal cost or deposit can be
+     * paid in. Absent: the forms offer only the coins the DAO already uses.
+     */
+    coins?: CoinOption[];
     /**
      * The actions run in the transaction that is signed (an admin's execute), not later: a payment the treasury
      * cannot cover then fails right away instead of at settle time. Absent or false when they run later.

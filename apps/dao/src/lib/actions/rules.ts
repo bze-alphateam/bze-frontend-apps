@@ -1,5 +1,5 @@
 import {
-    buildUpdateDaoConfigMsg, rulesFromConfig, rulesToConfig, validateDaoConfig,
+    alignHiddenRules, buildUpdateDaoConfigMsg, rulesFromConfig, rulesToConfig, validateDaoConfig,
     type DaoConfig, type DaoDepositRefundPolicy, type DaoFundsDestination, type DaoRulePresetId, type DaoRulesDraft,
 } from '@bze/bze-ui-kit';
 import {tryDescribe} from '../propose/describe';
@@ -7,7 +7,12 @@ import type {ActionContext, ActionEntry, ActionFields} from './types';
 
 export const RULES_ID = 'update-rules';
 
-const PRESETS: readonly DaoRulePresetId[] = ['small-council', 'simple-majority', 'token-community', 'custom'];
+/** The composer's own first preset: the rules the DAO has today. */
+export const CURRENT_RULES = 'current';
+/** The preset a rules draft starts from: today's rules, one of the three presets, or (an old draft) none. */
+export type RulesPresetId = DaoRulePresetId | typeof CURRENT_RULES;
+
+const PRESETS: readonly RulesPresetId[] = [CURRENT_RULES, 'small-council', 'simple-majority', 'token-community', 'custom'];
 const POLICIES: readonly DaoDepositRefundPolicy[] = ['ALWAYS', 'ONLY_PASSED', 'NEVER'];
 const DESTINATIONS: readonly DaoFundsDestination[] = ['BURN', 'TREASURY'];
 
@@ -20,7 +25,7 @@ const BOOLEAN_KEYS = ['allowExpedite', 'openSubmission'] as const;
 const decimalsFor = (ctx: Pick<ActionContext, 'decimalsOf'>) => (denom: string): number => ctx.decimalsOf(denom) ?? 0;
 
 /** The rules form as the text fields an action draft stores (booleans as "true" / "false"). */
-export const rulesToFields = (presetId: DaoRulePresetId, rules: DaoRulesDraft): ActionFields => ({
+export const rulesToFields = (presetId: string, rules: DaoRulesDraft): ActionFields => ({
     preset: presetId,
     quorumPct: rules.quorumPct,
     thresholdPct: rules.thresholdPct,
@@ -44,9 +49,9 @@ export const rulesToFields = (presetId: DaoRulePresetId, rules: DaoRulesDraft): 
  * (present, text, and for the switches and choices one of their values) and anything else is a sentence,
  * never a crash or a silently defaulted value.
  */
-export function rulesFromFields(fields: ActionFields): {ok: true; presetId: DaoRulePresetId; rules: DaoRulesDraft} | {ok: false; error: string} {
+export function rulesFromFields(fields: ActionFields): {ok: true; presetId: RulesPresetId; rules: DaoRulesDraft} | {ok: false; error: string} {
     const broken = {ok: false as const, error: 'The saved rules are incomplete. Remove this action and add it again.'};
-    const preset = fields.preset as DaoRulePresetId;
+    const preset = fields.preset as RulesPresetId;
     if (!PRESETS.includes(preset)) return broken;
     for (const key of TEXT_KEYS) if (typeof fields[key] !== 'string') return broken;
     for (const key of BOOLEAN_KEYS) if (fields[key] !== 'true' && fields[key] !== 'false') return broken;
@@ -92,23 +97,29 @@ export type RulesConfig = {config: DaoConfig} | {error: string};
 /**
  * The whole config the form describes. A form shows rounded values (percentages to 8 decimals, periods in
  * days), so a setting nobody touched is sent exactly as the DAO has it today: opening the form and sending
- * it changes nothing it did not show a change for. The result passes the creation rules against the current
- * params' period bounds.
+ * it changes nothing it did not show a change for. With expedite off its hidden settings follow the visible
+ * ones where the chain needs it (`alignHiddenRules`), so no error points at a field the form hides. The result
+ * passes the creation rules against the current params' period bounds.
  */
 export function rulesConfig(fields: ActionFields, ctx: ActionContext): RulesConfig {
     const read = rulesFromFields(fields);
     if (!read.ok) return {error: read.error};
 
+    const shown = rulesFromConfig(ctx.dao.config, decimalsFor(ctx));
+    const untouched = (group: (typeof GROUPS)[number]) => group.fields.every((key) => read.rules[key] === shown[key]);
+    // nothing touched: today's config as it is (the action then says it changes nothing)
+    if (GROUPS.every(untouched)) return {config: ctx.dao.config};
+
     const typed = rulesToConfig(read.rules, {params: ctx.params, decimalsOf: decimalsFor(ctx), nativeDenom: ctx.nativeDenom});
     if ('error' in typed) return typed;
 
-    const shown = rulesFromConfig(ctx.dao.config, decimalsFor(ctx));
-    const config: DaoConfig = {...typed.config};
+    const kept: DaoConfig = {...typed.config};
     for (const group of GROUPS) {
-        if (group.fields.every((key) => read.rules[key] === shown[key])) {
-            (config as unknown as Record<string, unknown>)[group.config] = ctx.dao.config[group.config];
+        if (untouched(group)) {
+            (kept as unknown as Record<string, unknown>)[group.config] = ctx.dao.config[group.config];
         }
     }
+    const config = alignHiddenRules(kept, ctx.params);
     const error = validateDaoConfig(config, ctx.params);
     return error ? {error} : {config};
 }
@@ -121,7 +132,7 @@ export const rulesEntry: ActionEntry = {
     label: 'Change the voting rules',
     description: 'Quorum, threshold, voting period, expedite, who may submit, cost and deposit.',
     available: () => true,
-    initialFields: (ctx) => rulesToFields('custom', rulesFromConfig(ctx.dao.config, decimalsFor(ctx))),
+    initialFields: (ctx) => rulesToFields(CURRENT_RULES, rulesFromConfig(ctx.dao.config, decimalsFor(ctx))),
     validate(fields, ctx) {
         const result = rulesConfig(fields, ctx);
         if ('error' in result) return result.error;

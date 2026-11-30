@@ -4,11 +4,12 @@ import {useState, type ReactNode} from 'react';
 import {chakra, Field, Flex, Input, NativeSelect, Textarea} from '@chakra-ui/react';
 import {LuPlus, LuX} from 'react-icons/lu';
 import {
-    canonicalAddress, DAO_MAX_NAME_BYTES, InfoTip, Notice, parseMemberTokens, utf8Length, DaoRulesForm, DaoSourcePicker, daoSourceRows, rulesFromConfig, summarizeDaoElectorate, toggleDaoSource,
-    type DaoRulePresetId, type DaoRulesDraft, type DaoStakeSource,
+    canonicalAddress, DAO_MAX_NAME_BYTES, InfoTip, Notice, parseMemberTokens, utf8Length, DaoRulesForm, DaoSourcePicker, daoRulesPresets, daoSourceRows, rulesFromConfig,
+    summarizeDaoElectorate, toggleDaoSource,
+    type CoinPin, type DaoRulesDraft, type DaoRulesPreset, type DaoStakeSource,
 } from '@bze/bze-ui-kit';
 import {electorateOf, electorateToFields} from '@/lib/actions/electorate';
-import {rulesFromFields, rulesToFields} from '@/lib/actions/rules';
+import {CURRENT_RULES, rulesFromFields, rulesToFields} from '@/lib/actions/rules';
 import {emptyMemberRow, memberLists, memberRowErrors, memberRowsFrom, memberRowsToFields, rowsMatchFields, type MemberRow, type MemberRowKind} from '@/lib/actions/members';
 import {innerFromField, SUB_ADMIN_MODES, subContext, type SubAdminMode} from '@/lib/actions/sub-dao';
 import {acceptLine, bytesLine} from '@/lib/propose/composer-text';
@@ -80,12 +81,34 @@ export const MetadataForm = ({fields, onChange, error}: ActionFormProps) => {
 export const RulesForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
     const read = rulesFromFields(fields);
     const stake = ctx.dao.type === 'DAO_TYPE_STAKE';
+    const decimalsOf = (denom: string) => ctx.decimalsOf(denom) ?? 0;
+    // the staked token(s) of the DAO's voters
+    const staked = [...new Set((ctx.sources ?? [])
+        .filter((s) => ctx.dao.electorate && (ctx.dao.electorate.sr_ids.some((id) => s.kind === 'sr' && s.id === id) || (s.kind === 'dr' && s.id === ctx.dao.electorate.dr_denom)))
+        .map((s) => s.stakingDenom))];
+    // without the app's coin list: only the coins the DAO uses
     const denoms = [...new Set([
         ctx.nativeDenom,
         ...[ctx.dao.config.proposal_cost, ctx.dao.config.proposal_deposit].flatMap((c) => (c ? [c.denom] : [])),
-        ...(ctx.sources ?? []).filter((s) => ctx.dao.electorate && (ctx.dao.electorate.sr_ids.some((id) => s.kind === 'sr' && s.id === id) || (s.kind === 'dr' && s.id === ctx.dao.electorate.dr_denom))).map((s) => s.stakingDenom),
+        ...staked,
     ])];
-    const decimalsOf = (denom: string) => ctx.decimalsOf(denom) ?? 0;
+    // BZE, then the staked token(s); the form adds the coin set now
+    const pins: CoinPin[] = [
+        {denom: ctx.nativeDenom, note: 'The chain coin'},
+        ...staked.filter((d) => d !== ctx.nativeDenom).map((denom) => ({denom, note: 'Your voters stake it'})),
+    ];
+    // "Current rules" first: the edited marks compare with today's rules, which is what the staged card lists
+    const presets: DaoRulesPreset[] = [
+        {
+            id: CURRENT_RULES,
+            name: 'Current rules',
+            line: 'Today',
+            rules: rulesFromConfig(ctx.dao.config, decimalsOf),
+            editedFrom: 'Changed from the current rules',
+            resetLabel: 'Reset to current',
+        },
+        ...daoRulesPresets(staked[0]),
+    ];
 
     return (
         <Flex direction="column" gap="12px">
@@ -93,11 +116,15 @@ export const RulesForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
                 <DaoRulesForm
                     presetId={read.presetId}
                     rules={read.rules}
-                    onChange={(presetId: DaoRulePresetId, rules: DaoRulesDraft) => onChange(rulesToFields(presetId, rules))}
+                    onChange={(presetId: string, rules: DaoRulesDraft) => onChange(rulesToFields(presetId, rules))}
                     params={ctx.params}
                     voters={stake ? 'voting power' : 'members'}
+                    presets={presets}
+                    baselineId={CURRENT_RULES}
+                    coins={ctx.coins}
+                    suggestedCoins={ctx.coins ? pins : undefined}
                     denoms={denoms}
-                    depositDenom={denoms[1] ?? denoms[0]}
+                    depositDenom={staked[0]}
                     tickerOf={ctx.ticker}
                     decimalsOf={decimalsOf}
                     nativeDenom={ctx.nativeDenom}
@@ -105,7 +132,7 @@ export const RulesForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
             ) : (
                 <Flex gap="10px" align="center" wrap="wrap">
                     <Note>The saved rules could not be read.</Note>
-                    <chakra.button type="button" color="hg.link" fontWeight="600" cursor="pointer" onClick={() => onChange(rulesToFields('custom', rulesFromConfig(ctx.dao.config, decimalsOf)))} data-testid="rules-reset">Start again</chakra.button>
+                    <chakra.button type="button" color="hg.link" fontWeight="600" cursor="pointer" onClick={() => onChange(rulesToFields(CURRENT_RULES, rulesFromConfig(ctx.dao.config, decimalsOf)))} data-testid="rules-reset">Start again</chakra.button>
                 </Flex>
             )}
             <Faint testId="rules-applies">Applies to proposals submitted after this one passes.</Faint>
