@@ -1,10 +1,10 @@
 'use client';
 
 import type {ComponentType} from 'react';
-import {Field, Input, Textarea} from '@chakra-ui/react';
+import {Button, Field, Input, Textarea} from '@chakra-ui/react';
 import {chakra, Flex} from '@chakra-ui/react';
 import BigNumber from 'bignumber.js';
-import {Notice, uAmountToAmount} from '@bze/bze-ui-kit';
+import {byCoinBalance, CoinPicker, isLpDenom, Notice, uAmountToAmount, unknownCoinOption, type CoinOption} from '@bze/bze-ui-kit';
 import {ACCEPT_ID, NOMINATE_ID, WITHDRAW_ID} from '@/lib/actions/admin';
 import {CUSTOM_ID, customPlaceholder} from '@/lib/actions/custom';
 import {ELECTORATE_ID} from '@/lib/actions/electorate';
@@ -35,7 +35,15 @@ const PayForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
     const treasury = ctx.treasury ?? [];
     const decimals = ctx.decimalsOf(fields.denom ?? '');
     const held = treasury.find((c) => c.denom === fields.denom);
-    const heldText = held ? `${new BigNumber(uAmountToAmount(held.amount, decimals ?? 0)).toFormat()} ${ctx.ticker(held.denom)}` : null;
+    const heldAmount = held ? uAmountToAmount(held.amount, decimals ?? 0) : null;
+    const heldText = held && heldAmount !== null ? `${new BigNumber(heldAmount).toFormat()} ${ctx.ticker(held.denom)}` : null;
+
+    // the treasury's coins, with the treasury's amount of each; the picker sorts them by that amount
+    const options: CoinOption[] = treasury.map((c) => {
+        const known = ctx.knownCoins?.find((o) => o.denom === c.denom) ?? unknownCoinOption(c.denom, ctx.ticker(c.denom));
+        const amount = new BigNumber(uAmountToAmount(c.amount, ctx.decimalsOf(c.denom) ?? 0));
+        return {...known, type: isLpDenom(c.denom) ? 'LP' : known.type, balance: amount.toFormat(), balanceValue: amount};
+    });
 
     return (
         <Flex direction="column" gap="16px">
@@ -49,13 +57,17 @@ const PayForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
                             inputMode="decimal" placeholder="e.g. 250" aria-label="Amount" value={fields.amount ?? ''}
                             onChange={(e) => set({amount: e.target.value})} data-testid="pay-amount"
                         />
-                        <chakra.select
-                            flex="none" maxW="45%" bg="transparent" border="0" outline="none" color="fg.muted" fontSize="14px" cursor="pointer"
-                            value={fields.denom ?? ''} onChange={(e) => set({denom: e.target.value})} data-testid="pay-denom" aria-label="Token to pay"
+                        <Button
+                            type="button" size="xs" variant="ghost" flex="none" disabled={heldAmount === null} onClick={() => heldAmount !== null && set({amount: heldAmount})}
+                            aria-label="Pay the treasury's full amount of this token" data-testid="pay-max"
                         >
-                            {treasury.length === 0 && <option value="">No tokens</option>}
-                            {treasury.map((c) => <option key={c.denom} value={c.denom}>{ctx.ticker(c.denom)}</option>)}
-                        </chakra.select>
+                            Max
+                        </Button>
+                        <CoinPicker
+                            variant="inline" size="md" value={fields.denom ?? ''} options={options} compare={byCoinBalance} showBalance
+                            ariaLabel="Token to pay" placeholder="No tokens" disabled={treasury.length === 0}
+                            onChange={(denom) => set({denom})} testId="pay-denom"
+                        />
                     </chakra.span>
                     {heldText && <Field.HelperText {...helper} data-testid="pay-held">{`Treasury holds ${heldText}.`}</Field.HelperText>}
                     {decimals === null && <Field.HelperText {...helper}>This token is not known to the app: write the amount in its smallest unit.</Field.HelperText>}

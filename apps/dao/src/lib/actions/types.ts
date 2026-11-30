@@ -52,6 +52,11 @@ export interface ActionContext {
      */
     coins?: CoinOption[];
     /**
+     * Every coin the app knows, LP shares included, with no balances: the names and logos the pay form draws for the
+     * treasury's coins. Absent: the form shows each coin by its ticker.
+     */
+    knownCoins?: CoinOption[];
+    /**
      * The actions run in the transaction that is signed (an admin's execute), not later: a payment the treasury
      * cannot cover then fails right away instead of at settle time. Absent or false when they run later.
      */

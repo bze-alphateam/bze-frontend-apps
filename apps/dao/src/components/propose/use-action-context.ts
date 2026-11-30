@@ -18,6 +18,9 @@ export function useActionContext(view: DaoView, relations: Relations, runsNow = 
     // every coin except LP shares, for the cost and deposit fields
     const coinOptions = useMemo(() => buildCoinOptions(assets ?? []), [assets]);
 
+    // every coin including LP shares, for the names and logos of the treasury's coins in the pay form
+    const knownCoins = useMemo(() => buildCoinOptions(assets ?? [], {includeLP: true, includeEmpty: true}), [assets]);
+
     return useMemo(() => params && {
         dao,
         params,
@@ -29,6 +32,7 @@ export function useActionContext(view: DaoView, relations: Relations, runsNow = 
         decimalsOf: (denom: string) => getAsset(denom)?.decimals ?? null,
         ticker: coins.ticker,
         coins: coinOptions,
+        knownCoins,
         ...(runsNow ? {runsNow: true} : {}),
-    }, [dao, params, relations, treasury, getAsset, coins.ticker, coinOptions, runsNow]);
+    }, [dao, params, relations, treasury, getAsset, coins.ticker, coinOptions, knownCoins, runsNow]);
 }
