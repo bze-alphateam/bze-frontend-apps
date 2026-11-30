@@ -92,6 +92,7 @@ export const RulesForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
         ...[ctx.dao.config.proposal_cost, ctx.dao.config.proposal_deposit].flatMap((c) => (c ? [c.denom] : [])),
         ...staked,
     ])];
+    const depositDenom = staked[0] ?? ctx.nativeDenom;
     // BZE, then the staked token(s); the form adds the coin set now
     const pins: CoinPin[] = [
         {denom: ctx.nativeDenom, note: 'The chain coin'},
@@ -107,7 +108,8 @@ export const RulesForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
             editedFrom: 'Changed from the current rules',
             resetLabel: 'Reset to current',
         },
-        ...daoRulesPresets(staked[0]),
+        // a Token community deposit is in the staked token, or BZE for a member list (as before)
+        ...daoRulesPresets(depositDenom),
     ];
 
     return (
@@ -124,9 +126,9 @@ export const RulesForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
                     coins={ctx.coins}
                     suggestedCoins={ctx.coins ? pins : undefined}
                     denoms={denoms}
-                    depositDenom={staked[0]}
+                    depositDenom={depositDenom}
                     tickerOf={ctx.ticker}
-                    decimalsOf={decimalsOf}
+                    decimalsOf={ctx.decimalsOf}
                     nativeDenom={ctx.nativeDenom}
                 />
             ) : (

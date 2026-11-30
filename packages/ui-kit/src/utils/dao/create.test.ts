@@ -38,6 +38,7 @@ import {
     rulesFieldErrors,
     rulesPresetLabel,
     visibleRulesFields,
+    withFilledRules,
     type CreateDaoContext,
     type CreateDaoDraft,
 } from './create'
@@ -110,6 +111,22 @@ describe('rulesToConfig', () => {
 
     it('rejects more decimals than the token has', () => {
         expect(run({costAmount: '0.0000001'})).toEqual({error: 'The proposal cost can have at most 6 decimals.'})
+    })
+
+    it('reads an amount in the exponent of its own coin', () => {
+        const coins = (d: string) => (d === 'ubze' ? 6 : d === 'factory/bze1x/whole' ? 0 : null)
+        const with_ = (over: object) => rulesToConfig({...base, ...over}, {...ctx(), decimalsOf: coins})
+        expect(with_({costAmount: '1.5', costDenom: 'ubze'})).toMatchObject({config: {proposal_cost: {denom: 'ubze', amount: '1500000'}}})
+        expect(with_({costAmount: '1.5', costDenom: 'factory/bze1x/whole'})).toEqual({error: 'The proposal cost can have at most 0 decimals.'})
+        expect(with_({costAmount: '2', costDenom: 'factory/bze1x/whole'})).toMatchObject({config: {proposal_cost: {amount: '2'}}})
+    })
+
+    it('refuses an amount in a coin whose details have not loaded, instead of sending base units', () => {
+        const unknown = {...ctx(), decimalsOf: (d: string) => (d === 'ubze' ? 6 : null)}
+        expect(rulesToConfig({...base, depositAmount: '1.5', depositDenom: 'factory/bze1x/later'}, unknown)).toEqual({error: "This coin's details haven't loaded yet."})
+        // no amount: the coin does not matter
+        expect(rulesToConfig({...base, depositAmount: '', depositDenom: 'factory/bze1x/later'}, unknown)).toHaveProperty('config')
+        expect(rulesFieldErrors({...base, costAmount: '1', costDenom: 'factory/bze1x/later'}, unknown)).toEqual({cost: "This coin's details haven't loaded yet."})
     })
 
     it('reports the chain boundaries of the percentages and periods', () => {
@@ -330,6 +347,34 @@ describe('the Token community deposit', () => {
         expect(withPresetDeposit(typed, 'factory/bze1x/other')).toBe(typed)
         const cleared = {...first, rules: {...first.rules, depositAmount: '', depositDenom: ''}}
         expect(withPresetDeposit({...cleared, rules: {...cleared.rules, quorumPct: '50'}}, honey).rules.depositAmount).toBe('')
+    })
+
+    it('keeps a deposit coin the user picked when the voters change token', () => {
+        const first = withPresetDeposit(unknownDenom(), honey)
+        // the user moves the deposit to another coin, same amount: that is an edit
+        const moved = {...first, rules: {...first.rules, depositDenom: 'factory/bze1x/bee'}}
+        const after = withPresetDeposit(moved, 'factory/bze1x/other')
+        expect(after.rules).toMatchObject({depositAmount: '1000', depositDenom: 'factory/bze1x/bee'})
+        // a SubDAO going back to "None yet" keeps it too
+        expect(withoutVotersDeposit({...moved, votersLater: true}).rules.depositDenom).toBe('factory/bze1x/bee')
+    })
+
+    it('remembers which token a preset card filled the deposit with', () => {
+        const d = unknownDenom()
+        const picked = withFilledRules(d, 'token-community', presetRules('token-community', honey), honey)
+        expect(picked.presetDepositDenom).toBe(honey)
+        expect(withPresetDeposit(picked, 'factory/bze1x/other').rules.depositDenom).toBe('factory/bze1x/other')
+        // an edit keeps the remembered token, so the edited deposit stays the user's
+        const edited = withFilledRules(picked, 'token-community', {...picked.rules, depositDenom: 'factory/bze1x/bee'}, honey)
+        expect(edited.presetDepositDenom).toBe(honey)
+        expect(withPresetDeposit(edited, 'factory/bze1x/other').rules.depositDenom).toBe('factory/bze1x/bee')
+    })
+
+    it('an older saved draft (no remembered token) still gets its deposit followed', () => {
+        const first = withPresetDeposit(unknownDenom(), honey)
+        const {presetDepositDenom: _unused, ...old} = first
+        void _unused
+        expect(withPresetDeposit(old, 'factory/bze1x/other').rules.depositDenom).toBe('factory/bze1x/other')
     })
 
     it('does nothing for a member list or without a token', () => {

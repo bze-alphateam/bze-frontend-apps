@@ -47,7 +47,8 @@ export interface DaoRulesFormProps {
     /** The token a Token community deposit is paid in (the staking token), and the deposit's default coin. */
     depositDenom?: string;
     tickerOf: (denom: string) => string;
-    decimalsOf: (denom: string) => number;
+    /** A coin's exponent; null while its details are unknown (an amount in it is then refused). */
+    decimalsOf: (denom: string) => number | null;
     nativeDenom: string;
     /** The first problem of the rules, shown when no field explains it. */
     error?: string;

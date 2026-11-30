@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
 import {ChakraProvider, defaultSystem} from '@chakra-ui/react'
 import BigNumber from 'bignumber.js'
@@ -52,6 +52,13 @@ const renderFlow = (props: Partial<CreateDaoFlowProps> = {}) =>
 
 const next = (name = 'Continue') => fireEvent.click(screen.getByRole('button', {name: new RegExp(name)}))
 const current = () => document.querySelector('[data-state="current"]')!.getAttribute('data-testid')
+
+const {scrollTo, scrollIntoView} = Element.prototype
+afterEach(() => {
+    vi.unstubAllGlobals()
+    Element.prototype.scrollTo = scrollTo
+    Element.prototype.scrollIntoView = scrollIntoView
+})
 
 beforeEach(() => {
     cleanup()

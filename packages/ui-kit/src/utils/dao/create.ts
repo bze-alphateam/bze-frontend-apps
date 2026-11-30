@@ -81,6 +81,11 @@ export interface CreateDaoDraft {
     rules: DaoRulesDraft;
     /** A Stakers SubDAO only: it starts with no voters, its parent DAO runs it (no electorate is sent). */
     votersLater?: boolean;
+    /**
+     * The token the app last filled the Token community deposit with (null: it filled none). The deposit counts as
+     * the user's own once it differs from that fill. Missing on drafts saved before it existed.
+     */
+    presetDepositDenom?: string | null;
 }
 
 /** What a host (the Factory) can fill in beforehand. */
@@ -242,10 +247,23 @@ const percent = (label: string, value: string): string | Error => {
     return ratioFromPercent(value.trim());
 }
 
+/**
+ * What the rules need to know: the params, the native coin and each coin's exponent. `decimalsOf` may answer null
+ * for a coin whose details have not loaded: an amount in it is then refused, never sent in base units.
+ */
+export interface DaoRulesContext {
+    params: DaoParams;
+    nativeDenom: string;
+    decimalsOf: (denom: string) => number | null;
+}
+
+/** The message of an amount in a coin whose exponent is not known yet. */
+export const COIN_NOT_LOADED = "This coin's details haven't loaded yet.";
+
 /** The config a rules form describes, or the first reason it cannot be one. */
 export const rulesToConfig = (
     rules: DaoRulesDraft,
-    ctx: Pick<CreateDaoContext, 'params' | 'decimalsOf' | 'nativeDenom'>,
+    ctx: DaoRulesContext,
 ): {config: DaoConfig} | {error: string} => {
     // with expedite off its three fields are hidden: one that isn't a number follows the visible one
     const hidden = !rules.allowExpedite;
@@ -268,7 +286,9 @@ export const rulesToConfig = (
 
     const coin = (label: string, amount: string, denom: string): DaoCoin | null | Error => {
         const d = denom || ctx.nativeDenom;
-        const micro = toMicro(label, amount, ctx.decimalsOf(d));
+        const decimals = ctx.decimalsOf(d);
+        if (decimals === null || decimals === undefined) return amount.trim() === '' ? null : new Error(COIN_NOT_LOADED);
+        const micro = toMicro(label, amount, decimals);
         if (micro instanceof Error) return micro;
         return micro === undefined ? null : {denom: d, amount: micro};
     }
@@ -392,13 +412,16 @@ export const initialDraft = (input: {creator: string; preset?: CreateDaoPreset; 
             : {
                 presetId: type === 'DAO_TYPE_STAKE' ? 'token-community' : 'simple-majority',
                 rules: presetRules(type === 'DAO_TYPE_STAKE' ? 'token-community' : 'simple-majority', type === 'DAO_TYPE_STAKE' ? depositDenom : undefined),
+                presetDepositDenom: type === 'DAO_TYPE_STAKE' ? depositDenom ?? null : null,
             }),
     };
 }
 
 /** Rules a host brings: they show as the preset they match exactly, else with no preset picked. */
-const hostRules = (rules: DaoRulesDraft, depositDenom: string | undefined, nativeDenom: string): {presetId: DaoRulePresetId; rules: DaoRulesDraft} =>
-    ({presetId: matchingRulesPreset(rules, {depositDenom, nativeDenom}) ?? 'custom', rules});
+const hostRules = (rules: DaoRulesDraft, depositDenom: string | undefined, nativeDenom: string): Pick<CreateDaoDraft, 'presetId' | 'rules' | 'presetDepositDenom'> => {
+    const presetId = matchingRulesPreset(rules, {depositDenom, nativeDenom}) ?? 'custom';
+    return {presetId, rules, presetDepositDenom: presetId === 'token-community' ? depositDenom ?? null : null};
+};
 
 /**
  * A draft restored from storage with what the host gave laid over it: every field the preset
@@ -428,9 +451,18 @@ export const restoreDraft = (
  * no deposit or the preset's deposit in whatever token it was filled in with. Only then may the app fill or drop
  * that deposit; rules the user edited are left alone.
  */
-const uneditedTokenCommunity = (draft: CreateDaoDraft): boolean =>
-    draft.presetId === 'token-community'
-    && rulesEdits(draft.rules, presetRules('token-community', draft.rules.depositDenom || undefined), '').length === 0;
+const uneditedTokenCommunity = (draft: CreateDaoDraft): boolean => {
+    if (draft.presetId !== 'token-community') return false;
+    // an older draft does not know what was filled: its own deposit coin stands in
+    const filled = draft.presetDepositDenom === undefined ? draft.rules.depositDenom || undefined : draft.presetDepositDenom ?? undefined;
+    return rulesEdits(draft.rules, presetRules('token-community', filled), '').length === 0;
+};
+
+/** The draft with the rules a preset card (or the app) just filled: it remembers which token the deposit is in. */
+export const withFilledRules = (draft: CreateDaoDraft, presetId: DaoRulePresetId, rules: DaoRulesDraft, depositDenom: string | undefined): CreateDaoDraft => {
+    const filled = presetId !== 'custom' && rulesEdits(rules, presetRules(presetId, depositDenom), '').length === 0;
+    return {...draft, presetId, rules, ...(filled ? {presetDepositDenom: presetId === 'token-community' ? depositDenom ?? null : null} : {})};
+};
 
 /**
  * The Token community preset pays its deposit in the staking token, which a DAO app only knows
@@ -442,7 +474,7 @@ export const withPresetDeposit = (draft: CreateDaoDraft, stakingDenom: string | 
     if (draft.rules.depositDenom === stakingDenom && draft.rules.depositAmount !== '') return draft;
     if (!uneditedTokenCommunity(draft)) return draft;
     const {depositAmount, depositDenom} = presetRules('token-community', stakingDenom);
-    return {...draft, rules: {...draft.rules, depositAmount, depositDenom}};
+    return {...draft, rules: {...draft.rules, depositAmount, depositDenom}, presetDepositDenom: stakingDenom};
 }
 
 // ---------------------------------------------------------------------------
@@ -623,7 +655,7 @@ export const subDaoHasNoVoters = (draft: CreateDaoDraft): boolean => draft.type 
 export const withoutVotersDeposit = (draft: CreateDaoDraft): CreateDaoDraft => {
     if (!subDaoHasNoVoters(draft) || draft.presetId !== 'token-community' || draft.rules.depositAmount === '') return draft;
     if (!uneditedTokenCommunity(draft)) return draft;
-    return {...draft, rules: {...draft.rules, depositAmount: '', depositDenom: ''}};
+    return {...draft, rules: {...draft.rules, depositAmount: '', depositDenom: ''}, presetDepositDenom: null};
 }
 
 const NO_ELECTORATE: DaoStakeElectorate = {sr_ids: [], dr_denom: ''};
@@ -825,7 +857,7 @@ const daysText = (days: string): string => `${days.trim()} day${new BigNumber(da
  */
 export const rulesFieldErrors = (
     rules: DaoRulesDraft,
-    ctx: Pick<CreateDaoContext, 'params' | 'decimalsOf' | 'nativeDenom'> & {tickerOf?: (denom: string) => string},
+    ctx: DaoRulesContext & {tickerOf?: (denom: string) => string},
 ): Partial<Record<DaoRulesField, string>> => {
     const errors: Partial<Record<DaoRulesField, string>> = {};
     const pct = (value: string): BigNumber | undefined => (NUMBER.test(value.trim()) ? new BigNumber(value.trim()) : undefined);
@@ -870,6 +902,7 @@ export const rulesFieldErrors = (
         if (!NUMBER.test(trimmed)) return 'Enter an amount (0 = none).';
         const d = denom || ctx.nativeDenom;
         const decimals = ctx.decimalsOf(d);
+        if (decimals === null || decimals === undefined) return COIN_NOT_LOADED;
         if ((new BigNumber(trimmed).decimalPlaces() ?? 0) > decimals) {
             const ticker = ctx.tickerOf?.(d) ?? 'This coin';
             return decimals === 0 ? `${ticker} has no decimals.` : `${ticker} has at most ${decimals} decimals.`;
@@ -886,7 +919,7 @@ export const rulesFieldErrors = (
 /** How many shown fields of these rules have a problem (the Continue line: "Fix n fields to continue."). */
 export const rulesFieldErrorCount = (
     rules: DaoRulesDraft,
-    ctx: Pick<CreateDaoContext, 'params' | 'decimalsOf' | 'nativeDenom'>,
+    ctx: DaoRulesContext,
 ): number => {
     const errors = rulesFieldErrors(rules, ctx);
     return visibleRulesFields(rules).filter((f) => errors[f]).length;

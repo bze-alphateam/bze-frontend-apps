@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {cleanup, fireEvent, render, screen, within} from '@testing-library/react'
+import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
 import {ChakraProvider, defaultSystem} from '@chakra-ui/react'
 import type {ComponentProps} from 'react'
 import {CoinPicker} from './coin-picker'
@@ -27,6 +27,7 @@ const renderPicker = (over: Partial<Props> = {}) => {
 const open = () => fireEvent.click(screen.getByTestId('coin'))
 const tickers = () => screen.getAllByRole('option').map(o => o.querySelector('strong')?.textContent)
 
+const {scrollTo, scrollIntoView} = Element.prototype
 beforeEach(() => {
     // jsdom lacks what Chakra's dialog (zag) touches when it opens
     Element.prototype.scrollTo = vi.fn()
@@ -36,6 +37,9 @@ beforeEach(() => {
 afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    Element.prototype.scrollTo = scrollTo
+    Element.prototype.scrollIntoView = scrollIntoView
 })
 
 describe('CoinPicker', () => {
@@ -167,13 +171,29 @@ describe('CoinPicker', () => {
     })
 
     it('opens as a bottom sheet when asked, with the search left unfocused', async () => {
-        renderPicker({presentation: 'sheet', search: true})
+        const {onChange} = renderPicker({presentation: 'sheet', search: true})
         open()
         const sheet = await screen.findByTestId('coin-sheet')
         expect(within(sheet).getByRole('listbox', {name: 'Deposit coin'})).toBeTruthy()
         expect(document.activeElement).not.toBe(within(sheet).getByRole('combobox', {name: 'Search coins'}))
         expect(screen.queryByTestId('coin-popover')).toBeNull()
         fireEvent.click(within(sheet).getByTestId(`coin-option-${BEE.denom}`))
+        expect(onChange).toHaveBeenCalledWith(BEE.denom, expect.objectContaining({ticker: 'BEE'}))
+        await waitFor(() => expect(screen.queryByTestId('coin-sheet')).toBeNull())
+    })
+
+    it('focuses the search when the popover opens on a wide screen', () => {
+        renderPicker({search: true})
+        open()
+        expect(document.activeElement).toBe(screen.getByRole('combobox', {name: 'Search coins'}))
+    })
+
+    it('never focuses the search on a phone, even in a popover', () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({matches: true, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}}))
+        renderPicker({search: true, presentation: 'popover'})
+        open()
+        expect(screen.getByTestId('coin-popover')).toBeTruthy()
+        expect(document.activeElement).not.toBe(screen.getByRole('combobox', {name: 'Search coins'}))
     })
 
     it('picks the sheet by itself on a phone-sized screen', async () => {

@@ -94,7 +94,7 @@ const LetterDisc = ({ticker, size}: {ticker: string; size: number}) => (
     </chakra.span>
 );
 
-export const CoinLogo = ({option, size}: {option: Pick<CoinOption, 'logo' | 'ticker'>; size: number}) =>
+const CoinLogo = ({option, size}: {option: Pick<CoinOption, 'logo' | 'ticker'>; size: number}) =>
     option.logo
         ? <TokenLogo src={option.logo} symbol={option.ticker} size={`${size}px`} flex="none" customFallback={<LetterDisc ticker={option.ticker} size={size}/>}/>
         : <LetterDisc ticker={option.ticker} size={size}/>;
@@ -249,7 +249,8 @@ export const CoinPicker = ({
                             placeholder="Search by name or ticker"
                             value={term}
                             onChange={(e) => { setTerm(e.target.value); setActive(0); }}
-                            autoFocus={mode === 'popover'}
+                            // a phone keyboard would cover the list: focus the search only on a wide screen
+                            autoFocus={mode === 'popover' && !phone}
                             role="combobox"
                             aria-expanded
                             aria-controls={listId}

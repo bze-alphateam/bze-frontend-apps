@@ -110,7 +110,15 @@ export function rulesConfig(fields: ActionFields, ctx: ActionContext): RulesConf
     // nothing touched: today's config as it is (the action then says it changes nothing)
     if (GROUPS.every(untouched)) return {config: ctx.dao.config};
 
-    const typed = rulesToConfig(read.rules, {params: ctx.params, decimalsOf: decimalsFor(ctx), nativeDenom: ctx.nativeDenom});
+    // an amount in a coin whose exponent is unknown is refused, never sent in base units; an untouched cost or
+    // deposit is sent as the DAO has it, so its coin needs no exponent
+    const byConfig = (field: keyof DaoConfig) => GROUPS.find((g) => g.config === field)!;
+    const typing: DaoRulesDraft = {
+        ...read.rules,
+        ...(untouched(byConfig('proposal_cost')) ? {costAmount: ''} : {}),
+        ...(untouched(byConfig('proposal_deposit')) ? {depositAmount: ''} : {}),
+    };
+    const typed = rulesToConfig(typing, {params: ctx.params, decimalsOf: ctx.decimalsOf, nativeDenom: ctx.nativeDenom});
     if ('error' in typed) return typed;
 
     const kept: DaoConfig = {...typed.config};

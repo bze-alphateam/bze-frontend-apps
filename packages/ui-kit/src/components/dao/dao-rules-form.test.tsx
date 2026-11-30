@@ -53,6 +53,7 @@ const texts = (root: HTMLElement): string[] => {
     return out
 }
 
+const {scrollTo, scrollIntoView} = Element.prototype
 beforeEach(() => {
     // jsdom lacks what Chakra's Select (zag) touches when it opens
     Element.prototype.scrollTo = vi.fn()
@@ -62,6 +63,9 @@ beforeEach(() => {
 afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    Element.prototype.scrollTo = scrollTo
+    Element.prototype.scrollIntoView = scrollIntoView
 })
 
 describe('DaoRulesForm', () => {
@@ -272,13 +276,23 @@ describe('DaoRulesForm', () => {
         })
     })
 
-    it('the Returned select is a Chakra select that writes its choice', () => {
+    it('the Returned select is a Chakra select that writes its choice', async () => {
         const {last} = renderForm({rules: {...SM, depositAmount: '10'}})
         const trigger = screen.getByTestId('rules-refundPolicy-select')
         expect(trigger.tagName).not.toBe('SELECT')
+        expect(trigger.getAttribute('role')).toBe('combobox')
+        // opened as the other Chakra select tests do: a click, then the list shows once zag has opened it
         fireEvent.click(trigger)
-        fireEvent.click(screen.getByRole('option', {name: 'Never'}))
+        fireEvent.click(await screen.findByRole('option', {name: /^Never/}))
         expect(last()[1].refundPolicy).toBe('NEVER')
+    })
+
+    it('an amount in a coin whose details have not loaded is refused under the field', () => {
+        renderForm({rules: {...SM, costAmount: '1.5'}, decimalsOf: (d) => (d === 'ubze' ? 6 : null), coins: COINS, suggestedCoins: [{denom: 'ubze'}]})
+        expect(screen.queryByTestId('rules-field-error')).toBeNull()
+        cleanup()
+        renderForm({rules: {...SM, costAmount: '1.5', costDenom: HONEY}, decimalsOf: (d) => (d === 'ubze' ? 6 : null), coins: COINS})
+        expect(screen.getByTestId('rules-cost').textContent).toContain("This coin's details haven't loaded yet.")
     })
 
     it('warns about free proposals in one sentence with the real slot count', () => {

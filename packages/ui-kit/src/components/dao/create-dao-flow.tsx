@@ -55,6 +55,7 @@ import {
     validateCreateDaoStep,
     validateSubDaoStep,
     validMembers,
+    withFilledRules,
     withoutVotersDeposit,
 } from '../../utils/dao/create';
 import {
@@ -455,7 +456,11 @@ const Wizard = ({preset, locked, lockedBy = 'the app', draft: savedDraft, onDraf
         const presetId = type === 'DAO_TYPE_STAKE' ? 'token-community' : 'simple-majority';
         patch({
             type,
-            ...(keepPreset ? {} : {presetId, rules: presetRules(presetId, type === 'DAO_TYPE_STAKE' ? lockedStakingDenom : undefined)}),
+            ...(keepPreset ? {} : {
+                presetId,
+                rules: presetRules(presetId, type === 'DAO_TYPE_STAKE' ? lockedStakingDenom : undefined),
+                presetDepositDenom: type === 'DAO_TYPE_STAKE' ? lockedStakingDenom ?? null : null,
+            }),
         });
         if (type === 'DAO_TYPE_STAKE' && sources.status === 'idle' && !(subDao && draft.votersLater)) {
             setSources({status: 'loading'});
@@ -656,7 +661,7 @@ const Wizard = ({preset, locked, lockedBy = 'the app', draft: savedDraft, onDraf
                             <DaoRulesForm
                                 presetId={draft.presetId}
                                 rules={draft.rules}
-                                onChange={(presetId, rules) => patch({presetId: presetId as CreateDaoDraft['presetId'], rules})}
+                                onChange={(presetId, rules) => setDraft(d => withFilledRules(d, presetId as CreateDaoDraft['presetId'], rules, rulesDepositDenom))}
                                 params={params}
                                 voters={voters}
                                 coins={rulesCoins}

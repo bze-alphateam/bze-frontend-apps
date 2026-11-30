@@ -75,6 +75,15 @@ describe("the voting-rules action", () => {
         expect(rulesConfig(edit(off, {quorumPct: "65"}), off)).toMatchObject({config: {min_quorum: "0.65", expedite_quorum: "0.65", expedite_threshold: CONFIG.expedite_threshold}});
     });
 
+    it("refuses an amount in a coin whose exponent is unknown, but never for a cost or deposit left as it is", () => {
+        const c = ctx({proposal_cost: {denom: "factory/bze1x/ulmn", amount: "5"}});
+        // the untouched cost is sent as the DAO has it, whatever its coin
+        expect(rulesEntry.validate(edit(c, {quorumPct: "45"}), c)).toBeUndefined();
+        expect(rulesConfig(edit(c, {quorumPct: "45"}), c)).toMatchObject({config: {proposal_cost: {denom: "factory/bze1x/ulmn", amount: "5"}}});
+        // a typed amount in it is refused rather than sent in base units
+        expect(rulesEntry.validate(edit(c, {costAmount: "7"}), c)).toBe("This coin's details haven't loaded yet.");
+    });
+
     it("starts on the Current rules preset, and still reads a saved draft of any older preset", () => {
         expect(rulesEntry.initialFields(ctx()).preset).toBe("current");
         const good = rulesEntry.initialFields(ctx());

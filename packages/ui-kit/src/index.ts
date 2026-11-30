@@ -313,12 +313,11 @@ export {
     initialDraft, restoreDraft, withPresetDeposit, describeProposalMoney, validateCreateDaoStep, firstInvalidStep, liveElectorateError, buildCreateDaoFromDraft,
     memberRows, parseMemberTokens, validMembers, validateDaoAdminAddress, daoCreationFeeText, daoFeeDestinationText, daoFeeDestinationTail, rulesSentence,
     CREATE_SUBDAO_STEPS, initialSubDaoDraft, subDaoHasNoVoters, withoutVotersDeposit, validateSubDaoStep, subDaoArgsFromDraft, rulesPresetName,
-    alignHiddenRules, daoRulesPresets, DAO_RULES_FIELDS, visibleRulesFields, rulesAmountSet, sameRulesField, rulesEdits, matchingRulesPreset,
-    isRulesEdited, rulesPresetLabel, rulesFieldErrors, rulesFieldErrorCount
+    alignHiddenRules, daoRulesPresets, rulesPresetLabel
 } from './utils/dao/create';
 export type {
     CreateDaoStep, CreateDaoDraft, CreateDaoPreset, CreateDaoLocked, CreateDaoContext, DaoRulesDraft, DaoRulePresetId, DaoAdminChoice, MemberRow, CreateDaoArgs,
-    DaoRulesPreset, DaoRulesField
+    DaoRulesPreset
 } from './utils/dao/create';
 export {
     daoSourceKey, daoSourceRows, toggleDaoSource, validateDaoSources, summarizeDaoElectorate, electorateStakingDenom
@@ -437,10 +436,10 @@ export type { ToasterTheme } from './components/toaster';
 export { HighlightText } from './components/highlight';
 export { ImageWithFallback } from './components/image';
 export { TokenLogo } from './components/token-logo';
-export { CoinPicker, CoinLogo } from './components/coin-picker';
+export { CoinPicker } from './components/coin-picker';
 export type { CoinPickerProps, CoinPickerSize } from './components/coin-picker';
 export {
-    coinOptionFromAsset, unknownCoinOption, buildCoinOptions, byCoinName, byCoinBalance, orderCoins, searchCoins
+    unknownCoinOption, buildCoinOptions, byCoinName, byCoinBalance, orderCoins, searchCoins
 } from './utils/coin-options';
 export type { CoinOption, CoinPin, OrderedCoins, BuildCoinOptionsInput, OrderCoinsInput } from './utils/coin-options';
 export { useCoinOptions } from './hooks/useCoinOptions';
