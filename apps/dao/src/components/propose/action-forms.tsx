@@ -4,7 +4,7 @@ import type {ComponentType} from 'react';
 import {Button, Field, Input, Textarea} from '@chakra-ui/react';
 import {chakra, Flex} from '@chakra-ui/react';
 import BigNumber from 'bignumber.js';
-import {byCoinBalance, CoinPicker, isLpDenom, Notice, uAmountToAmount, unknownCoinOption, type CoinOption} from '@bze/bze-ui-kit';
+import {byCoinBalance, CoinPicker, isLpDenom, Notice, uAmountToBigNumberAmount, unknownCoinOption, type CoinOption} from '@bze/bze-ui-kit';
 import {ACCEPT_ID, NOMINATE_ID, WITHDRAW_ID} from '@/lib/actions/admin';
 import {CUSTOM_ID, customPlaceholder} from '@/lib/actions/custom';
 import {ELECTORATE_ID} from '@/lib/actions/electorate';
@@ -35,13 +35,14 @@ const PayForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
     const treasury = ctx.treasury ?? [];
     const decimals = ctx.decimalsOf(fields.denom ?? '');
     const held = treasury.find((c) => c.denom === fields.denom);
-    const heldAmount = held ? uAmountToAmount(held.amount, decimals ?? 0) : null;
+    // toFixed: a plain number the amount field accepts (toString writes 1e+21 or 5e-8)
+    const heldAmount = held ? uAmountToBigNumberAmount(held.amount, decimals ?? 0).toFixed() : null;
     const heldText = held && heldAmount !== null ? `${new BigNumber(heldAmount).toFormat()} ${ctx.ticker(held.denom)}` : null;
 
     // the treasury's coins, with the treasury's amount of each; the picker sorts them by that amount
     const options: CoinOption[] = treasury.map((c) => {
         const known = ctx.knownCoins?.find((o) => o.denom === c.denom) ?? unknownCoinOption(c.denom, ctx.ticker(c.denom));
-        const amount = new BigNumber(uAmountToAmount(c.amount, ctx.decimalsOf(c.denom) ?? 0));
+        const amount = uAmountToBigNumberAmount(c.amount, ctx.decimalsOf(c.denom) ?? 0);
         return {...known, type: isLpDenom(c.denom) ? 'LP' : known.type, balance: amount.toFormat(), balanceValue: amount};
     });
 
@@ -65,7 +66,7 @@ const PayForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
                         </Button>
                         <CoinPicker
                             variant="inline" size="md" value={fields.denom ?? ''} options={options} compare={byCoinBalance} showBalance
-                            ariaLabel="Token to pay" placeholder="No tokens" disabled={treasury.length === 0}
+                            ariaLabel="Token to pay" placeholder={ctx.treasury === null ? "Unavailable" : "No tokens"} disabled={treasury.length === 0}
                             onChange={(denom) => set({denom})} testId="pay-denom"
                         />
                     </chakra.span>

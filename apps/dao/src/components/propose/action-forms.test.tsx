@@ -15,6 +15,7 @@ const known: CoinOption[] = [
     {denom: "ubze", ticker: "BZE", name: "BeeZee", type: "Native", logo: "https://example.test/bze.png"},
     {denom: "factory/bze1x/ulmn", ticker: "ULMN", name: "Lumen", type: "Factory"},
     {denom: LP, ticker: "LP 7", name: "BZE / ULMN pool", type: "LP"},
+    {denom: "factory/bze1x/unheld", ticker: "NOPE", name: "Not held", type: "Factory"},
 ];
 
 const treasury = [
@@ -23,7 +24,7 @@ const treasury = [
     {denom: LP, amount: "9000000"},
 ];
 
-const decimals = (denom: string) => (denom === "ubze" || denom === LP ? 6 : null);
+const decimals = (denom: string) => (denom === "ubze" || denom === LP ? 6 : denom === "factory/bze1x/uwei" ? 18 : null);
 const ticker = (denom: string) => ({ubze: "BZE", [LP]: "LP 7"}[denom] ?? "ULMN");
 
 const Harness = ({ctx, initial, onFields}: {ctx: ActionContext; initial: ActionFields; onFields?: (f: ActionFields) => void}) => {
@@ -49,9 +50,9 @@ describe("the pay form's coin field", () => {
     it("lists the treasury's coins only, the one held most first", () => {
         renderPay({treasury: [{denom: "factory/bze1x/ulmn", amount: "42"}, {denom: "ubze", amount: "250000000"}, {denom: LP, amount: "9000000"}]});
         open();
-        // amounts held: BZE 250, LP 9, ULMN 42 (a factory token with no known decimals counts its base units)
+        // BZE 250 and LP 9 in display units; ULMN has unknown decimals, so its 42 base units sort between them
         expect(optionDenoms()).toEqual(["ubze", "factory/bze1x/ulmn", LP]);
-        expect(screen.queryByTestId("pay-denom-option-uother")).toBeNull();
+        expect(screen.queryByTestId("pay-denom-option-factory/bze1x/unheld")).toBeNull();
     });
 
     it("shows the treasury's amount of each coin and no pinned group", () => {
@@ -107,11 +108,27 @@ describe("the pay form's Max button", () => {
     });
 });
 
+describe("the pay form's Max button on extreme amounts", () => {
+    it("writes a plain number for a dust balance of an 18-decimal coin", () => {
+        const {last} = renderPay({treasury: [{denom: "factory/bze1x/uwei", amount: "50000000000"}]}, {denom: "factory/bze1x/uwei", amount: "", to: OTHER});
+        fireEvent.click(screen.getByTestId("pay-max"));
+        expect(last().amount).toBe("0.00000005");
+        expect(screen.getByTestId("pay-held")).toHaveTextContent("Treasury holds 0.00000005");
+    });
+
+    it("writes a plain number for a base amount of 1e21 or more", () => {
+        const {last} = renderPay({treasury: [{denom: "factory/bze1x/ulmn", amount: "1000000000000000000000"}]}, {denom: "factory/bze1x/ulmn", amount: "", to: OTHER});
+        fireEvent.click(screen.getByTestId("pay-max"));
+        expect(last().amount).toBe("1000000000000000000000");
+    });
+});
+
 describe("the pay form's unreadable and empty treasury", () => {
     it("says the treasury could not be read, and offers nothing to pick or fill", () => {
         renderPay({treasury: null}, {denom: "", amount: "", to: ""});
         expect(screen.getByText(/treasury could not be read/i)).toBeTruthy();
         expect(screen.getByTestId("pay-denom")).toBeDisabled();
+        expect(screen.getByTestId("pay-denom")).toHaveTextContent("Unavailable");
         expect(screen.getByTestId("pay-max")).toBeDisabled();
         expect(screen.queryByTestId("pay-held")).toBeNull();
     });
