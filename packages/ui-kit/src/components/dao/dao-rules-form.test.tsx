@@ -281,9 +281,14 @@ describe('DaoRulesForm', () => {
         const trigger = screen.getByTestId('rules-refundPolicy-select')
         expect(trigger.tagName).not.toBe('SELECT')
         expect(trigger.getAttribute('role')).toBe('combobox')
-        // opened as the other Chakra select tests do: a click, then the list shows once zag has opened it
+        // a click opens the list with the three choices
         fireEvent.click(trigger)
-        fireEvent.click(await screen.findByRole('option', {name: /^Never/}))
+        expect(await screen.findByRole('option', {name: /^Never/})).toBeTruthy()
+        // the choice goes through the native select Chakra renders beside it (what autofill and the keyboard use):
+        // zag's item clicks need pointer events jsdom does not deliver
+        const native = screen.getByTestId('rules-refundPolicy-select-native') as HTMLSelectElement
+        expect([...native.options].map(o => o.value)).toEqual(['ALWAYS', 'ONLY_PASSED', 'NEVER'])
+        fireEvent.change(native, {target: {value: 'NEVER'}})
         expect(last()[1].refundPolicy).toBe('NEVER')
     })
 

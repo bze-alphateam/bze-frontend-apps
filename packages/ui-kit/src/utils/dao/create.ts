@@ -453,8 +453,9 @@ export const restoreDraft = (
  */
 const uneditedTokenCommunity = (draft: CreateDaoDraft): boolean => {
     if (draft.presetId !== 'token-community') return false;
-    // an older draft does not know what was filled: its own deposit coin stands in
-    const filled = draft.presetDepositDenom === undefined ? draft.rules.depositDenom || undefined : draft.presetDepositDenom ?? undefined;
+    // the token the app filled the deposit with; when it remembers none (an older draft, or one that never had a
+    // fill) the draft's own deposit coin stands in, so the preset's own 1,000-token deposit still counts as unedited
+    const filled = draft.presetDepositDenom || draft.rules.depositDenom || undefined;
     return rulesEdits(draft.rules, presetRules('token-community', filled), '').length === 0;
 };
 

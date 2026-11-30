@@ -75,6 +75,7 @@ export const Select = <T extends string>({value, choices, onChange, id, ariaLabe
             positioning={{sameWidth: true}}
             w="100%"
         >
+            <ChakraSelect.HiddenSelect data-testid={testId ? `${testId}-native` : undefined}/>
             <ChakraSelect.Control>
                 <ChakraSelect.Trigger
                     h="44px"
