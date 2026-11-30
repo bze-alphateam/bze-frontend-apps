@@ -276,20 +276,16 @@ describe('DaoRulesForm', () => {
         })
     })
 
-    it('the Returned select is a Chakra select that writes its choice', async () => {
-        const {last} = renderForm({rules: {...SM, depositAmount: '10'}})
+    // Picking a choice is covered by the dao e2e (a real browser): zag's select does not pick in jsdom.
+    it('the Returned select is a Chakra select: a combobox that shows the value and opens on the three choices', async () => {
+        renderForm({rules: {...SM, depositAmount: '10', refundPolicy: 'ONLY_PASSED'}})
         const trigger = screen.getByTestId('rules-refundPolicy-select')
         expect(trigger.tagName).not.toBe('SELECT')
         expect(trigger.getAttribute('role')).toBe('combobox')
-        // a click opens the list with the three choices
+        expect(trigger.textContent).toContain('Only if it passes')
         fireEvent.click(trigger)
-        expect(await screen.findByRole('option', {name: /^Never/})).toBeTruthy()
-        // the choice goes through the native select Chakra renders beside it (what autofill and the keyboard use):
-        // zag's item clicks need pointer events jsdom does not deliver
-        const native = screen.getByTestId('rules-refundPolicy-select-native') as HTMLSelectElement
-        expect([...native.options].map(o => o.value)).toEqual(['ALWAYS', 'ONLY_PASSED', 'NEVER'])
-        fireEvent.change(native, {target: {value: 'NEVER'}})
-        expect(last()[1].refundPolicy).toBe('NEVER')
+        const options = await screen.findAllByRole('option')
+        expect(options.map(o => o.textContent)).toEqual(['Always', 'Only if it passes', 'Never'])
     })
 
     it('an amount in a coin whose details have not loaded is refused under the field', () => {
