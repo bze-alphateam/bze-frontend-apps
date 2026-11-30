@@ -175,6 +175,13 @@ describe("/dao/new without ?denom=", () => {
         expect(lastFlow().stepsBefore).toBe(2);
     });
 
+    it("numbers its questions out of every step, the shared flow's included", async () => {
+        renderPage();
+        expect(screen.getByText(/Step 1 of 7/)).toBeInTheDocument();
+        await chooseVoters(/Token stakers/);
+        expect(screen.getByText(/Step 2 of 7/)).toBeInTheDocument();
+    });
+
     it("switching who votes remounts the flow", async () => {
         renderPage();
         await chooseVoters(/Token stakers/);

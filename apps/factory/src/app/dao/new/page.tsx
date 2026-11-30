@@ -5,6 +5,7 @@ import NextLink from 'next/link'
 import { Button, Grid, HStack, Link, Text, VStack } from '@chakra-ui/react'
 import { LuRefreshCw, LuSearchX } from 'react-icons/lu'
 import {
+    CREATE_DAO_STEPS,
     CreateDaoFlow,
     GradientText,
     HgCard,
@@ -58,6 +59,8 @@ const TOKEN_STEPS = ['token'] as const
 const STAKER_STEPS = ['voters', 'token'] as const
 const MEMBER_STEPS = ['voters'] as const
 type StepKey = typeof STAKER_STEPS[number]
+// The shared flow's steps after these questions (its Type step is answered here): one numbered list, "Step 1 of 7".
+const FLOW_STEPS = CREATE_DAO_STEPS.filter(s => s !== 'type').length
 
 const VOTERS: { value: DaoVoters; title: string; text: string }[] = [
     {
@@ -233,6 +236,7 @@ function DaoNewContent() {
                     title="Voters"
                     question="Who votes in your DAO?"
                     {...steps.step('voters')}
+                    total={stepKeys.length + FLOW_STEPS}
                     summary={VOTERS.find(v => v.value === voters)?.title}
                 >
                     <Grid role="radiogroup" aria-label="Who votes" templateColumns={{ base: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }} gap="12px">
@@ -247,6 +251,7 @@ function DaoNewContent() {
                     title="Token"
                     question="Whose stakers will vote?"
                     {...steps.step('token')}
+                    total={stepKeys.length + FLOW_STEPS}
                     summary={asset && (
                         <HStack gap="8px" data-testid="token-summary">
                             <TokenDisc logo={asset.logo} ticker={asset.ticker} size={24} />
