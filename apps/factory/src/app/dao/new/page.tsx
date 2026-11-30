@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react'
 import NextLink from 'next/link'
-import { Button, Grid, Link, Text, VStack } from '@chakra-ui/react'
+import { Button, Grid, HStack, Link, Text, VStack } from '@chakra-ui/react'
 import { LuRefreshCw, LuSearchX } from 'react-icons/lu'
 import {
     CreateDaoFlow,
@@ -10,15 +10,22 @@ import {
     HgCard,
     PageState,
     Shimmer,
+    TOKEN_LOGO_PLACEHOLDER,
+    TokenLogo,
+    getDaoByAddress,
+    getDaos,
     prettyAmount,
     uAmountToBigNumberAmount,
     useAssets,
     type Asset,
     type CreateDaoLocked,
+    type CreateDaoPanel,
     type CreateDaoPreset,
     type DaoCreated,
     type DenomReward,
 } from '@bze/bze-ui-kit'
+import { YourDaoPanel } from '@/components/dao-new/your-dao-panel'
+import { createDaoNameSearch } from '@/lib/dao-name-search'
 import { DaoDone } from '@/components/dao-new/dao-done'
 import { MemberDaoDone } from '@/components/dao-new/member-dao-done'
 import { BlockerNote, ChoiceCard, FormFrame, FormPage, GuidedForm, Question, useGuidedSteps, useReturnTo, withReturn } from '@/components/guided'
@@ -29,7 +36,7 @@ import { useNavigationWithParams } from '@/hooks/useNavigation'
 import { useStakingRewards } from '@/hooks/useStakingRewards'
 import { compoundedNewHref } from '@/lib/denom-reward'
 import { simpleRewardHref } from '@/lib/create-routes'
-import { type DaoVoters, daoNewHref, leftOutLine, pickTokenElectorate, readDaoVoters, tokenRowState, votersLine } from '@/lib/token-dao'
+import { type DaoVoters, daoNewHref, leftOutLine, pickTokenElectorate, readDaoVoters, tokenRowState } from '@/lib/token-dao'
 import { isFactoryToken } from '@/lib/tokens-directory'
 
 function Frame({ children }: { children: React.ReactNode }) {
@@ -40,6 +47,11 @@ function Frame({ children }: { children: React.ReactNode }) {
 // creator is the first one).
 const MEMBERS_PRESET: CreateDaoPreset = { type: 'DAO_TYPE_STATIC_LIST' }
 const MEMBERS_LOCKED: CreateDaoLocked = { type: true }
+const MEMBERS_NAMES = { voters: 'Members' }
+const STAKERS_NAMES = { voters: 'Rewards' }
+
+// The Admin step searches DAOs by name, in the chain's list.
+const DAO_SEARCH = createDaoNameSearch({ getDaos, getDaoByAddress })
 
 // From a token's link (`?denom=`) only the Token step shows, as the voters are its stakers.
 const TOKEN_STEPS = ['token'] as const
@@ -86,6 +98,7 @@ function DaoNewContent() {
     const pickedDenom = pick && pick.param === (denomParam ?? '') ? pick.denom : (denomParam ?? '')
     const denom = voters === 'stakers' ? pickedDenom : ''
     const [done, setDone] = useState<DaoCreated | undefined>(undefined)
+    const [panel, setPanel] = useState<CreateDaoPanel | undefined>(undefined)
 
     const asset: Asset | undefined = denom ? getAsset(denom) : undefined
     const dr = useDenomReward(denom)
@@ -169,7 +182,7 @@ function DaoNewContent() {
     const votersOpen = steps.state.voters === 'active'
     let flow: React.ReactNode = null
     if (voters === 'members') {
-        flow = <CreateDaoFlow key="members" preset={MEMBERS_PRESET} locked={MEMBERS_LOCKED} lockedBy="Factory" onCreated={setDone} />
+        flow = <CreateDaoFlow key="members" preset={MEMBERS_PRESET} locked={MEMBERS_LOCKED} lockedBy="Factory" onCreated={setDone} stepsBefore={stepKeys.length} stepNames={MEMBERS_NAMES} daoSearch={DAO_SEARCH} foldDone onPanel={setPanel} />
     } else if (voters === 'stakers' && denom && steps.state.token === 'done') {
         if (staking.hasError || dr.hasError) {
             flow = (
@@ -192,10 +205,8 @@ function DaoNewContent() {
         } else {
             flow = (
                 <>
-                    <Text fontSize="14px" color="fg.muted" data-testid="dao-new-voters">
-                        {[votersLine(electorate), leftOutLine(electorate)].filter(Boolean).join('. ')}
-                    </Text>
-                    <CreateDaoFlow key={denom} preset={preset} locked={locked} lockedBy="Factory" onCreated={setDone} />
+                    {leftOutLine(electorate) && <Text fontSize="14px" color="fg.muted" data-testid="dao-new-voters">{leftOutLine(electorate)}</Text>}
+                    <CreateDaoFlow key={denom} preset={preset} locked={locked} lockedBy="Factory" onCreated={setDone} stepsBefore={stepKeys.length} stepNames={STAKERS_NAMES} daoSearch={DAO_SEARCH} foldDone onPanel={setPanel} />
                 </>
             )
         }
@@ -207,6 +218,15 @@ function DaoNewContent() {
             crumb="DAO"
             title={<>Create a <GradientText>DAO</GradientText></>}
             subtitle={SUBTITLES[voters ?? 'none']}
+            aside={flow && panel ? (
+                <YourDaoPanel
+                    leading={[
+                        ...(!denomParam && voters ? [{ label: 'Voters', value: VOTERS.find(v => v.value === voters)?.title }] : []),
+                        ...(asset ? [{ label: 'Token', value: `${asset.ticker} stakers` }] : []),
+                    ]}
+                    panel={panel}
+                />
+            ) : undefined}
         >
             {!denomParam && (
                 <Question
@@ -227,7 +247,12 @@ function DaoNewContent() {
                     title="Token"
                     question="Whose stakers will vote?"
                     {...steps.step('token')}
-                    summary={ticker && `${ticker} stakers`}
+                    summary={asset && (
+                        <HStack gap="8px" data-testid="token-summary">
+                            <TokenLogo src={asset.logo && asset.logo !== TOKEN_LOGO_PLACEHOLDER ? asset.logo : undefined} symbol={asset.ticker} size="6" />
+                            <span>{`${asset.ticker} stakers`}</span>
+                        </HStack>
+                    )}
                 >
                     <StakedTokenPicker mode="anyToken" includeLP={false} factoryOnly value={denom} onChange={choose} stateOf={stateOf} />
                 </Question>

@@ -28,6 +28,7 @@ const h = vi.hoisted(() => ({
     wallet: { address: "bze1me" as string | undefined },
     admins: { current: {} as Record<string, string> },
     flowProps: [] as Array<Record<string, unknown>>,
+    panel: { current: undefined as undefined | { rows: { label: string; value: string }[] } },
     mounts: { current: 0 },
     push: vi.fn(),
 }));
@@ -61,16 +62,18 @@ vi.mock("@/components/token-page/transfer-admin-dialog", () => ({
 }));
 vi.mock("@bze/bze-ui-kit", async (importActual) => {
     const actual = await importActual<typeof import("@bze/bze-ui-kit")>();
-    const { useState } = await import("react");
+    const { useState, useEffect } = await import("react");
     const assets = [mk(HONEY, "HONEY"), mk(MOON, "MOON"), mk(DUST, "DUST"), { ...mk("ubze", "BZE"), type: "Native" }];
     return {
         ...actual,
         useAssets: () => ({ assets, isLoading: false, nativeAsset: assets[3], getAsset: (d: string) => assets.find(a => a.denom === d) }),
         useAssetsContext: () => ({ usdPricesMap: new Map() }),
         getDaoApp: () => ({ href: "https://dao.example" }),
-        CreateDaoFlow: (props: { onCreated: (c: { id: string; address: string; txHash: string }) => void }) => {
+        CreateDaoFlow: (props: { onCreated: (c: { id: string; address: string; txHash: string }) => void; onPanel?: (p: unknown) => void }) => {
             // a new id on every mount, so a test sees whether the flow was remounted
             const [mount] = useState(() => ++h.mounts.current);
+            const { onPanel } = props;
+            useEffect(() => { if (h.panel.current) onPanel?.(h.panel.current); }, [onPanel]);
             h.flowProps.push(props as unknown as Record<string, unknown>);
             return <div data-testid="create-dao-flow" data-mount={mount}><button onClick={() => props.onCreated({ id: "9", address: "bze1newdao", txHash: "ABCD" })}>finish the flow</button></div>;
         },
@@ -100,6 +103,7 @@ beforeEach(() => {
     h.rewardsError.current = false;
     h.refreshRewards.mockReset();
     h.retryParams.mockReset();
+    h.panel.current = undefined;
     h.rewards.current = [sr(1, HONEY, 7, "5000000"), sr(2, MOON, 5, "0"), sr(3, DUST, 2, "100")];
     h.drs.current = { [HONEY]: { staking_denom: HONEY, lock: 7, staked_amount: "1000000", min_stake: "0" } };
 });
@@ -161,6 +165,15 @@ describe("/dao/new without ?denom=", () => {
         expect(lastFlow().preset).toEqual({ type: "DAO_TYPE_STATIC_LIST" });
         expect(lastFlow().locked).toEqual({ type: true });
         expect(lastFlow().lockedBy).toBe("Factory");
+        expect(lastFlow().stepsBefore).toBe(1);
+        expect(lastFlow().stepNames).toEqual({ voters: "Members" });
+    });
+
+    it("a staker flow started from the Voters question counts both questions before it", async () => {
+        renderPage();
+        await chooseVoters(/Token stakers/);
+        await userEvent.click(screen.getByRole("radio", { name: /HONEY/ }));
+        expect(lastFlow().stepsBefore).toBe(2);
     });
 
     it("switching who votes remounts the flow", async () => {
@@ -264,6 +277,29 @@ describe("/dao/new?denom=", () => {
         expect(screen.getByTestId("create-dao-flow")).toBeInTheDocument();
         expect(lastFlow().preset).toEqual({ type: "DAO_TYPE_STAKE", electorate: { sr_ids: ["1"], dr_denom: HONEY } });
         expect(lastFlow().locked).toEqual({ type: true, stakingDenom: HONEY });
+    });
+
+    it("numbers the flow after the Token step, names its step Rewards and gives it the DAO name search and the phone fold", () => {
+        renderPage();
+        expect(lastFlow().stepsBefore).toBe(1);
+        expect(lastFlow().stepNames).toEqual({ voters: "Rewards" });
+        expect(lastFlow().foldDone).toBe(true);
+        expect(lastFlow().daoSearch).toEqual(expect.objectContaining({ search: expect.any(Function), byAddress: expect.any(Function) }));
+    });
+
+    it("the Token done row reads 'HONEY stakers' with the token's logo, and the old 'Voted by the stakers of' line is gone", () => {
+        renderPage();
+        const row = within(screen.getByTestId("token-summary"));
+        expect(row.getByText("HONEY stakers")).toBeInTheDocument();
+        expect(row.getByRole("img")).toBeInTheDocument();
+        expect(screen.queryByText(/Voted by the stakers of/)).not.toBeInTheDocument();
+    });
+
+    it("shows the 'Your DAO' panel once the flow reports its answers, with the Token first", () => {
+        h.panel.current = { rows: [{ label: "Name", value: "Hive Council" }] };
+        renderPage();
+        const panel = within(screen.getByTestId("your-dao-panel"));
+        expect(panel.getAllByTestId("your-dao-row").map(r => r.textContent)).toEqual(["TokenHONEY stakers", "NameHive Council"]);
     });
 
     it("after creation: Open the DAO, and the hand-over only for the token's admin", async () => {
