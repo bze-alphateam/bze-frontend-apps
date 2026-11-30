@@ -10,6 +10,7 @@ import {Dao, DaoCoin, DaoParams} from '../../types/dao';
 import {DaoModuleNotSupportedError, getDaoByAddress, getDaoParams} from '../../query/dao';
 import {getDaoStakeSources, getTxEvents, getTxLanding, type TxLanding} from '../../query/dao_sources';
 import {useAssets} from '../../hooks/useAssets';
+import {useCoinOptions} from '../../hooks/useCoinOptions';
 import {useBalance} from '../../hooks/useBalances';
 import {useBZETx} from '../../hooks/useTx';
 import {useCreateDao} from '../../hooks/useCreateDao';
@@ -32,7 +33,6 @@ import {
     CreateDaoLocked,
     CreateDaoPreset,
     CreateDaoStep,
-    DAO_RULE_PRESETS,
     daoCreationFeeText,
     daoFeeDestinationTail,
     daoFeeDestinationText,
@@ -41,9 +41,12 @@ import {
     withPresetDeposit,
     initialDraft,
     initialSubDaoDraft,
+    isRulesEdited,
     memberRows,
     presetRules,
     restoreDraft,
+    rulesFieldErrorCount,
+    rulesPresetLabel,
     rulesSentence,
     rulesToConfig,
     stakingDenomOf,
@@ -387,6 +390,8 @@ const SubDaoWizard = (props: FlowBaseProps & {subDao: SubDaoMode; services: Crea
 
 const Wizard = ({preset, locked, lockedBy = 'the app', draft: savedDraft, onDraftChange, services, params, creator, subDao, done, finish}: WizardProps) => {
     const {denomTicker, denomDecimals} = useAssets();
+    // every coin except LP shares: a proposal cost or deposit can be paid in any of them
+    const rulesCoins = useCoinOptions();
     const nativeDenom = getChainNativeAssetDenom();
     const lockedStakingDenom = locked?.stakingDenom;
     const steps = subDao ? CREATE_SUBDAO_STEPS : CREATE_DAO_STEPS;
@@ -446,7 +451,7 @@ const Wizard = ({preset, locked, lockedBy = 'the app', draft: savedDraft, onDraf
 
     const chooseType = (type: CreateDaoDraft['type']) => {
         if (type === draft.type) return;
-        const keepPreset = draft.presetId === 'custom';
+        const keepPreset = isRulesEdited(draft.presetId, draft.rules, {depositDenom: stakingDenomOf(draft, ctx), nativeDenom});
         const presetId = type === 'DAO_TYPE_STAKE' ? 'token-community' : 'simple-majority';
         patch({
             type,
@@ -464,7 +469,9 @@ const Wizard = ({preset, locked, lockedBy = 'the app', draft: savedDraft, onDraf
     const members = memberRows(draft.membersText);
     const parsed = rulesToConfig(draft.rules, ctx);
     const voters = stake ? 'voting power' : 'members';
-    const presetName = draft.presetId === 'custom' ? 'Custom rules' : DAO_RULE_PRESETS.find(p => p.id === draft.presetId)?.name ?? 'Custom rules';
+    // a SubDAO with no voters yet has no staking token, so its Token community preset asks no deposit
+    const rulesDepositDenom = noVoters ? undefined : stakingDenom;
+    const presetName = rulesPresetLabel(draft.presetId, draft.rules, {depositDenom: rulesDepositDenom, nativeDenom});
     // the rewards are read only when they are wanted (a SubDAO that starts with no voters never reads them)
     const loadSources = () => {
         if (sources.status !== 'idle') return;
@@ -500,7 +507,10 @@ const Wizard = ({preset, locked, lockedBy = 'the app', draft: savedDraft, onDraf
     const adminIsDao = adminValid && adminDao?.address === adminTyped ? adminDao.dao : null;
 
     const reviewError = errorOf('review');
-    const denoms = [...new Set([nativeDenom, ...(stakingDenom ? [stakingDenom] : []), ...(stake && lockedStakingDenom ? [lockedStakingDenom] : [])])];
+    // the rules' coin lists: BZE, then the staked token(s) of the voters, then (the form adds it) the coin set now
+    const rulesCoinPins = [...new Set([nativeDenom, ...(rulesDepositDenom ? [rulesDepositDenom] : []), ...(stake && lockedStakingDenom ? [lockedStakingDenom] : [])])]
+        .map((denom) => ({denom, note: denom === nativeDenom ? 'The chain coin' : 'Your voters stake it'}));
+    const rulesFixCount = rulesFieldErrorCount(draft.rules, ctx);
     const parentName = subDao?.parent.name ?? '';
 
     return (
@@ -646,17 +656,23 @@ const Wizard = ({preset, locked, lockedBy = 'the app', draft: savedDraft, onDraf
                             <DaoRulesForm
                                 presetId={draft.presetId}
                                 rules={draft.rules}
-                                onChange={(presetId, rules) => patch({presetId, rules})}
+                                onChange={(presetId, rules) => patch({presetId: presetId as CreateDaoDraft['presetId'], rules})}
                                 params={params}
                                 voters={voters}
-                                denoms={denoms}
-                                depositDenom={stakingDenom}
+                                coins={rulesCoins}
+                                suggestedCoins={rulesCoinPins}
+                                depositDenom={rulesDepositDenom}
                                 tickerOf={denomTicker}
                                 decimalsOf={denomDecimals}
                                 nativeDenom={nativeDenom}
                                 error={errorOf('rules')}
                             />
-                            <Nav onBack={back} onNext={next} nextLabel="Continue to review →" error={errorOf('rules')}/>
+                            <Nav
+                                onBack={back}
+                                onNext={next}
+                                nextLabel="Continue to review →"
+                                error={errorOf('rules') && rulesFixCount > 0 ? `Fix ${rulesFixCount} field${rulesFixCount === 1 ? '' : 's'} to continue.` : errorOf('rules')}
+                            />
                         </StepCard>
                     );
                 }
