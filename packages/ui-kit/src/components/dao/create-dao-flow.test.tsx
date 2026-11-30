@@ -57,6 +57,10 @@ beforeEach(() => {
     cleanup()
     txMock.current = vi.fn(async () => true)
     chain.address = undefined
+    // jsdom lacks what Chakra's Select (zag, the rules step's selects) touches
+    Element.prototype.scrollTo = vi.fn()
+    Element.prototype.scrollIntoView = vi.fn()
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
 })
 
 describe('CreateDaoFlow with a locked type and staking token', () => {
@@ -90,6 +94,27 @@ describe('CreateDaoFlow with a locked type and staking token', () => {
         expect(screen.getByTestId('preset-token-community').getAttribute('data-checked')).toBe('')
         next('Continue to review')
         expect((await screen.findByTestId('review-proposal deposit')).textContent).toContain('1,000 HONEY')
+    })
+
+    it('the rules step: a field error says how many fields to fix, an edit keeps the preset, the coins pin BZE then the staked token', async () => {
+        renderFlow({preset, locked: {type: true, stakingDenom: HONEY}})
+        await screen.findByTestId('create-dao-flow')
+        next(); await screen.findByTestId('source-picker')
+        next(); next()
+        await waitFor(() => expect(current()).toBe('step-rules'))
+
+        fireEvent.change(screen.getByTestId('rules-expediteQuorumPct-input'), {target: {value: '10'}})
+        expect(screen.getByTestId('step-error').textContent).toBe('Fix 1 field to continue.')
+        expect(screen.getByTestId('rules-expediteQuorumPct').textContent).toContain('At least the turnout for a normal vote (33.4 %).')
+        fireEvent.change(screen.getByTestId('rules-expediteQuorumPct-input'), {target: {value: '70'}})
+        expect(screen.queryByTestId('step-error')).toBeNull()
+        expect(screen.getByTestId('preset-token-community').getAttribute('data-checked')).toBe('')
+        expect(screen.getByTestId('rules-edited').textContent).toContain('Edited from Token community · 1 field')
+
+        fireEvent.click(screen.getByTestId('rules-cost-coin'))
+        const coins = within(screen.getByTestId('rules-cost-coin-list')).getAllByRole('option')
+        expect(coins.map(o => o.querySelector('strong')?.textContent)).toEqual(['BZE', 'HONEY'])
+        expect(coins[1].textContent).toContain('Your voters stake it')
     })
 })
 

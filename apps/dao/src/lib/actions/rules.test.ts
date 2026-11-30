@@ -57,12 +57,30 @@ describe("the voting-rules action", () => {
         expect(rulesEntry.validate(rulesEntry.initialFields(awkward), awkward)).toMatch(/same rules/);
     });
 
-    it("keeps the expedite settings valid even with expedite off (a zero there is an old DAO's)", () => {
+    it("with expedite off, its hidden settings follow the visible ones (the zeros of an old DAO never block a change)", () => {
         const off = ctx({allow_expedite: false, expedited_period: "0s", expedite_quorum: "0.000000000000000000", expedite_threshold: "0.000000000000000000"});
         const fields = edit(off, {quorumPct: "41"});
-        // the chain checks the expedite fields even when expedite is off: the old zeros do not pass, and the form says so
-        expect(rulesEntry.validate(fields, off)).toMatch(/expedite quorum must be above 0%/);
-        expect(rulesEntry.validate({...fields, expediteQuorumPct: "50", expediteThresholdPct: "60", expeditedDays: "1"}, off)).toBeUndefined();
+        // the chain checks the expedite fields even when expedite is off, but the form hides them: they are lifted
+        expect(rulesEntry.validate(fields, off)).toBeUndefined();
+        const sent = rulesConfig(fields, off);
+        expect(sent).toMatchObject({config: {allow_expedite: false, min_quorum: "0.41", expedite_quorum: "0.41", expedite_threshold: CONFIG.threshold, expedited_period: "3600s"}});
+        // values the user typed that pass are kept
+        expect(rulesConfig({...fields, expediteQuorumPct: "50", expediteThresholdPct: "60", expeditedDays: "1"}, off)).toMatchObject({config: {expedite_quorum: "0.5", expedite_threshold: "0.6", expedited_period: "86400s"}});
+        // nothing touched: still "the same rules", not an error about a hidden field
+        expect(rulesEntry.validate(rulesEntry.initialFields(off), off)).toMatch(/same rules the DAO has today/);
+    });
+
+    it("a raised quorum lifts a hidden expedite quorum that would fall below it", () => {
+        const off = ctx({allow_expedite: false});
+        expect(rulesConfig(edit(off, {quorumPct: "65"}), off)).toMatchObject({config: {min_quorum: "0.65", expedite_quorum: "0.65", expedite_threshold: CONFIG.expedite_threshold}});
+    });
+
+    it("starts on the Current rules preset, and still reads a saved draft of any older preset", () => {
+        expect(rulesEntry.initialFields(ctx()).preset).toBe("current");
+        const good = rulesEntry.initialFields(ctx());
+        for (const preset of ["current", "custom", "small-council", "simple-majority", "token-community"]) {
+            expect(rulesFromFields({...good, preset})).toMatchObject({ok: true, presetId: preset});
+        }
     });
 
     it("checks the periods against the params' bounds, at the boundary", () => {

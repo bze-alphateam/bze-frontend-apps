@@ -29,6 +29,15 @@ import {
     subDaoArgsFromDraft,
     validateSubDaoStep,
     withoutVotersDeposit,
+    alignHiddenRules,
+    daoRulesPresets,
+    isRulesEdited,
+    matchingRulesPreset,
+    rulesEdits,
+    rulesFieldErrorCount,
+    rulesFieldErrors,
+    rulesPresetLabel,
+    visibleRulesFields,
     type CreateDaoContext,
     type CreateDaoDraft,
 } from './create'
@@ -109,8 +118,18 @@ describe('rulesToConfig', () => {
         expect(run({quorumPct: 'abc'})).toEqual({error: 'The quorum must be a percentage.'})
         expect(run({votingDays: '91'})).toHaveProperty('error', expect.stringContaining('voting period'))
         expect(run({votingDays: '0.04'})).toHaveProperty('error') // below one hour
-        expect(run({votingDays: '1', expeditedDays: '2'})).toHaveProperty('error', expect.stringContaining('expedited'))
-        expect(run({expediteQuorumPct: '10'})).toHaveProperty('error', expect.stringContaining('expedite quorum'))
+        expect(run({allowExpedite: true, votingDays: '1', expeditedDays: '2'})).toHaveProperty('error', expect.stringContaining('expedited'))
+        expect(run({allowExpedite: true, expediteQuorumPct: '10'})).toHaveProperty('error', expect.stringContaining('expedite quorum'))
+    })
+
+    it('with expedite off, its hidden settings follow the visible ones instead of failing', () => {
+        // the same values as above, hidden: the chain still checks them, so they are lifted to the visible ones
+        expect(run({votingDays: '1', expeditedDays: '2'})).toMatchObject({config: {voting_period: '86400s', expedited_period: '86400s'}})
+        expect(run({quorumPct: '60', expediteQuorumPct: '10'})).toMatchObject({config: {min_quorum: '0.6', expedite_quorum: '0.6'}})
+        expect(run({thresholdPct: '70', expediteThresholdPct: 'abc'})).toMatchObject({config: {threshold: '0.7', expedite_threshold: '0.7'}})
+        expect(run({expeditedDays: ''})).toMatchObject({config: {expedited_period: '604800s'}})
+        // valid hidden values are kept as they are
+        expect(run({expediteQuorumPct: '80'})).toMatchObject({config: {expedite_quorum: '0.8'}})
     })
 
     it('round-trips a config through the form', () => {
@@ -256,12 +275,17 @@ describe('preset and locked', () => {
         expect(initialDraft({creator: CREATOR, preset: {admin: addr(4)}})).toMatchObject({adminChoice: 'other', adminAddress: addr(4)})
     })
 
-    it('a preset config opens as Custom with its own values', () => {
+    it('a preset config opens as the preset it matches, or with no preset picked', () => {
         const r = rulesToConfig(presetRules('small-council'), ctx())
         if (!('config' in r)) throw new Error('invalid')
-        const d = initialDraft({creator: CREATOR, preset: {config: r.config}})
-        expect(d.presetId).toBe('custom')
+        const d = initialDraft({creator: CREATOR, preset: {config: r.config}, ctx: ctx()})
+        expect(d.presetId).toBe('small-council')
         expect(d.rules.votingDays).toBe('3')
+        const own = rulesToConfig({...presetRules('small-council'), votingDays: '5'}, ctx())
+        if (!('config' in own)) throw new Error('invalid')
+        const mine = initialDraft({creator: CREATOR, preset: {config: own.config}, ctx: ctx()})
+        expect(mine.presetId).toBe('custom')
+        expect(mine.rules.votingDays).toBe('5')
     })
 
     it('the creator is pre-added to a member list and can be removed', () => {
@@ -296,11 +320,16 @@ describe('the Token community deposit', () => {
         expect(r).toMatchObject({config: {proposal_deposit: {denom: honey, amount: '1000000000'}}})
     })
 
-    it('follows the token when the voters change it, but never touches an edited (Custom) deposit', () => {
+    it('follows the token when the voters change it, but never touches an edited deposit', () => {
         const first = withPresetDeposit(unknownDenom(), honey)
         expect(withPresetDeposit(first, 'factory/bze1x/other').rules.depositDenom).toBe('factory/bze1x/other')
-        const edited = {...first, presetId: 'custom' as const, rules: {...first.rules, depositAmount: '5'}}
-        expect(withPresetDeposit(edited, 'factory/bze1x/other')).toBe(edited)
+        const old = {...first, presetId: 'custom' as const, rules: {...first.rules, depositAmount: '5'}}
+        expect(withPresetDeposit(old, 'factory/bze1x/other')).toBe(old)
+        // an edit keeps the preset picked: the deposit typed (or cleared, or any other edit) is still left alone
+        const typed = {...first, rules: {...first.rules, depositAmount: '5'}}
+        expect(withPresetDeposit(typed, 'factory/bze1x/other')).toBe(typed)
+        const cleared = {...first, rules: {...first.rules, depositAmount: '', depositDenom: ''}}
+        expect(withPresetDeposit({...cleared, rules: {...cleared.rules, quorumPct: '50'}}, honey).rules.depositAmount).toBe('')
     })
 
     it('does nothing for a member list or without a token', () => {
@@ -394,6 +423,7 @@ describe('a SubDAO draft', () => {
         expect(withoutVotersDeposit(withDeposit).rules).toMatchObject({depositAmount: '', depositDenom: ''})
         expect(withoutVotersDeposit({...withDeposit, votersLater: false}).rules.depositAmount).toBe('1000')
         expect(withoutVotersDeposit({...withDeposit, presetId: 'custom'}).rules.depositAmount).toBe('1000')
+        expect(withoutVotersDeposit({...withDeposit, rules: {...withDeposit.rules, depositAmount: '250'}}).rules.depositAmount).toBe('250')
     })
 })
 
@@ -409,5 +439,82 @@ describe('rulesPresetName', () => {
         if (!('config' in r)) throw new Error(r.error)
         expect(rulesPresetName(r.config)).toBe('Custom rules')
         expect(rulesPresetName({...r.config, voting_period: 'soon'})).toBe('Custom rules')
+    })
+})
+
+describe('the rules form model', () => {
+    const native = 'ubze'
+    const sm = presetRules('simple-majority')
+    const tc = presetRules('token-community', 'factory/bze1x/honey')
+    const fmt = {nativeDenom: native, depositDenom: 'factory/bze1x/honey'}
+
+    it('offers three presets and no Custom card', () => {
+        expect(daoRulesPresets().map(p => p.name)).toEqual(['Small council', 'Simple majority', 'Token community'])
+        expect(daoRulesPresets('factory/bze1x/honey')[2].rules.depositDenom).toBe('factory/bze1x/honey')
+        expect(DAO_RULE_PRESETS.map(p => p.id)).not.toContain('custom')
+    })
+
+    it('shows the expedited fields only with expedite on, where-to only with a cost or a keepable deposit', () => {
+        expect(visibleRulesFields(sm)).toEqual(['quorumPct', 'thresholdPct', 'votingDays', 'allowExpedite', 'openSubmission', 'cost', 'deposit'])
+        expect(visibleRulesFields({...sm, allowExpedite: true})).toEqual(expect.arrayContaining(['expeditedDays', 'expediteQuorumPct', 'expediteThresholdPct']))
+        expect(visibleRulesFields({...sm, costAmount: '5'})).toContain('costDestination')
+        expect(visibleRulesFields({...sm, costAmount: '0'})).not.toContain('costDestination')
+        expect(visibleRulesFields({...sm, depositAmount: '5', refundPolicy: 'ALWAYS'})).toEqual(expect.arrayContaining(['refundPolicy']))
+        expect(visibleRulesFields({...sm, depositAmount: '5', refundPolicy: 'ALWAYS'})).not.toContain('keptDepositDestination')
+        expect(visibleRulesFields(tc)).toEqual(expect.arrayContaining(['refundPolicy', 'keptDepositDestination']))
+    })
+
+    it('lists the edited fields, numbers as numbers, a coin with no amount as none, "" as the native coin', () => {
+        expect(rulesEdits(sm, sm, native)).toEqual([])
+        expect(rulesEdits({...sm, quorumPct: '40.0', votingDays: ' 7 '}, sm, native)).toEqual([])
+        expect(rulesEdits({...sm, quorumPct: '45', openSubmission: true}, sm, native)).toEqual(['quorumPct', 'openSubmission'])
+        expect(rulesEdits({...sm, costDenom: 'factory/bze1x/honey'}, sm, native)).toEqual([])
+        expect(rulesEdits({...sm, costAmount: '5', costDenom: 'ubze'}, {...sm, costAmount: '5'}, native)).toEqual([])
+        expect(rulesEdits({...sm, costAmount: '5', costDenom: 'factory/bze1x/honey'}, {...sm, costAmount: '5'}, native)).toEqual(['cost'])
+    })
+
+    it('never counts a hidden field as edited', () => {
+        // expedite off: its fields and a keepable-deposit destination are hidden, whatever they say
+        expect(rulesEdits({...sm, expediteQuorumPct: '90', keptDepositDestination: 'BURN', costDestination: 'TREASURY'}, sm, native)).toEqual([])
+        expect(rulesEdits({...tc, allowExpedite: false}, tc, native)).toEqual(['allowExpedite'])
+    })
+
+    it('names the rules: the preset, the preset edited, or Custom rules when nothing matches', () => {
+        expect(rulesPresetLabel('token-community', tc, fmt)).toBe('Token community')
+        expect(rulesPresetLabel('token-community', {...tc, quorumPct: '40'}, fmt)).toBe('Token community, edited')
+        expect(rulesPresetLabel('custom', presetRules('small-council'), fmt)).toBe('Small council')
+        expect(rulesPresetLabel('custom', {...sm, votingDays: '5'}, fmt)).toBe('Custom rules')
+        expect(matchingRulesPreset(tc, fmt)).toBe('token-community')
+        expect(matchingRulesPreset({...sm, votingDays: '5'}, fmt)).toBeUndefined()
+        expect(isRulesEdited('simple-majority', sm, fmt)).toBe(false)
+        expect(isRulesEdited('simple-majority', {...sm, thresholdPct: '60'}, fmt)).toBe(true)
+        expect(isRulesEdited('custom', sm, fmt)).toBe(true)
+    })
+
+    it('puts each problem under its field, in field words, and none under a hidden field', () => {
+        const c = ctx()
+        expect(rulesFieldErrors(sm, c)).toEqual({})
+        expect(rulesFieldErrors({...sm, allowExpedite: true, expeditedDays: '10'}, c)).toEqual({expeditedDays: 'At most the voting duration (7 days).'})
+        expect(rulesFieldErrors({...sm, allowExpedite: true, expediteQuorumPct: '30'}, c)).toEqual({expediteQuorumPct: 'At least the turnout for a normal vote (40 %).'})
+        expect(rulesFieldErrors({...sm, allowExpedite: true, expediteThresholdPct: '20'}, c)).toEqual({expediteThresholdPct: 'At least the yes share for a normal vote (50 %).'})
+        expect(rulesFieldErrors({...sm, costAmount: '0.0000001'}, c)).toEqual({cost: 'BZE has at most 6 decimals.'})
+        expect(rulesFieldErrors({...sm, quorumPct: '0', thresholdPct: 'x'}, c)).toEqual({quorumPct: 'Above 0 % and at most 100 %.', thresholdPct: 'Enter a percentage.'})
+        expect(rulesFieldErrors({...sm, votingDays: '91'}, c).votingDays).toMatch(/^Between /)
+        // hidden: the same expedite values say nothing, and the config still builds
+        const hidden = {...sm, expeditedDays: '10', expediteQuorumPct: '30'}
+        expect(rulesFieldErrors(hidden, c)).toEqual({})
+        expect(rulesFieldErrorCount(hidden, c)).toBe(0)
+        expect(rulesToConfig(hidden, c)).toHaveProperty('config')
+        expect(rulesFieldErrorCount({...sm, quorumPct: '0', thresholdPct: 'x'}, c)).toBe(2)
+    })
+
+    it('alignHiddenRules leaves an expedite that is on, or hidden values that pass, alone', () => {
+        const r = rulesToConfig(presetRules('small-council'), ctx())
+        if (!('config' in r)) throw new Error(r.error)
+        expect(alignHiddenRules(r.config, PARAMS)).toBe(r.config)
+        const off = {...r.config, allow_expedite: false, expedite_quorum: '0', expedite_threshold: '0', expedited_period: '0s'}
+        const aligned = alignHiddenRules(off, PARAMS)
+        expect(aligned).toMatchObject({expedite_quorum: r.config.min_quorum, expedite_threshold: r.config.threshold})
+        expect(validateDaoConfig(aligned, PARAMS)).toBeUndefined()
     })
 })

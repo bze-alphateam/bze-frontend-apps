@@ -123,12 +123,18 @@ test.describe("rename and rules", () => {
         await expect(page.getByTestId("rules-note")).toHaveCount(0);
         await expect(page.getByTestId("rules-sentence")).toHaveCount(0);
         await expect(page.getByTestId("rules-applies")).toHaveText("Applies to proposals submitted after this one passes.");
-        await page.getByRole("button", {name: "About Quorum (% of all voting power)"}).click();
-        await expect(page.getByTestId("rules-form").getByRole("status")).toHaveText("Share of all members that must vote.");
-        await page.getByTestId("rules-form").locator("input[inputmode=decimal]").first().fill("0");
+        // "Current rules" is the first preset, picked, with nothing marked as changed
+        await expect(page.getByTestId("preset-current")).toHaveAttribute("aria-checked", "true");
+        await expect(page.getByTestId("rules-edited")).toHaveCount(0);
+        await page.getByRole("button", {name: "About Turnout needed"}).first().click();
+        await expect(page.getByTestId("rules-form").getByRole("status")).toHaveText("Quorum: the share of all members that must vote.");
+        await page.getByTestId("rules-quorumPct-input").fill("0");
         await expect(page.getByTestId("action-error")).toContainText("quorum must be above 0%");
+        await expect(page.getByTestId("rules-quorumPct").getByTestId("rules-field-error")).toHaveText("Above 0 % and at most 100 %.");
 
-        await page.getByTestId("rules-form").locator("input[inputmode=decimal]").first().fill("45");
+        await page.getByTestId("rules-quorumPct-input").fill("45");
+        await expect(page.getByTestId("rules-edited")).toContainText("Changed from the current rules · 1 field");
+        await expect(page.getByTestId("rules-quorumPct")).toContainText("Edited · was 40 %");
         const change = page.getByTestId("rules-diff").getByTestId("config-change");
         await expect(change).toHaveCount(1);
         await expect(change).toContainText(/quorum40%45%/i);
