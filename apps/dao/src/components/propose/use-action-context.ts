@@ -1,5 +1,5 @@
 import {useMemo} from 'react';
-import {getChainNativeAssetDenom, useAssets} from '@bze/bze-ui-kit';
+import {buildCoinOptions, getChainNativeAssetDenom, useAssets} from '@bze/bze-ui-kit';
 import type {ActionContext} from '@/lib/actions/types';
 import type {DaoView} from '@/lib/dao-view-loader';
 import type {Relations} from '@/lib/propose/relations';
@@ -13,8 +13,10 @@ import {useCoinFormat} from '@/components/dao/page/use-coin-format';
 export function useActionContext(view: DaoView, relations: Relations, runsNow = false): ActionContext | null {
     const {dao, treasury} = view;
     const params = view.params.ok ? view.params.value : null;
-    const {getAsset} = useAssets();
+    const {getAsset, assets} = useAssets();
     const coins = useCoinFormat();
+    // every coin except LP shares, for the cost and deposit fields
+    const coinOptions = useMemo(() => buildCoinOptions(assets ?? []), [assets]);
 
     return useMemo(() => params && {
         dao,
@@ -26,6 +28,7 @@ export function useActionContext(view: DaoView, relations: Relations, runsNow = 
         treasury: treasury.ok ? treasury.value : null,
         decimalsOf: (denom: string) => getAsset(denom)?.decimals ?? null,
         ticker: coins.ticker,
+        coins: coinOptions,
         ...(runsNow ? {runsNow: true} : {}),
-    }, [dao, params, relations, treasury, getAsset, coins.ticker, runsNow]);
+    }, [dao, params, relations, treasury, getAsset, coins.ticker, coinOptions, runsNow]);
 }

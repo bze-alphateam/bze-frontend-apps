@@ -1,6 +1,6 @@
 import {useState} from "react";
-import {describe, expect, it, vi} from "vitest";
-import {fireEvent, render, screen} from "@testing-library/react";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {fireEvent, render, screen, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {ctxWith, DAO_ADDRESS, FOURTH, OTHER, THIRD, WALLET} from "@/test/composer-fixtures";
 import {membersEntry} from "@/lib/actions/members";
@@ -226,11 +226,24 @@ describe("the members form: one row per address", () => {
 });
 
 describe("the change-the-rules form", () => {
-    const renderRules = () => render(
-        <ChakraProvider value={defaultSystem}>
-            <RulesForm fields={rulesEntry.initialFields(ctxWith())} onChange={vi.fn()} ctx={ctxWith()} renderActions={() => null} />
-        </ChakraProvider>,
-    );
+    const {scrollTo, scrollIntoView} = Element.prototype;
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+        Element.prototype.scrollTo = scrollTo;
+        Element.prototype.scrollIntoView = scrollIntoView;
+    });
+    beforeEach(() => {
+        // jsdom lacks what Chakra's Select (zag) touches
+        Element.prototype.scrollTo = vi.fn();
+        Element.prototype.scrollIntoView = vi.fn();
+        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    });
+    const renderRules = (ctx = ctxWith()) => {
+        const onFields = vi.fn();
+        const view = render(<Harness form={RulesForm} initial={rulesEntry.initialFields(ctx)} ctx={ctx} onFields={onFields} />);
+        return {...view, onFields, last: () => onFields.mock.lastCall?.[0] as ActionFields};
+    };
 
     it("has no intro note and one short faint line on when the rules apply", () => {
         renderRules();
@@ -241,10 +254,85 @@ describe("the change-the-rules form", () => {
         expect(screen.queryByTestId("rules-sentence")).toBeNull();
     });
 
-    it("its explanations open on click", () => {
+    it("its explanations open on click and name the term", () => {
         renderRules();
-        const tip = screen.getByRole("button", {name: "About Quorum (% of all voting power)"});
+        const [tip] = screen.getAllByRole("button", {name: "About Turnout needed"});
         fireEvent.click(tip);
-        expect(screen.getByRole("status").textContent).toBe("Share of all members that must vote.");
+        expect(screen.getByRole("status").textContent).toBe("Quorum: the share of all members that must vote.");
+    });
+
+    it("starts on Current rules, the first preset, with nothing marked as edited", () => {
+        renderRules();
+        const cards = within(screen.getByRole("radiogroup", {name: "Rules preset"})).getAllByRole("radio");
+        expect(cards.map((c) => c.querySelector("strong")?.textContent)).toEqual(["Current rules", "Small council", "Simple majority", "Token community"]);
+        expect(screen.getByTestId("preset-current").getAttribute("aria-checked")).toBe("true");
+        expect(screen.queryByTestId("rules-edited")).toBeNull();
+        expect((screen.getAllByLabelText("Turnout needed")[0] as HTMLInputElement).value).toBe("40");
+    });
+
+    it("an edit is compared with today's rules, and Reset to current brings them back", () => {
+        const {last} = renderRules();
+        fireEvent.change(screen.getAllByLabelText("Turnout needed")[0], {target: {value: "45"}});
+        expect(last()).toMatchObject({preset: "current", quorumPct: "45"});
+        expect(screen.getByTestId("rules-edited").textContent).toContain("Changed from the current rules · 1 field");
+        expect(screen.getByTestId("rules-quorumPct").textContent).toContain("Edited · was 40 %");
+        fireEvent.click(screen.getByRole("button", {name: "Reset to current"}));
+        expect(last()).toEqual(rulesEntry.initialFields(ctxWith()));
+        expect(screen.queryByTestId("rules-edited")).toBeNull();
+    });
+
+    it("a preset fills every field, and the marks still show what it changes from today's rules", () => {
+        const {last} = renderRules();
+        fireEvent.click(screen.getByTestId("preset-simple-majority"));
+        expect(last()).toMatchObject({preset: "simple-majority", votingDays: "7", allowExpedite: "false"});
+        expect(screen.getByTestId("rules-edited").textContent).toMatch(/^Changed from the current rules · \d+ fields/);
+        expect(screen.getByTestId("rules-votingDays").textContent).toContain("Edited · was 3 days");
+    });
+
+    it("offers the app's coins with BZE pinned first, when the context has them", () => {
+        const coins = [
+            {denom: "factory/bze1x/ulmn", ticker: "ULMN", name: "Lumen", type: "Factory"},
+            {denom: "ibc/atom", ticker: "ATOM", name: "Cosmos Hub", type: "IBC"},
+            {denom: "ubze", ticker: "BZE", name: "BeeZee", type: "Native"},
+        ];
+        renderRules(ctxWith({coins}));
+        fireEvent.click(screen.getByTestId("rules-cost-coin"));
+        const listed = within(screen.getByTestId("rules-cost-coin-list")).getAllByRole("option").map((o) => o.querySelector("strong")?.textContent);
+        expect(listed).toEqual(["BZE", "ATOM", "ULMN"]);
+    });
+
+    it("the Token community card of a member list asks the 1,000 BZE deposit its card names", () => {
+        const {last} = renderRules();
+        fireEvent.click(screen.getByTestId("preset-token-community"));
+        expect(last()).toMatchObject({preset: "token-community", depositAmount: "1000", depositDenom: "ubze"});
+    });
+
+    it("an amount is read in the exponent of the coin picked, and an unknown coin is refused", () => {
+        const WHOLE = "factory/bze1x/whole";
+        const coins = [
+            {denom: "ubze", ticker: "BZE", name: "BeeZee", type: "Native"},
+            {denom: WHOLE, ticker: "WHOLE", name: "Whole", type: "Factory"},
+            {denom: "factory/bze1x/ulmn", ticker: "ULMN", name: "Lumen", type: "Factory"},
+        ];
+        const ctx = ctxWith({
+            coins,
+            decimalsOf: (d) => (d === "ubze" ? 6 : d === WHOLE ? 0 : null),
+            ticker: (d) => coins.find((c) => c.denom === d)?.ticker ?? d,
+        });
+        const {last} = renderRules(ctx);
+        fireEvent.change(screen.getByLabelText("Proposal cost amount"), {target: {value: "1.5"}});
+        expect(screen.getByTestId("rules-cost").querySelector("[data-testid=rules-field-error]")).toBeNull();
+        expect(rulesEntry.validate(last(), ctx)).toBeUndefined();
+
+        fireEvent.click(screen.getByTestId("rules-cost-coin"));
+        fireEvent.click(screen.getByTestId(`rules-cost-coin-option-${WHOLE}`));
+        expect(last()).toMatchObject({costAmount: "1.5", costDenom: WHOLE});
+        expect(screen.getByTestId("rules-cost").textContent).toContain("WHOLE has no decimals.");
+        expect(rulesEntry.validate(last(), ctx)).toMatch(/at most 0 decimals/);
+
+        fireEvent.click(screen.getByTestId("rules-cost-coin"));
+        fireEvent.click(screen.getByTestId("rules-cost-coin-option-factory/bze1x/ulmn"));
+        expect(screen.getByTestId("rules-cost").textContent).toContain("This coin's details haven't loaded yet.");
+        expect(rulesEntry.validate(last(), ctx)).toBe("This coin's details haven't loaded yet.");
     });
 });

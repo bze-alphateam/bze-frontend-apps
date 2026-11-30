@@ -1,7 +1,7 @@
 'use client';
 
 import {type ComponentProps, type ReactNode} from 'react';
-import {chakra, Flex} from '@chakra-ui/react';
+import {chakra, createListCollection, Flex, Select as ChakraSelect} from '@chakra-ui/react';
 import {InfoTip} from '../info-tip';
 
 // Small form parts of the Create-DAO flow, drawn in the host app's colours (the `app` palette).
@@ -46,9 +46,71 @@ export const TextArea = (props: ComponentProps<typeof chakra.textarea>) => (
     <chakra.textarea py="10px" lineHeight="1.5" resize="vertical" {...inputProps} {...props} />
 );
 
-export const Select = (props: ComponentProps<typeof chakra.select>) => (
-    <chakra.select h="44px" {...inputProps} {...props} />
-);
+/** One choice of a `Select`. */
+export interface SelectChoice<T extends string> {
+    value: T;
+    label: string;
+}
+
+/**
+ * A Chakra select in the asset-picker style: a 44 px trigger with the value and a chevron, a popover list with a
+ * check on the picked choice. `id` is the trigger's, so a `<label htmlFor>` names it. Not portalled, so it works
+ * inside a dialog.
+ */
+export const Select = <T extends string>({value, choices, onChange, id, ariaLabel, testId}: {
+    value: T;
+    choices: SelectChoice<T>[];
+    onChange: (value: T) => void;
+    id?: string;
+    ariaLabel?: string;
+    testId?: string;
+}) => {
+    const collection = createListCollection({items: choices, itemToString: (c) => c.label, itemToValue: (c) => c.value});
+    return (
+        <ChakraSelect.Root
+            collection={collection}
+            value={[value]}
+            onValueChange={(d) => { const v = d.value[0]; if (v) onChange(v as T); }}
+            ids={id ? {trigger: id} : undefined}
+            positioning={{sameWidth: true}}
+            w="100%"
+        >
+            <ChakraSelect.HiddenSelect data-testid={testId ? `${testId}-native` : undefined}/>
+            <ChakraSelect.Control>
+                <ChakraSelect.Trigger
+                    h="44px"
+                    px="12px"
+                    bg="hg.inset"
+                    borderWidth="1px"
+                    borderColor="hg.hairline"
+                    borderRadius="hg.md"
+                    fontSize="15px"
+                    fontWeight="500"
+                    cursor="pointer"
+                    aria-label={ariaLabel}
+                    data-testid={testId}
+                    _expanded={{borderColor: 'app.border'}}
+                    _focusVisible={{borderColor: 'app.border'}}
+                >
+                    <ChakraSelect.ValueText/>
+                </ChakraSelect.Trigger>
+                <ChakraSelect.IndicatorGroup pe="12px">
+                    <ChakraSelect.Indicator/>
+                </ChakraSelect.IndicatorGroup>
+            </ChakraSelect.Control>
+            <ChakraSelect.Positioner>
+                <ChakraSelect.Content bg="hg.card" borderWidth="1px" borderColor="hg.hairline" borderRadius="14px" boxShadow="hg.popover" p="6px">
+                    {choices.map((c) => (
+                        <ChakraSelect.Item key={c.value} item={c} h="40px" px="10px" borderRadius="10px" fontSize="14px" cursor="pointer" _highlighted={{bg: 'hg.hoverFill'}}>
+                            {c.label}
+                            <ChakraSelect.ItemIndicator color="hg.link"/>
+                        </ChakraSelect.Item>
+                    ))}
+                </ChakraSelect.Content>
+            </ChakraSelect.Positioner>
+        </ChakraSelect.Root>
+    );
+};
 
 /** A radio or checkbox drawn as a card; the native input stays in the tab order. */
 export const Choice = ({
