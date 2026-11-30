@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { chakra } from '@chakra-ui/react'
 import { TOKEN_LOGO_PLACEHOLDER } from '@bze/bze-ui-kit'
 
@@ -11,14 +11,14 @@ import { TOKEN_LOGO_PLACEHOLDER } from '@bze/bze-ui-kit'
  */
 export function TokenDisc({ logo, ticker, size = 32 }: { logo?: string; ticker: string; size?: number }) {
     const real = logo && logo !== TOKEN_LOGO_PLACEHOLDER ? logo : undefined
-    const [failed, setFailed] = useState(false)
-    useEffect(() => setFailed(false), [real])
+    // the logo that failed to load: a new logo is tried again
+    const [failedSrc, setFailedSrc] = useState<string>()
     const box = { flex: 'none', w: `${size}px`, h: `${size}px`, borderRadius: 'full', overflow: 'hidden' } as const
 
-    if (real && !failed) {
+    if (real && failedSrc !== real) {
         return (
             <chakra.span {...box} display="inline-flex" bg="hg.inset">
-                <chakra.img src={real} alt={`${ticker} logo`} w="full" h="full" objectFit="contain" onError={() => setFailed(true)} />
+                <chakra.img src={real} alt={`${ticker} logo`} w="full" h="full" objectFit="contain" onError={() => setFailedSrc(real)} />
             </chakra.span>
         )
     }
