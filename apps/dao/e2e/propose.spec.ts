@@ -112,6 +112,13 @@ test.describe("a member of a free DAO", () => {
         await expect(editor).toContainText("cosmos.bank MsgSend from the DAO's address");
         await expect(page.getByTestId("pay-held")).toHaveText("Treasury holds 5,000 TBZE.");
 
+        // the coin field lists the treasury's coins, and Max fills the whole balance
+        await page.getByTestId("pay-denom").click();
+        await expect(page.getByTestId("pay-denom-list").getByRole("option").first()).toContainText("TBZE");
+        await page.keyboard.press("Escape");
+        await page.getByTestId("pay-max").click();
+        await expect(page.getByTestId("pay-amount")).toHaveValue("5000");
+
         // an incomplete payment is not added
         await page.getByTestId("action-commit").click();
         await expect(page.getByTestId("action-error")).toBeVisible();

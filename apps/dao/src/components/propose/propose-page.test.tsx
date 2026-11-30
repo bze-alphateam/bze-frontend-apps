@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
-import {fireEvent, render, screen, within} from "@testing-library/react";
+import {fireEvent, render, screen, within, waitFor} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type {Dao, DaoControllerResponse, DaoParams} from "@bze/bze-ui-kit";
@@ -407,7 +407,8 @@ describe("no draft is kept on the device", () => {
         window.localStorage.setItem("bze-dao:proposal-draft:4:pending", lock);
         renderPage(pageDao());
         await screen.findByTestId("proposal-title");
-        expect(window.localStorage.getItem("bze-dao:proposal-draft:4")).toBeNull();
+        // the delete is a mount effect: it may land a tick after the title shows
+        await waitFor(() => expect(window.localStorage.getItem("bze-dao:proposal-draft:4")).toBeNull());
         expect(window.localStorage.getItem("bze-dao:proposal-draft:4:pending")).toBe(lock);
     });
 });
