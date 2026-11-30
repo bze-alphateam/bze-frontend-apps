@@ -5,7 +5,6 @@ import { Button, chakra, HStack, Input, InputGroup, Text, VStack } from '@chakra
 import { LuRefreshCw, LuSearch } from 'react-icons/lu'
 import {
     Shimmer,
-    TokenLogo,
     getChainName,
     useAssets,
     useAssetsContext,
@@ -13,6 +12,7 @@ import {
     type DenomReward,
 } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
+import { TokenDisc } from '@/components/ui/token-disc'
 import { WarningNote } from '@/components/guided/notes'
 import { FilterChip } from '@/components/ui/filter-chip'
 import { useAllDenomRewards } from '@/hooks/useAllDenomRewards'
@@ -116,7 +116,7 @@ function TokenOption({ row, line, state, selected, onPick }: {
             onClick={onPick}
             data-testid="picker-row"
         >
-            <TokenLogo src={asset.logo} symbol={asset.ticker} size="8" circular={true} />
+            <TokenDisc logo={asset.logo} ticker={asset.ticker} />
             <VStack align="start" gap="2px" minW={0} flex="1">
                 <Text fontSize="14px" fontWeight="600" truncate maxW="full">{`${asset.name} · ${asset.ticker}`}</Text>
                 {line && <Text fontSize="12px" color="hg.text.secondary" truncate maxW="full">{line}</Text>}

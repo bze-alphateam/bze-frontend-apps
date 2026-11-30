@@ -24,14 +24,14 @@ export interface DaoNameSearch {
 }
 
 /** The shortest name search run. */
-export const MIN_DAO_NAME_SEARCH = 2;
+const MIN_DAO_NAME_SEARCH = 2;
 const SEARCH_DELAY_MS = 300;
 
 /** "Governed by a member list" / "Governed by stakers", from the chain's DAO type. */
 export const governedByText = (type: string): string => (type === 'DAO_TYPE_STAKE' || type === 'stake' ? 'Governed by stakers' : 'Governed by a member list');
 
-/** Typed text meant as an address (pasted or typed), not a name to search. */
-const looksLikeAddress = (text: string): boolean => /^[a-z]{2,12}1[a-z0-9]{3,}$/i.test(text.trim());
+/** Typed text meant as a BZE address (pasted or being typed): `bze1` and bech32 characters only. A name such as "team1000" is not one. */
+const looksLikeAddress = (text: string): boolean => /^bze1[02-9ac-hj-np-z]{10,}$/i.test(text.trim());
 
 const short = (a: string) => (a.length > 18 ? `${a.slice(0, 10)}…${a.slice(-4)}` : a);
 
@@ -42,6 +42,7 @@ const short = (a: string) => (a.length > 18 ? `${a.slice(0, 10)}…${a.slice(-4)
  */
 export const DaoNameField = ({value, onChange, search}: {value: string; onChange: (address: string) => void; search: DaoNameSearch}) => {
     const [typed, setTyped] = useState(value);
+    const searchSeq = useRef(0);
     const [results, setResults] = useState<DaoNameSearchAnswer | undefined>();
     const [picked, setPicked] = useState<FoundDao | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -51,13 +52,15 @@ export const DaoNameField = ({value, onChange, search}: {value: string; onChange
     const address = value.trim();
     useEffect(() => {
         const mine = ++seq.current;
-        if (!/^[a-z]{2,12}1[a-z0-9]{20,}$/i.test(address)) { setPicked(null); return; }
+        if (!/^bze1[02-9ac-hj-np-z]{20,}$/i.test(address)) { setPicked(null); return; }
         search.byAddress(address).then((dao) => { if (mine === seq.current) setPicked(dao); }, () => { if (mine === seq.current) setPicked(null); });
     }, [address, search]);
 
     const type = (text: string) => {
         setTyped(text);
         if (timer.current) clearTimeout(timer.current);
+        // whatever was asked before is stale now
+        const mine = ++searchSeq.current;
         if (text.trim() === '' || looksLikeAddress(text)) {
             setResults(undefined);
             onChange(text);
@@ -66,14 +69,21 @@ export const DaoNameField = ({value, onChange, search}: {value: string; onChange
         // a name: the form has no admin until a DAO is picked
         onChange('');
         if (text.trim().length < MIN_DAO_NAME_SEARCH) { setResults(undefined); return; }
-        timer.current = setTimeout(() => { search.search(text.trim()).then(setResults, () => setResults({state: 'unavailable'})); }, SEARCH_DELAY_MS);
+        timer.current = setTimeout(() => {
+            search.search(text.trim()).then(
+                (answer) => { if (mine === searchSeq.current) setResults(answer); },
+                () => { if (mine === searchSeq.current) setResults({state: 'unavailable'}); },
+            );
+        }, SEARCH_DELAY_MS);
     };
     const pick = (dao: FoundDao) => {
+        searchSeq.current++;
         setTyped(dao.address);
         setResults(undefined);
         onChange(dao.address);
     };
     const clear = () => {
+        searchSeq.current++;
         setTyped('');
         setResults(undefined);
         onChange('');

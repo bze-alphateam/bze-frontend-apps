@@ -121,8 +121,6 @@ interface FlowBaseProps {
     preset?: CreateDaoPreset;
     /** What the host fixes: the type step, the staking token (the token itself, not a flag). */
     locked?: CreateDaoLocked;
-    /** Who fixed it, for "Set by …" on a locked step. Default "the app". */
-    lockedBy?: string;
     /** An unsent draft the host kept. Every field the `preset` fills in, and a locked type or token, wins over it; the rest of the draft is kept. */
     draft?: CreateDaoDraft;
     /** The draft changed; `undefined` once the DAO was created, so the host can forget it. */
@@ -201,8 +199,8 @@ export const CreateDaoFlow = (props: CreateDaoFlowProps) => {
     return <WalletWizard {...props} onCreated={onCreated} services={services} params={params.data} creator={address}/>;
 };
 
-const StepCard = ({id, n, total, title, state, summary, onEdit, locked, folded, children}: {
-    id: string; n: number; total: number; title: string; state: 'done' | 'current' | 'todo'; summary?: ReactNode; onEdit?: () => void; locked?: string;
+const StepCard = ({id, n, total, title, state, summary, onEdit, folded, children}: {
+    id: string; n: number; total: number; title: string; state: 'done' | 'current' | 'todo'; summary?: ReactNode; onEdit?: () => void;
     /** A done step hidden on a phone, because the "n steps done" row stands for it. */
     folded?: boolean; children?: ReactNode;
 }) => {
@@ -215,15 +213,13 @@ const StepCard = ({id, n, total, title, state, summary, onEdit, locked, folded, 
         );
     }
     return (
-        <Flex align="center" gap="16px" p="14px 16px" display={folded ? {base: 'none', md: 'flex'} : 'flex'} borderRadius="hg.md" borderWidth="1px" borderStyle={state === 'todo' ? 'dashed' : 'solid'} borderColor="hg.hairline" bg={state === 'done' ? 'hg.card' : 'transparent'} data-testid={`step-${id}`} data-state={state}>
+        <Flex align="center" gap="16px" p="14px 16px" display={folded ? {base: 'none', md: 'flex'} : 'flex'} borderRadius="hg.md" borderWidth="1px" borderStyle={state === 'todo' ? 'dashed' : 'solid'} borderColor="hg.hairline" bg={state === 'done' ? 'hg.card' : 'transparent'} data-testid={`step-${id}`} data-state={state} data-folded={folded ? 'true' : undefined}>
             <chakra.span flex="none" w="24px" h="24px" borderRadius="999px" borderWidth="1px" borderColor="hg.hairline" display="inline-flex" alignItems="center" justifyContent="center" fontSize="12px" fontWeight="600" color="fg.muted">{state === 'done' ? '✓' : n}</chakra.span>
             <Flex direction="column" gap="2px" flex="1" minW="0">
                 <chakra.span fontSize="12px" fontWeight="600" color="fg.muted">{title}</chakra.span>
                 {state === 'done' && <chakra.span fontSize="15px" overflow="hidden" textOverflow="ellipsis">{summary}</chakra.span>}
             </Flex>
-            {state === 'done' && (locked
-                ? <chakra.span fontSize="12px" fontWeight="600" color="fg.muted">Set by {locked}</chakra.span>
-                : onEdit && <Button size="sm" variant="ghost" onClick={onEdit} aria-label={`Edit ${title}`}>Edit</Button>)}
+            {state === 'done' && onEdit && <Button size="sm" variant="ghost" onClick={onEdit} aria-label={`Edit ${title}`}>Edit</Button>}
         </Flex>
     );
 };
@@ -593,10 +589,10 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                     return (
                         <StepCard key={s} {...common}>
                             <chakra.h2 m="0" fontSize="22px" fontWeight="700">What is it called?</chakra.h2>
-                            <Field label="Name" hint={<span data-testid="name-count">{`${new TextEncoder().encode(draft.name).length} / 64 characters`}</span>}>
+                            <Field label="Name" hint={<span data-testid="name-count">{`${[...draft.name].length} / 64 characters`}</span>}>
                                 <TextInput value={draft.name} onChange={(e) => patch({name: e.target.value})} placeholder="Hive Council"/>
                             </Field>
-                            <Field label="Description (optional)" hint={<span data-testid="description-count">{`${new TextEncoder().encode(draft.description).length} / 2,000 characters`}</span>}>
+                            <Field label="Description (optional)" hint={<span data-testid="description-count">{`${[...draft.description].length} / 2,000 characters`}</span>}>
                                 <TextArea rows={4} value={draft.description} onChange={(e) => patch({description: e.target.value})}/>
                             </Field>
                             <chakra.span fontSize="12px" color="hg.text.faint">Both can change later by proposal.</chakra.span>

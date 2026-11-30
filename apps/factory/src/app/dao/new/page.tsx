@@ -10,8 +10,6 @@ import {
     HgCard,
     PageState,
     Shimmer,
-    TOKEN_LOGO_PLACEHOLDER,
-    TokenLogo,
     getDaoByAddress,
     getDaos,
     prettyAmount,
@@ -24,8 +22,10 @@ import {
     type DaoCreated,
     type DenomReward,
 } from '@bze/bze-ui-kit'
+import { TokenDisc } from '@/components/ui/token-disc'
 import { YourDaoPanel } from '@/components/dao-new/your-dao-panel'
 import { createDaoNameSearch } from '@/lib/dao-name-search'
+import { createBrowserScanDaos } from '@/lib/scan-daos'
 import { DaoDone } from '@/components/dao-new/dao-done'
 import { MemberDaoDone } from '@/components/dao-new/member-dao-done'
 import { BlockerNote, ChoiceCard, FormFrame, FormPage, GuidedForm, Question, useGuidedSteps, useReturnTo, withReturn } from '@/components/guided'
@@ -50,8 +50,8 @@ const MEMBERS_LOCKED: CreateDaoLocked = { type: true }
 const MEMBERS_NAMES = { voters: 'Members' }
 const STAKERS_NAMES = { voters: 'Rewards' }
 
-// The Admin step searches DAOs by name, in the chain's list.
-const DAO_SEARCH = createDaoNameSearch({ getDaos, getDaoByAddress })
+// The Admin step searches DAOs by name: BZE Scan's search, the chain's list when Scan is down.
+const DAO_SEARCH = createDaoNameSearch({ getDaos, getDaoByAddress }, createBrowserScanDaos())
 
 // From a token's link (`?denom=`) only the Token step shows, as the voters are its stakers.
 const TOKEN_STEPS = ['token'] as const
@@ -182,7 +182,7 @@ function DaoNewContent() {
     const votersOpen = steps.state.voters === 'active'
     let flow: React.ReactNode = null
     if (voters === 'members') {
-        flow = <CreateDaoFlow key="members" preset={MEMBERS_PRESET} locked={MEMBERS_LOCKED} lockedBy="Factory" onCreated={setDone} stepsBefore={stepKeys.length} stepNames={MEMBERS_NAMES} daoSearch={DAO_SEARCH} foldDone onPanel={setPanel} />
+        flow = <CreateDaoFlow key="members" preset={MEMBERS_PRESET} locked={MEMBERS_LOCKED} onCreated={setDone} stepsBefore={stepKeys.length} stepNames={MEMBERS_NAMES} daoSearch={DAO_SEARCH} foldDone onPanel={setPanel} />
     } else if (voters === 'stakers' && denom && steps.state.token === 'done') {
         if (staking.hasError || dr.hasError) {
             flow = (
@@ -206,7 +206,7 @@ function DaoNewContent() {
             flow = (
                 <>
                     {leftOutLine(electorate) && <Text fontSize="14px" color="fg.muted" data-testid="dao-new-voters">{leftOutLine(electorate)}</Text>}
-                    <CreateDaoFlow key={denom} preset={preset} locked={locked} lockedBy="Factory" onCreated={setDone} stepsBefore={stepKeys.length} stepNames={STAKERS_NAMES} daoSearch={DAO_SEARCH} foldDone onPanel={setPanel} />
+                    <CreateDaoFlow key={denom} preset={preset} locked={locked} onCreated={setDone} stepsBefore={stepKeys.length} stepNames={STAKERS_NAMES} daoSearch={DAO_SEARCH} foldDone onPanel={setPanel} />
                 </>
             )
         }
@@ -249,7 +249,7 @@ function DaoNewContent() {
                     {...steps.step('token')}
                     summary={asset && (
                         <HStack gap="8px" data-testid="token-summary">
-                            <TokenLogo src={asset.logo && asset.logo !== TOKEN_LOGO_PLACEHOLDER ? asset.logo : undefined} symbol={asset.ticker} size="6" />
+                            <TokenDisc logo={asset.logo} ticker={asset.ticker} size={24} />
                             <span>{`${asset.ticker} stakers`}</span>
                         </HStack>
                     )}

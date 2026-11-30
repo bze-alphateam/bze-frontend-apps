@@ -63,7 +63,7 @@ describe('CreateDaoFlow with a locked type and staking token', () => {
     const preset = {type: 'DAO_TYPE_STAKE' as const, name: 'HONEY Holders', electorate: {sr_ids: ['1'], dr_denom: ''}}
 
     it('skips the Type step and lists only the rewards of that token', async () => {
-        renderFlow({preset, locked: {type: true, stakingDenom: HONEY}, lockedBy: 'the Factory'})
+        renderFlow({preset, locked: {type: true, stakingDenom: HONEY}})
 
         await screen.findByTestId('create-dao-flow')
         expect(current()).toBe('step-name')
@@ -389,9 +389,14 @@ describe('the wizard steps (Factory flow)', () => {
         expect(screen.queryByTestId('steps-folded')).toBeNull()
         next(); next()
         await waitFor(() => expect(current()).toBe('step-admin'))
-        expect(screen.getByTestId('steps-folded').textContent).toContain('2 steps done')
+        const folded = screen.getByTestId('steps-folded')
+        expect(folded.textContent).toContain('2 steps done · 1 members')
+        // the finished steps stand behind that row: hidden on a phone, until Show
+        for (const id of ['step-name', 'step-voters']) expect(screen.getByTestId(id).getAttribute('data-folded')).toBe('true')
+        expect(screen.getByTestId('step-admin').getAttribute('data-folded')).toBeNull()
         fireEvent.click(screen.getByRole('button', {name: 'Show'}))
         expect(screen.queryByTestId('steps-folded')).toBeNull()
+        expect(screen.getByTestId('step-name').getAttribute('data-folded')).toBeNull()
     })
 
     it('reports the answers and what the wallet pays to the host panel', async () => {
@@ -402,5 +407,48 @@ describe('the wizard steps (Factory flow)', () => {
         await waitFor(() => expect(onPanel).toHaveBeenLastCalledWith(expect.objectContaining({rows: [{label: 'Name', value: 'Hive Council'}]})))
         const last = onPanel.mock.calls[onPanel.mock.calls.length - 1][0]
         expect(last.pay).toEqual(expect.objectContaining({enough: true}))
+    })
+
+    it('counts characters, and refuses multibyte text over the byte limit', async () => {
+        renderFlow({preset: {name: 'é'.repeat(40), members: [CREATOR]}, locked: {type: true}})
+        await screen.findByTestId('create-dao-flow')
+        // 40 characters, 80 bytes: under the character counter's 64, over the chain's 64 bytes
+        expect(screen.getByTestId('name-count').textContent).toBe('40 / 64 characters')
+        expect(screen.getByTestId('step-error').textContent).toBeTruthy()
+    })
+
+    it('says what the Type step needs in a line each, and that it cannot change', async () => {
+        renderFlow({preset: {name: 'Hive Council', members: [CREATOR]}})
+        await screen.findByTestId('create-dao-flow')
+        const type = screen.getByTestId('step-type').textContent!
+        expect(type).toContain('A fixed list of addresses, one vote each. For a team or a council.')
+        expect(type).toContain('Everyone who stakes in the rewards you pick. Voting power = stake.')
+        expect(type).toContain("This can't change later.")
+        expect(type).not.toContain('Members are added and removed')
+    })
+
+    it('puts the members rule in a tip, not in a notice', async () => {
+        renderFlow({preset: {name: 'Hive Council', members: [CREATOR]}, locked: {type: true}})
+        await screen.findByTestId('create-dao-flow')
+        next()
+        expect(screen.getByTestId('step-voters').textContent).not.toContain('Every member gets one vote')
+        fireEvent.click(screen.getByRole('button', {name: 'About Members'}))
+        expect((await screen.findAllByText(/Every member gets one vote/)).length).toBeGreaterThan(0)
+    })
+
+    it('warns about admins in one line with a tip, and closes the flow on a one-line Permanent note', async () => {
+        renderFlow({preset: {name: 'Hive Council', members: [CREATOR]}, locked: {type: true}})
+        await screen.findByTestId('create-dao-flow')
+        next(); next()
+        await waitFor(() => expect(current()).toBe('step-admin'))
+        expect(screen.queryByTestId('admin-warning')).toBeNull()
+        fireEvent.click(screen.getByTestId('admin-me').querySelector('input')!)
+        expect(screen.getByTestId('admin-warning').textContent).toContain('An admin can run anything as the DAO, including spending the treasury.')
+        expect(screen.getByTestId('admin-warning').textContent).not.toContain('superuser')
+        expect(screen.getByTestId('step-admin').textContent).not.toContain(CREATOR.slice(0, 8))
+        next(); await waitFor(() => expect(current()).toBe('step-rules'))
+        next('Continue to review')
+        await screen.findByTestId('review')
+        expect(screen.getByTestId('step-review').textContent).toContain("Permanent: the DAO, its address and its type can't be deleted. The rest can change by proposal.")
     })
 })

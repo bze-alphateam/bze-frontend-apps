@@ -164,7 +164,6 @@ describe("/dao/new without ?denom=", () => {
         expect(screen.getByTestId("create-dao-flow")).toBeInTheDocument();
         expect(lastFlow().preset).toEqual({ type: "DAO_TYPE_STATIC_LIST" });
         expect(lastFlow().locked).toEqual({ type: true });
-        expect(lastFlow().lockedBy).toBe("Factory");
         expect(lastFlow().stepsBefore).toBe(1);
         expect(lastFlow().stepNames).toEqual({ voters: "Members" });
     });
@@ -287,11 +286,11 @@ describe("/dao/new?denom=", () => {
         expect(lastFlow().daoSearch).toEqual(expect.objectContaining({ search: expect.any(Function), byAddress: expect.any(Function) }));
     });
 
-    it("the Token done row reads 'HONEY stakers' with the token's logo, and the old 'Voted by the stakers of' line is gone", () => {
+    it("the Token done row reads 'HONEY stakers' with a letter disc (no logo), and the old 'Voted by the stakers of' line is gone", () => {
         renderPage();
         const row = within(screen.getByTestId("token-summary"));
         expect(row.getByText("HONEY stakers")).toBeInTheDocument();
-        expect(row.getByRole("img")).toBeInTheDocument();
+        expect(row.getByTestId("token-letter-disc")).toHaveTextContent("H");
         expect(screen.queryByText(/Voted by the stakers of/)).not.toBeInTheDocument();
     });
 
