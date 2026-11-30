@@ -329,7 +329,9 @@ describe('the wizard steps (Factory flow)', () => {
     })
 
     it('summarises the rewards in words, not in a count', async () => {
-        renderFlow({preset: {...stakePreset, electorate: {sr_ids: ['1'], dr_denom: HONEY}}, locked: stakeLocked, stepNames: {voters: 'Rewards'}})
+        renderFlow({preset: {...stakePreset, electorate: {sr_ids: ['1'], dr_denom: HONEY}}, locked: stakeLocked, stepNames: {voters: 'Rewards'},
+            // the compounded reward the preset picks has to exist, or the Rewards step stays invalid
+            services: services({getSources: async () => [...SOURCES, {kind: 'dr', id: HONEY, stakingDenom: HONEY, lock: 14, staked: '1000000'}]})})
         await screen.findByTestId('create-dao-flow')
         next(); await screen.findByTestId('source-picker')
         next()
