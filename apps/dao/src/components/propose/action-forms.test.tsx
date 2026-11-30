@@ -126,7 +126,7 @@ describe("the pay form's Max button on extreme amounts", () => {
 describe("the pay form's unreadable and empty treasury", () => {
     it("says the treasury could not be read, and offers nothing to pick or fill", () => {
         renderPay({treasury: null}, {denom: "", amount: "", to: ""});
-        expect(screen.getByText(/treasury could not be read/i)).toBeTruthy();
+        expect(screen.getByText(/so its tokens cannot be listed/i)).toBeTruthy();
         expect(screen.getByTestId("pay-denom")).toBeDisabled();
         expect(screen.getByTestId("pay-denom")).toHaveTextContent("Unavailable");
         expect(screen.getByTestId("pay-max")).toBeDisabled();
