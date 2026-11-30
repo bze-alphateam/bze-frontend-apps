@@ -79,7 +79,8 @@ const checkCoin = (label: string, c?: {denom: string; amount: string} | null): s
     return undefined;
 }
 
-const formatPeriod = (seconds: number): string => {
+/** A period in the words of the checks: "1 day", "7 days", "1 hour", else seconds. */
+export const formatPeriod = (seconds: number): string => {
     if (seconds % 86_400 === 0) return `${seconds / 86_400} day${seconds === 86_400 ? '' : 's'}`;
     if (seconds % 3600 === 0) return `${seconds / 3600} hour${seconds === 3600 ? '' : 's'}`;
     return `${seconds} seconds`;

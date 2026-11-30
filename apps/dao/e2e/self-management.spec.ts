@@ -123,18 +123,42 @@ test.describe("rename and rules", () => {
         await expect(page.getByTestId("rules-note")).toHaveCount(0);
         await expect(page.getByTestId("rules-sentence")).toHaveCount(0);
         await expect(page.getByTestId("rules-applies")).toHaveText("Applies to proposals submitted after this one passes.");
-        await page.getByRole("button", {name: "About Quorum (% of all voting power)"}).click();
-        await expect(page.getByTestId("rules-form").getByRole("status")).toHaveText("Share of all members that must vote.");
-        await page.getByTestId("rules-form").locator("input[inputmode=decimal]").first().fill("0");
+        // "Current rules" is the first preset, picked, with nothing marked as changed
+        await expect(page.getByTestId("preset-current")).toHaveAttribute("aria-checked", "true");
+        await expect(page.getByTestId("rules-edited")).toHaveCount(0);
+        await page.getByRole("button", {name: "About Turnout needed"}).first().click();
+        await expect(page.getByTestId("rules-form").getByRole("status")).toHaveText("Quorum: the share of all members that must vote.");
+        await page.getByTestId("rules-quorumPct-input").fill("0");
         await expect(page.getByTestId("action-error")).toContainText("quorum must be above 0%");
+        await expect(page.getByTestId("rules-quorumPct").getByTestId("rules-field-error")).toHaveText("Above 0 % and at most 100 %.");
 
-        await page.getByTestId("rules-form").locator("input[inputmode=decimal]").first().fill("45");
+        await page.getByTestId("rules-quorumPct-input").fill("45");
+        await expect(page.getByTestId("rules-edited")).toContainText("Changed from the current rules · 1 field");
+        await expect(page.getByTestId("rules-quorumPct")).toContainText("Edited · was 40 %");
         const change = page.getByTestId("rules-diff").getByTestId("config-change");
         await expect(change).toHaveCount(1);
         await expect(change).toContainText(/quorum40%45%/i);
         await commit(page);
         await expect(page.getByTestId("action-preview")).toContainText("1 setting change");
         await expect(page.getByTestId("submit-proposal")).toBeEnabled();
+    });
+
+    test("rules: a deposit shows when it is returned, and the Chakra select picks Never", async ({page, network}) => {
+        network.use("lcd", {path: "/bze/dao/dao/2", status: 200, body: founders()});
+        await openComposer(page);
+        await add(page, "update-rules");
+
+        // no deposit: nothing to return, so the field is hidden
+        await expect(page.getByTestId("rules-refundPolicy")).toHaveCount(0);
+        await page.getByLabel("Proposal deposit amount").fill("10");
+        const returned = page.getByTestId("rules-refundPolicy-select");
+        await expect(returned).toContainText("Always");
+        await returned.click();
+        await page.getByRole("option", {name: "Never"}).click();
+        await expect(returned).toContainText("Never");
+        // a deposit that can be kept asks where it goes
+        await expect(page.getByTestId("rules-keptDepositDestination")).toBeVisible();
+        await expect(page.getByTestId("rules-diff")).toContainText("never refunded");
     });
 });
 

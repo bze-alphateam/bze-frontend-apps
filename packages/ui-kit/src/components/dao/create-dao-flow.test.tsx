@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
 import {ChakraProvider, defaultSystem} from '@chakra-ui/react'
 import BigNumber from 'bignumber.js'
@@ -53,10 +53,21 @@ const renderFlow = (props: Partial<CreateDaoFlowProps> = {}) =>
 const next = (name = 'Continue') => fireEvent.click(screen.getByRole('button', {name: new RegExp(name)}))
 const current = () => document.querySelector('[data-state="current"]')!.getAttribute('data-testid')
 
+const {scrollTo, scrollIntoView} = Element.prototype
+afterEach(() => {
+    vi.unstubAllGlobals()
+    Element.prototype.scrollTo = scrollTo
+    Element.prototype.scrollIntoView = scrollIntoView
+})
+
 beforeEach(() => {
     cleanup()
     txMock.current = vi.fn(async () => true)
     chain.address = undefined
+    // jsdom lacks what Chakra's Select (zag, the rules step's selects) touches
+    Element.prototype.scrollTo = vi.fn()
+    Element.prototype.scrollIntoView = vi.fn()
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
 })
 
 describe('CreateDaoFlow with a locked type and staking token', () => {
@@ -88,6 +99,27 @@ describe('CreateDaoFlow with a locked type and staking token', () => {
         expect(screen.getByTestId('preset-token-community').getAttribute('data-checked')).toBe('')
         next('Continue to review')
         expect((await screen.findByTestId('review-proposal deposit')).textContent).toContain('1,000 HONEY')
+    })
+
+    it('the rules step: a field error says how many fields to fix, an edit keeps the preset, the coins pin BZE then the staked token', async () => {
+        renderFlow({preset, locked: {type: true, stakingDenom: HONEY}})
+        await screen.findByTestId('create-dao-flow')
+        next(); await screen.findByTestId('source-picker')
+        next(); next()
+        await waitFor(() => expect(current()).toBe('step-rules'))
+
+        fireEvent.change(screen.getByTestId('rules-expediteQuorumPct-input'), {target: {value: '10'}})
+        expect(screen.getByTestId('step-error').textContent).toBe('Fix 1 field to continue.')
+        expect(screen.getByTestId('rules-expediteQuorumPct').textContent).toContain('At least the turnout for a normal vote (33.4 %).')
+        fireEvent.change(screen.getByTestId('rules-expediteQuorumPct-input'), {target: {value: '70'}})
+        expect(screen.queryByTestId('step-error')).toBeNull()
+        expect(screen.getByTestId('preset-token-community').getAttribute('data-checked')).toBe('')
+        expect(screen.getByTestId('rules-edited').textContent).toContain('Edited from Token community · 1 field')
+
+        fireEvent.click(screen.getByTestId('rules-cost-coin'))
+        const coins = within(screen.getByTestId('rules-cost-coin-list')).getAllByRole('option')
+        expect(coins.map(o => o.querySelector('strong')?.textContent)).toEqual(['BZE', 'HONEY'])
+        expect(coins[1].textContent).toContain('Your voters stake it')
     })
 })
 
@@ -450,5 +482,19 @@ describe('the wizard steps (Factory flow)', () => {
         next('Continue to review')
         await screen.findByTestId('review')
         expect(screen.getByTestId('step-review').textContent).toContain("Permanent: the DAO, its address and its type can't be deleted. The rest can change by proposal.")
+    })
+
+    it('reads the rules as the preset name, and "edited" once a field differs (the panel and the done row)', async () => {
+        const onPanel = vi.fn()
+        renderFlow({preset: {name: 'Hive Council', members: [CREATOR]}, locked: {type: true}, onPanel})
+        await screen.findByTestId('create-dao-flow')
+        next(); next(); await waitFor(() => expect(current()).toBe('step-admin'))
+        next(); await waitFor(() => expect(current()).toBe('step-rules'))
+        next('Continue to review')
+        await screen.findByTestId('review')
+        const rows = () => onPanel.mock.calls[onPanel.mock.calls.length - 1][0].rows as {label: string; value: string}[]
+        await waitFor(() => expect(rows().find(r => r.label === 'Rules')?.value).toBe('Simple majority'))
+        expect(screen.getByTestId('step-rules').textContent).toContain('Simple majority')
+        expect(screen.getByTestId('step-rules').textContent).not.toContain('A proposal passes')
     })
 })
