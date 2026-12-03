@@ -210,6 +210,7 @@ export { fetchRegistryAssets, getCachedRegistryAssets, getRegistryAssetsURL } fr
 export { keplrSuggestChain } from './service/keplr';
 export { BEEPOCKET_WALLET_NAME, isBeePocketWallet, walletNameOf } from './utils/wallet_sign_mode';
 export { isWalletComingSoon, splitComingSoonWallets } from './utils/wallet_availability';
+export { getDevWallets } from './utils/dev_wallet';
 export type { ComingSoonWallet } from './utils/wallet_availability';
 export { createWalletConnectWallet } from './utils/create_wallet_connect';
 export type { WalletConnectAppOptions } from './utils/create_wallet_connect';
