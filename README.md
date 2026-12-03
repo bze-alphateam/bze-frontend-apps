@@ -92,6 +92,18 @@ with tsup; if a lib change doesn't show up, run its watch build in a second term
 pnpm --filter @bze/bze-ui-kit dev   # tsup --watch
 ```
 
+### Dev wallet (test without a browser extension)
+
+Start an app with `NEXT_PUBLIC_DEV_WALLET_MNEMONIC` set and the wallet picker lists a **Dev wallet (testnet)**.
+It signs with that mnemonic and shows no approval popup, so transactions can be tested in any browser.
+
+- It loads only when the app runs on `bzetestnet-3`, and refuses to connect to or sign for any other chain.
+- It exists only in `next dev`. Production builds drop it, and CI checks that.
+- The mnemonic ends up in the dev bundle: use a throw-away testnet wallet that never held real funds.
+- It does not replace a check with Keplr, Leap or WalletConnect when a change touches popups, rejected signatures or
+  wallet-set fees. An amino transaction whose text contains `&`, `<` or `>` (a memo, a token description) fails signature
+  verification, which is a limit of this wallet's signer, not of the dapp.
+
 ---
 
 ## Build

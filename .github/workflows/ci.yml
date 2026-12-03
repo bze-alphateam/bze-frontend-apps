@@ -56,6 +56,17 @@ jobs:
       - name: Build (ui-kit + all apps)
         run: pnpm exec turbo run build --concurrency=3 --cache-dir=.turbo
 
+      # The local test wallet (getDevWallets in ui-kit) must never reach a production bundle.
+      - name: Check that the dev wallet is not in the build
+        run: |
+          for app in dex burner staking factory communities dao; do
+            test -d "apps/$app/.next/static"
+            if grep -rlE "bze-dev-wallet|DEV_WALLET_MNEMONIC" "apps/$app/.next/static" "apps/$app/.next/server" --include=*.js; then
+              echo "::error::The dev wallet is in the production build of $app"
+              exit 1
+            fi
+          done
+
   test:
     name: test
     runs-on: ubuntu-latest
