@@ -1,0 +1,55 @@
+import {describe, expect, it, vi} from "vitest";
+import {loadGuardianParams, loadOpenTransferChannels, loadRateLimits} from "./guardian";
+
+const answer = (status: number, body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), {status})) as unknown as typeof fetch;
+
+describe("loadGuardianParams", () => {
+    it("reads the guardian address", async () => {
+        const fetchFn = answer(200, {params: {guardian: "bze1guardian"}});
+        expect(await loadGuardianParams(fetchFn)).toEqual({status: "ok", guardian: "bze1guardian"});
+        expect(String((fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0])).toMatch(/\/bze\/guardian\/v1\/params$/);
+    });
+
+    it("reads a missing or empty guardian as none set", async () => {
+        expect(await loadGuardianParams(answer(200, {params: {}}))).toEqual({status: "ok", guardian: ""});
+        expect(await loadGuardianParams(answer(200, {params: {guardian: ""}}))).toEqual({status: "ok", guardian: ""});
+    });
+
+    it("reports a failed read instead of a guardian: a 501, a network error, an odd body", async () => {
+        expect(await loadGuardianParams(answer(501, {}))).toEqual({status: "failed", error: "HTTP 501"});
+        expect((await loadGuardianParams(vi.fn(async () => { throw new Error("offline"); }) as unknown as typeof fetch)).status).toBe("failed");
+        expect((await loadGuardianParams(answer(200, {params: {guardian: 7}}))).status).toBe("failed");
+    });
+});
+
+describe("loadRateLimits", () => {
+    it("lists every limit with its percents", async () => {
+        const body = {rate_limits: [
+            {path: {denom: "ubze", channel_or_client_id: "channel-0"}, quota: {max_percent_send: "10", max_percent_recv: "0", duration_hours: "24"}, flow: {}},
+            {path: {denom: "broken"}, quota: {}},
+        ]};
+        expect(await loadRateLimits(answer(200, body))).toEqual([
+            {denom: "ubze", channelId: "channel-0", maxPercentSend: "10", maxPercentRecv: "0", durationHours: "24"},
+        ]);
+    });
+
+    it("rejects when the list cannot be read", async () => {
+        await expect(loadRateLimits(answer(501, {}))).rejects.toThrow("HTTP 501");
+        await expect(loadRateLimits(answer(200, {}))).rejects.toThrow();
+    });
+});
+
+describe("loadOpenTransferChannels", () => {
+    it("keeps the open transfer channels only", async () => {
+        const body = {channels: [
+            {channel_id: "channel-0", port_id: "transfer", state: "STATE_OPEN", counterparty: {channel_id: "channel-141"}},
+            {channel_id: "channel-1", port_id: "transfer", state: "STATE_CLOSED", counterparty: {channel_id: "channel-2"}},
+            {channel_id: "channel-2", port_id: "icahost", state: "STATE_OPEN", counterparty: {channel_id: "channel-9"}},
+        ]};
+        expect(await loadOpenTransferChannels(answer(200, body))).toEqual([{channelId: "channel-0", counterpartyChannelId: "channel-141"}]);
+    });
+
+    it("rejects when the list cannot be read", async () => {
+        await expect(loadOpenTransferChannels(answer(500, {}))).rejects.toThrow("HTTP 500");
+    });
+});
