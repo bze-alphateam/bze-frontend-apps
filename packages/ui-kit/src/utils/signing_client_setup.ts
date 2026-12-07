@@ -12,7 +12,7 @@
 // BZE modules
 import {
     MsgCreateMarket, MsgCreateOrder, MsgCancelOrder, MsgFillOrders,
-    MsgCreateLiquidityPool, MsgAddLiquidity, MsgRemoveLiquidity, MsgMultiSwap,
+    MsgCreateLiquidityPool, MsgAddLiquidity, MsgRemoveLiquidity, MsgMultiSwap, MsgUnhaltDenoms,
 } from "@bze/bzejs/bze/tradebin/tx";
 import {
     MsgCreateStakingReward, MsgUpdateStakingReward, MsgJoinStaking, MsgExitStaking,
@@ -45,9 +45,11 @@ import {
 } from "@bze/bzejs/cosmos/gov/v1/tx";
 import {MsgGrant, MsgExec, MsgRevoke} from "@bze/bzejs/cosmos/authz/v1beta1/tx";
 import {MsgGrantAllowance, MsgRevokeAllowance} from "@bze/bzejs/cosmos/feegrant/v1beta1/tx";
+import {MsgResetCircuitBreaker} from "@bze/bzejs/cosmos/circuit/v1/tx";
 
 // IBC
 import {MsgTransfer} from "@bze/bzejs/ibc/applications/transfer/v1/tx";
+import {MsgUpdateRateLimit} from "@bze/bzejs/ratelimit/v1/tx";
 
 type MsgCodec = {
     typeUrl: string;
@@ -79,6 +81,8 @@ const ALL_MSG_TYPES: MsgCodec[] = [
     // BZE tradebin
     MsgCreateMarket, MsgCreateOrder, MsgCancelOrder, MsgFillOrders,
     MsgCreateLiquidityPool, MsgAddLiquidity, MsgRemoveLiquidity, MsgMultiSwap,
+    // BZE tradebin governance: lifts a DEX halt (packed in a gov proposal)
+    MsgUnhaltDenoms,
     // BZE rewards
     MsgCreateStakingReward, MsgUpdateStakingReward, MsgJoinStaking, MsgExitStaking,
     MsgClaimStakingRewards, MsgCreateTradingReward, MsgActivateTradingReward,
@@ -120,6 +124,9 @@ const ALL_MSG_TYPES: MsgCodec[] = [
     MsgGrantAllowance, MsgRevokeAllowance,
     // IBC transfer
     MsgTransfer,
+    // Governance-only messages that undo guardian actions, packed in a gov proposal:
+    // re-enable disabled message types, set a rate limit's quotas again.
+    MsgResetCircuitBreaker, MsgUpdateRateLimit,
 ];
 
 const CODECS_BY_TYPE_URL = new Map(ALL_MSG_TYPES.map(g => [g.typeUrl, g]));
@@ -156,19 +163,24 @@ export const msgValueFromJson = (typeUrl: string, body: unknown): unknown => {
     return codec.fromAmino(body);
 };
 
-/** The JSON of a codec's own message, with the messages packed in its `msgs` (an admin execute, an authz exec) read through their own codecs. */
+const PACKED_FIELDS = ['msgs', 'messages'] as const;
+
+/** The JSON of a codec's own message, with the messages packed in it (an admin execute, an authz exec, a gov proposal) read through their own codecs. */
 const decodedToJson = (typeUrl: string, bytes: Uint8Array): Record<string, unknown> => {
     const codec = CODECS_BY_TYPE_URL.get(typeUrl);
     if (!codec || !codec.decode || !codec.toAmino) {
         throw new Error(`no decoder registered for ${typeUrl}`);
     }
     const decoded = codec.decode(bytes);
-    const packed: unknown = decoded?.msgs;
-    const isPacked = Array.isArray(packed) && packed.length > 0 && packed.every((m) => typeof m?.typeUrl === 'string' && m.value instanceof Uint8Array);
+    // `msgs` in an admin execute or an authz exec, `messages` in a gov proposal
+    const field = PACKED_FIELDS.find((f) => {
+        const list: unknown = decoded?.[f];
+        return Array.isArray(list) && list.length > 0 && list.every((m) => typeof m?.typeUrl === 'string' && m.value instanceof Uint8Array);
+    });
     // the codec's own `toAmino` reads a packed message through a registry that is only filled for the types somebody registered: read them here, with the codecs this file knows
-    const json = codec.toAmino(isPacked ? {...decoded, msgs: []} : decoded);
-    if (isPacked) {
-        json.msgs = (packed as {typeUrl: string; value: Uint8Array}[]).map((m) => ({'@type': m.typeUrl, ...decodedToJson(m.typeUrl, m.value)}));
+    const json = codec.toAmino(field ? {...decoded, [field]: []} : decoded);
+    if (field) {
+        json[field] = (decoded[field] as {typeUrl: string; value: Uint8Array}[]).map((m) => ({'@type': m.typeUrl, ...decodedToJson(m.typeUrl, m.value)}));
     }
     return json;
 };
@@ -176,7 +188,7 @@ const decodedToJson = (typeUrl: string, bytes: Uint8Array): Record<string, unkno
 /**
  * What the chain would read from a message value: the value is encoded to protobuf, decoded again and
  * written back as JSON (snake_case, defaults left out, no undefined properties). Shows exactly what is signed.
- * The messages packed inside an admin execute are read the same way and carry their `@type`.
+ * The messages packed inside an admin execute or a gov proposal are read the same way and carry their `@type`.
  */
 export const msgValueToJson = (typeUrl: string, value: unknown): Record<string, unknown> => {
     if (!CODECS_BY_TYPE_URL.has(typeUrl)) throw new Error(`no decoder registered for ${typeUrl}`);

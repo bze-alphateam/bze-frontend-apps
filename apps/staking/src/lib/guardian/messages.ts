@@ -177,9 +177,13 @@ const PROTECTED_URLS = new Set(["/bze.dao.MsgSubmitProposal", "/bze.dao.MsgVote"
 export const isProtectedMsgTypeUrl = (typeUrl: string): boolean =>
     PROTECTED_URLS.has(typeUrl) || PROTECTED_PREFIXES.some((prefix) => typeUrl.startsWith(prefix));
 
-/** The type URLs the picker offers: known to the apps and not protected. */
+// Governance-only messages the apps know only to pack them in an undo proposal: no wallet sends
+// them, and disabling one would only make that proposal fail. Still allowed when typed.
+const GOVERNANCE_ONLY = new Set(["/bze.tradebin.MsgUnhaltDenoms", "/ratelimit.v1.MsgUpdateRateLimit"]);
+
+/** The type URLs the picker offers: known to the apps, not protected and not governance-only. */
 export function disableableTypeUrls(known: string[]): string[] {
-    return [...new Set(known)].filter((url) => !isProtectedMsgTypeUrl(url)).sort();
+    return [...new Set(known)].filter((url) => !isProtectedMsgTypeUrl(url) && !GOVERNANCE_ONLY.has(url)).sort();
 }
 
 export interface DisableMessagesInput {

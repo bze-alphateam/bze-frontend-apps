@@ -38,6 +38,9 @@ describe("fixedFee", () => {
         expect(fixedGas(close)).toBe(400_000);
         expect(fixedGas(halt)).toBe(460_000);
         expect(fixedGas(disable)).toBe(490_000);
+        // an undo proposal: more for each message it packs
+        const proposal = {typeUrl: "/cosmos.gov.v1.MsgSubmitProposal", value: {proposer: "p", messages: [{}, {}]}};
+        expect(fixedGas(proposal)).toBe(460_000);
         expect(fixedFee(close, 0.01, "ubze")).toEqual({amount: [{denom: "ubze", amount: "4000"}], gas: "400000"});
         expect(fixedFee(halt, 0.0125, "ubze").amount).toEqual([{denom: "ubze", amount: "5750"}]);
     });

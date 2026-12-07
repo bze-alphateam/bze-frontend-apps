@@ -1,4 +1,6 @@
-import {getAutomationPaused, getBlockedDenoms, getClosedChannels, getDisabledMessages, getHaltedDenoms, getSettings} from "@bze/bze-ui-kit";
+import {
+    getAutomationPaused, getBlockedDenoms, getClosedChannels, getDisabledMessages, getGovParams, getHaltedDenoms, getSettings, type GovParams,
+} from "@bze/bze-ui-kit";
 import type {GuardianParamsResult} from "@/lib/guardian/gate";
 
 // The guardian page's own reads (raw REST, chain v8.3.0). Unlike ui-kit's
@@ -90,6 +92,14 @@ export async function loadOpenTransferChannels(fetchFn: Fetch = fetch): Promise<
     });
 }
 
+/** The gov module account, which signs a proposal's messages. Rejects when it could not be read. */
+export async function loadGovAuthority(fetchFn: Fetch = fetch): Promise<string> {
+    const account = record(record(await getJson("/cosmos/auth/v1beta1/module_accounts/gov", fetchFn))?.account);
+    const address = text(record(account?.base_account)?.address);
+    if (!address) throw new Error("unexpected answer");
+    return address;
+}
+
 /** What the guardian has switched off so far. */
 export interface GuardianState {
     blockedDenoms: string[];
@@ -116,6 +126,9 @@ export interface GuardianDeps {
     loadState: () => Promise<GuardianState>;
     loadRateLimits: () => Promise<RateLimitQuota[]>;
     loadOpenChannels: () => Promise<TransferChannel[]>;
+    /** For the undo proposal: x/gov's params (deposit rules) and the gov module account. */
+    loadGovParams: () => Promise<GovParams>;
+    loadGovAuthority: () => Promise<string>;
 }
 
 export const guardianDeps: GuardianDeps = {
@@ -123,4 +136,6 @@ export const guardianDeps: GuardianDeps = {
     loadState: loadGuardianState,
     loadRateLimits: () => loadRateLimits(),
     loadOpenChannels: () => loadOpenTransferChannels(),
+    loadGovParams: getGovParams,
+    loadGovAuthority: () => loadGovAuthority(),
 };

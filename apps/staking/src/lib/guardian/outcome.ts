@@ -1,6 +1,7 @@
 import type {TxFailureDetails} from "@bze/bze-ui-kit";
 import type {EncodeObject, StdFee} from "@bze/bzejs/types";
 import {GUARDIAN_MSG} from "./messages";
+import {GOV_SUBMIT_PROPOSAL} from "./undo";
 
 // What a failed guardian transaction means, and the fee to sign without a
 // simulation when no node could run one.
@@ -53,12 +54,14 @@ export const looksLikeDirectSignProblem = (text: string): boolean => /direct|led
 const BASE_GAS = 400_000;
 const GAS_PER_ITEM = 30_000;
 
-/** The fixed gas for a guardian message: a base plus some per listed denom or type URL. */
+/** The fixed gas for a guardian message or an undo proposal: a base plus some per listed denom, type URL or packed message. */
 export function fixedGas(msg: EncodeObject): number {
-    const value = msg.value as {denoms?: unknown[]; msgTypeUrls?: unknown[]};
+    const value = msg.value as {denoms?: unknown[]; msgTypeUrls?: unknown[]; messages?: unknown[]};
     const items = msg.typeUrl === GUARDIAN_MSG.haltTradingDenoms ? value.denoms?.length ?? 0
         : msg.typeUrl === GUARDIAN_MSG.disableMessages ? value.msgTypeUrls?.length ?? 0
-            : 0;
+            // a proposal stores its messages (they run only when it passes)
+            : msg.typeUrl === GOV_SUBMIT_PROPOSAL ? value.messages?.length ?? 0
+                : 0;
     return BASE_GAS + GAS_PER_ITEM * items;
 }
 

@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import type {GuardianParamsResult} from "@/lib/guardian/gate";
 import type {GuardianDeps, GuardianState} from "@/query/guardian";
+import type {GovParams} from "@bze/bze-ui-kit";
 
 // The page with its reads injected; the wallet, the assets and the tx hook are
 // mocked (they need their providers). The builders, the gate, the review and
@@ -34,18 +35,28 @@ import {GuardianPage} from "./guardian-page";
 const GUARDIAN = "bze1guardian";
 const STATE: GuardianState = {blockedDenoms: [], closedChannels: ["channel-9"], automationPaused: false, disabledMessages: [], haltedDenoms: []};
 
-const deps = (params: GuardianParamsResult, loadParams?: GuardianDeps["loadParams"]): GuardianDeps => ({
+const GOV = "bze1govmodule";
+const GOV_PARAMS = {
+    min_deposit: [{denom: "ubze", amount: "1000000000"}],
+    expedited_min_deposit: [{denom: "ubze", amount: "5000000000"}],
+    min_initial_deposit_ratio: "0.250000000000000000",
+    expedited_voting_period: "86400s",
+} as unknown as GovParams;
+
+const deps = (params: GuardianParamsResult, loadParams?: GuardianDeps["loadParams"], state: GuardianState = STATE): GuardianDeps => ({
     loadParams: loadParams ?? vi.fn(async () => params),
-    loadState: vi.fn(async () => STATE),
+    loadState: vi.fn(async () => state),
     loadRateLimits: vi.fn(async () => [{denom: "ubze", channelId: "channel-0", maxPercentSend: "10", maxPercentRecv: "5", durationHours: "24"}]),
     loadOpenChannels: vi.fn(async () => [{channelId: "channel-0", counterpartyChannelId: "channel-141"}, {channelId: "channel-9", counterpartyChannelId: "channel-1"}]),
+    loadGovParams: vi.fn(async () => GOV_PARAMS),
+    loadGovAuthority: vi.fn(async () => GOV),
 });
 
-function renderPage(params: GuardianParamsResult, address: string | undefined = GUARDIAN, loadParams?: GuardianDeps["loadParams"]) {
+function renderPage(params: GuardianParamsResult, address: string | undefined = GUARDIAN, loadParams?: GuardianDeps["loadParams"], state?: GuardianState) {
     useChainMock.mockReturnValue({address});
     return render(
         <ChakraProvider value={defaultSystem}>
-            <GuardianPage deps={deps(params, loadParams)} />
+            <GuardianPage deps={deps(params, loadParams, state)} />
         </ChakraProvider>,
     );
 }
@@ -361,5 +372,145 @@ describe("GuardianPage forms build the exact message", () => {
             value: {signer: GUARDIAN, denom: "ubze", channelId: "channel-0", maxPercentSend: "0", maxPercentRecv: "5"},
         }]);
         expect(JSON.parse(within(f).getByTestId("guardian-review-json").textContent ?? "")).toMatchObject({max_percent_send: "0", max_percent_recv: "5"});
+    });
+});
+
+describe("GuardianPage undo proposal", () => {
+    const EVERYTHING: GuardianState = {
+        blockedDenoms: ["ibc/USDC"], closedChannels: ["channel-9"], automationPaused: true,
+        disabledMessages: ["/bze.tradebin.MsgMultiSwap"], haltedDenoms: ["uatone"],
+    };
+    const gov = () => form("gov-undo");
+    const SUBMITTED = (voting: boolean) => ({
+        txhash: "PROPHASH", height: 10, code: 0,
+        events: [
+            {type: "submit_proposal", attributes: [{key: "proposal_id", value: "42"}, {key: "proposal_messages", value: ",/cosmos.circuit.v1.MsgResetCircuitBreaker"}]},
+            ...(voting ? [{type: "submit_proposal", attributes: [{key: "voting_period_start", value: "42"}]}] : []),
+        ],
+    });
+
+    it("lets a wallet that is not the guardian build, review and submit one proposal with every undo", async () => {
+        txMock.mockImplementation(async (...args) => {
+            args[1].onSuccess(SUBMITTED(true));
+            return true;
+        });
+        const user = userEvent.setup();
+        renderPage({status: "ok", guardian: GUARDIAN}, "bze1someone", undefined, EVERYTHING);
+        expect(await screen.findByText("This wallet is not the guardian.")).toBeInTheDocument();
+        await within(gov()).findByRole("checkbox", {name: /ubze on channel-0/});
+
+        await user.click(within(gov()).getByRole("checkbox", {name: "/bze.tradebin.MsgMultiSwap"}));
+        await user.click(within(gov()).getByRole("checkbox", {name: "ibc/USDC"}));
+        await user.click(within(gov()).getByRole("checkbox", {name: "channel-9"}));
+        await user.click(within(gov()).getByRole("checkbox", {name: "Resume the automation"}));
+        await user.click(within(gov()).getByRole("checkbox", {name: "uatone"}));
+        await user.click(within(gov()).getByRole("checkbox", {name: /ubze on channel-0/}));
+        const out = within(gov()).getByLabelText("ubze on channel-0: % out");
+        expect(out).toHaveValue("10");
+        await user.clear(out);
+        await user.type(out, "50");
+        expect(within(gov()).getByLabelText("Deposit")).toHaveValue("1000");
+        expect(within(gov()).getByTestId("guardian-gov-deposit-rules")).toHaveTextContent("The vote starts at 1000 BZE. The chain takes the proposal from 250 BZE");
+        await user.click(within(gov()).getByRole("button", {name: "Review the proposal"}));
+
+        const review = within(gov()).getByTestId("guardian-review");
+        expect(within(review).getByTestId("guardian-review-sentence")).toHaveTextContent("Submit a governance proposal: Undo guardian emergency actions");
+        expect(within(review).getByText(/The messages run only if the proposal passes/)).toBeInTheDocument();
+        const json = JSON.parse(within(review).getByTestId("guardian-review-json").textContent ?? "");
+        expect(json).toMatchObject({
+            "@type": "/cosmos.gov.v1.MsgSubmitProposal",
+            proposer: "bze1someone",
+            title: "Undo guardian emergency actions",
+            initial_deposit: [{denom: "ubze", amount: "1000000000"}],
+        });
+        // re-enabled first, so nothing after it is refused by the circuit breaker
+        expect(json.messages).toEqual([
+            {"@type": "/cosmos.circuit.v1.MsgResetCircuitBreaker", authority: GOV, msg_type_urls: ["/bze.tradebin.MsgMultiSwap"]},
+            {"@type": "/bze.guardian.v1.MsgUnblockDenom", authority: GOV, denom: "ibc/USDC"},
+            {"@type": "/bze.guardian.v1.MsgReopenChannel", authority: GOV, channel_id: "channel-9"},
+            {"@type": "/bze.guardian.v1.MsgResumeAutomation", authority: GOV},
+            {"@type": "/bze.tradebin.MsgUnhaltDenoms", authority: GOV, denoms: ["uatone"]},
+            {
+                "@type": "/ratelimit.v1.MsgUpdateRateLimit", authority: GOV, denom: "ubze", channel_or_client_id: "channel-0",
+                max_percent_send: "50", max_percent_recv: "5", duration_hours: "24",
+            },
+        ]);
+        expect(json.summary).toContain("- Reopen transfers on channel-9");
+
+        await user.click(within(review).getByRole("button", {name: "Simulate and sign"}));
+        const [msgs, options] = txMock.mock.calls[0];
+        expect(msgs).toHaveLength(1);
+        expect(msgs[0].typeUrl).toBe("/cosmos.gov.v1.MsgSubmitProposal");
+        expect(options).toMatchObject({useDirectSign: true, abortOnSimulationError: true, toasts: false});
+        expect(await within(review).findByText("Submitted: proposal #42.")).toBeInTheDocument();
+        expect(within(review).getByTestId("guardian-proposal-link")).toHaveAttribute("href", "/governance/42");
+        // a submitted proposal is never signed again from the same review
+        expect(within(review).queryByRole("button", {name: /Simulate and sign/})).toBeNull();
+    });
+
+    it("links a proposal still in its deposit period to the explorer, as the governance page does not show it", async () => {
+        txMock.mockImplementation(async (...args) => {
+            args[1].onSuccess(SUBMITTED(false));
+            return true;
+        });
+        const user = userEvent.setup();
+        renderPage({status: "ok", guardian: GUARDIAN}, "bze1someone");
+        await user.click(await within(gov()).findByRole("checkbox", {name: "channel-9"}));
+        await user.clear(within(gov()).getByLabelText("Deposit"));
+        await user.type(within(gov()).getByLabelText("Deposit"), "250");
+        await user.click(within(gov()).getByRole("button", {name: "Review the proposal"}));
+
+        const review = within(gov()).getByTestId("guardian-review");
+        expect(within(review).getByTestId("guardian-review-warning")).toHaveTextContent("The vote starts only once the deposits reach 1000 BZE");
+        await user.click(within(review).getByRole("button", {name: "Simulate and sign"}));
+        expect(await within(review).findByText("Submitted: proposal #42.")).toBeInTheDocument();
+        expect(within(review).getByTestId("guardian-proposal-link").getAttribute("href")).toMatch(/\/proposals\/42$/);
+    });
+
+    it("offers only what is in effect, and nothing about a halted chain", async () => {
+        renderPage({status: "ok", guardian: GUARDIAN});
+        expect(await within(gov()).findByRole("checkbox", {name: "channel-9"})).toBeInTheDocument();
+        expect(within(gov()).queryByRole("group", {name: "Re-enable message types"})).toBeNull();
+        expect(within(gov()).queryByRole("group", {name: "Unblock tokens for IBC"})).toBeNull();
+        expect(within(gov()).queryByRole("checkbox", {name: "Resume the automation"})).toBeNull();
+        expect(within(gov()).getByText(/A halted chain is not here/)).toBeInTheDocument();
+    });
+
+    it("stays usable when no guardian is set, and locks without a wallet", async () => {
+        const first = renderPage({status: "ok", guardian: ""}, "bze1someone");
+        expect(await screen.findByText("No guardian is set.")).toBeInTheDocument();
+        expect(within(gov()).getByRole("button", {name: "Review the proposal"})).toBeEnabled();
+        first.unmount();
+
+        renderPage({status: "ok", guardian: GUARDIAN}, undefined);
+        expect(await within(gov()).findByRole("checkbox", {name: "channel-9"})).toBeDisabled();
+        expect(within(gov()).getByRole("button", {name: "Review the proposal"})).toBeDisabled();
+    });
+
+    it("refuses a deposit below what the chain takes, and nothing ticked", async () => {
+        const user = userEvent.setup();
+        renderPage({status: "ok", guardian: GUARDIAN}, "bze1someone");
+        await within(gov()).findByRole("checkbox", {name: "channel-9"});
+
+        await user.click(within(gov()).getByRole("button", {name: "Review the proposal"}));
+        expect(within(gov()).getByRole("alert")).toHaveTextContent("Tick at least one thing to undo.");
+
+        await user.click(within(gov()).getByRole("checkbox", {name: "channel-9"}));
+        await user.clear(within(gov()).getByLabelText("Deposit"));
+        await user.type(within(gov()).getByLabelText("Deposit"), "100");
+        await user.click(within(gov()).getByRole("button", {name: "Review the proposal"}));
+        expect(within(gov()).getByRole("alert")).toHaveTextContent("The chain needs a deposit of at least 250 BZE to take the proposal.");
+        expect(within(gov()).queryByTestId("guardian-review")).toBeNull();
+    });
+
+    it("drops the proposal review when an input changes", async () => {
+        const user = userEvent.setup();
+        renderPage({status: "ok", guardian: GUARDIAN}, "bze1someone");
+        await user.click(await within(gov()).findByRole("checkbox", {name: "channel-9"}));
+        await user.click(within(gov()).getByRole("button", {name: "Review the proposal"}));
+        expect(within(gov()).getByTestId("guardian-review")).toBeInTheDocument();
+
+        await user.type(within(gov()).getByLabelText("Proposal title"), "!");
+        expect(within(gov()).queryByTestId("guardian-review")).toBeNull();
     });
 });

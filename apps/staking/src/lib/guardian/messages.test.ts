@@ -191,6 +191,12 @@ describe("disable message types", () => {
             ["/cosmos.gov.v1.MsgVote", "/bze.tradebin.MsgMultiSwap", "/bze.burner.MsgFundBurner", "/bze.dao.MsgVote", "/bze.dao.MsgCreateDao", "/bze.tradebin.MsgMultiSwap"],
         )).toEqual(["/bze.burner.MsgFundBurner", "/bze.dao.MsgCreateDao", "/bze.tradebin.MsgMultiSwap"]);
     });
+
+    it("leaves the governance-only undo messages out of the picker", () => {
+        expect(disableableTypeUrls(
+            ["/bze.tradebin.MsgUnhaltDenoms", "/ratelimit.v1.MsgUpdateRateLimit", "/cosmos.circuit.v1.MsgResetCircuitBreaker", "/bze.tradebin.MsgMultiSwap"],
+        )).toEqual(["/bze.tradebin.MsgMultiSwap"]);
+    });
 });
 
 describe("halt the chain", () => {

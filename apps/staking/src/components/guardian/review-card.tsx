@@ -1,12 +1,14 @@
 'use client';
 
 import {useState} from 'react';
-import {Box, Button, chakra, Flex} from '@chakra-ui/react';
-import {getChainNativeAssetDenom, hgVariant, Notice, useBZETx, useGasPrice, type TxFailureDetails} from '@bze/bze-ui-kit';
+import NextLink from 'next/link';
+import {Box, Button, chakra, Flex, Link} from '@chakra-ui/react';
+import {getChainNativeAssetDenom, getExplorerProposalURL, hgVariant, Notice, useBZETx, useGasPrice, type TxFailureDetails} from '@bze/bze-ui-kit';
 import type {EncodeObject, StdFee} from '@bze/bzejs/types';
 import {GUARDIAN_MSG} from '@/lib/guardian/messages';
 import {classifyFailure, fixedFee, looksLikeDirectSignProblem, type FailureKind} from '@/lib/guardian/outcome';
 import {reviewMsg} from '@/lib/guardian/review';
+import {GOV_SUBMIT_PROPOSAL, submittedProposal} from '@/lib/guardian/undo';
 import type {DenomResolver} from '@/lib/governance/details';
 
 // The step between a form and the wallet: the exact message (type URL and the
@@ -27,10 +29,50 @@ const DIRECT_HINT = 'This wallet may not sign in direct mode (a Ledger account c
 type Outcome =
     | {kind: 'idle'}
     | {kind: 'signing'}
-    | {kind: 'done'; txHash?: string}
+    | {kind: 'done'; txHash?: string; proposal?: {id: string; voting: boolean} | null}
     | {kind: 'failed'; failure: FailureKind; reason: string; details?: TxFailureDetails};
 
 const isHalt = (msg: EncodeObject) => msg.typeUrl === GUARDIAN_MSG.haltChain;
+const isProposal = (msg: EncodeObject) => msg.typeUrl === GOV_SUBMIT_PROPOSAL;
+
+/** What the warning under the message says before signing. */
+function undoNote(msg: EncodeObject): string {
+    if (isHalt(msg)) return 'This cannot be undone by any message. Only a new binary with a handler for the halt, or every validator skipping the height, restarts the chain.';
+    if (isProposal(msg)) {
+        return 'The messages run only if the proposal passes, all of them or none: one that fails then (something already undone, a type still disabled) '
+            + 'fails the whole proposal. The simulation checks the submission, not the messages.';
+    }
+    return 'Undoing this needs a governance vote: the guardian can only stop things, never restart them.';
+}
+
+function Done({txHash, proposal}: {txHash?: string; proposal?: {id: string; voting: boolean} | null}) {
+    const tx = txHash ? `Transaction ${txHash}.` : '';
+    if (proposal === undefined) {
+        return <Notice status="success" title="Done. The chain accepted it.">{tx}</Notice>;
+    }
+    if (proposal === null) {
+        return (
+            <Notice status="success" title="Submitted.">
+                <chakra.span display="block">{tx}</chakra.span>
+                <Link asChild color="hg.link" fontWeight="600"><NextLink href="/governance">Find it in the proposals</NextLink></Link>
+            </Notice>
+        );
+    }
+    return (
+        <Notice status="success" title={`Submitted: proposal #${proposal.id}.`}>
+            <chakra.span display="block">{tx}</chakra.span>
+            {proposal.voting ? (
+                <Link asChild color="hg.link" fontWeight="600" data-testid="guardian-proposal-link">
+                    <NextLink href={`/governance/${proposal.id}`}>{`Open proposal #${proposal.id}: the vote is on`}</NextLink>
+                </Link>
+            ) : (
+                <Link href={getExplorerProposalURL(proposal.id)} target="_blank" rel="noopener noreferrer" color="hg.link" fontWeight="600" data-testid="guardian-proposal-link">
+                    {`It waits in its deposit period until the deposits reach the minimum: see proposal #${proposal.id} on the explorer`}
+                </Link>
+            )}
+        </Notice>
+    );
+}
 
 function RawLog({details, reason}: {details?: TxFailureDetails; reason: string}) {
     if (!details?.rawLog || details.rawLog === reason) return null;
@@ -92,7 +134,7 @@ export interface ReviewCardProps {
     warnings?: string[];
     resolve?: DenomResolver;
     onCancel: () => void;
-    /** The chain accepted the message: re-read the state. */
+    /** The chain accepted the message: re-read the state (or the proposals). */
     onDone: () => void;
 }
 
@@ -106,18 +148,21 @@ export function ReviewCard({msg, warnings = [], resolve, onCancel, onDone}: Revi
     const send = async (options: {fee?: StdFee}) => {
         setOutcome({kind: 'signing'});
         // filled by the callbacks during the await
-        const seen: {failure?: Outcome; hash?: string} = {};
+        const seen: {failure?: Outcome; hash?: string; response?: object} = {};
         const ok = await tx([msg], {
             ...(options.fee ? {useDirectSign: true, toasts: false, fee: options.fee} : SIMULATED),
             onBroadcast: (hash) => {
                 seen.hash = hash;
+            },
+            onSuccess: (response) => {
+                seen.response = response;
             },
             onFailure: (reason, details) => {
                 seen.failure = {kind: 'failed', failure: classifyFailure(details, reason), reason, details};
             },
         });
         if (ok) {
-            setOutcome({kind: 'done', txHash: seen.hash});
+            setOutcome({kind: 'done', txHash: seen.hash, ...(isProposal(msg) ? {proposal: submittedProposal(seen.response)} : {})});
             onDone();
             return;
         }
@@ -149,21 +194,13 @@ export function ReviewCard({msg, warnings = [], resolve, onCancel, onDone}: Revi
                 <Box key={w} mt="10px" data-testid="guardian-review-warning"><Notice status="info">{w}</Notice></Box>
             ))}
             <Box mt="10px">
-                <Notice status="warning">
-                    {isHalt(msg)
-                        ? 'This cannot be undone by any message. Only a new binary with a handler for the halt, or every validator skipping the height, restarts the chain.'
-                        : 'Undoing this needs a governance vote: the guardian can only stop things, never restart them.'}
-                </Notice>
+                <Notice status="warning">{undoNote(msg)}</Notice>
             </Box>
             {outcome.kind === 'failed' && (
                 <Box mt="10px"><FailureNotice msg={msg} failure={outcome.failure} reason={outcome.reason} details={outcome.details} /></Box>
             )}
             {outcome.kind === 'done' && (
-                <Box mt="10px">
-                    <Notice status="success" title="Done. The chain accepted it.">
-                        {outcome.txHash ? `Transaction ${outcome.txHash}.` : ''}
-                    </Notice>
-                </Box>
+                <Box mt="10px"><Done txHash={outcome.txHash} proposal={outcome.proposal} /></Box>
             )}
             {finished ? (
                 <Button mt="10px" variant={hgVariant('secondary')} onClick={onCancel}>Close</Button>
