@@ -56,8 +56,8 @@ importers:
         specifier: 4.0.0
         version: 4.0.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
-        specifier: ^2.0.288
-        version: 2.0.288
+        specifier: ^2.0.290
+        version: 2.0.290
       '@chakra-ui/react':
         specifier: ^3.22.0
         version: 3.36.0(@emotion/react@11.14.0(@types/react@19.2.17)(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -98,8 +98,8 @@ importers:
         specifier: ^9.3.1
         version: 9.3.1
       chain-registry:
-        specifier: ^2.0.288
-        version: 2.0.288
+        specifier: ^2.0.290
+        version: 2.0.290
       lightweight-charts:
         specifier: ^5.0.9
         version: 5.2.0
@@ -183,8 +183,8 @@ importers:
         specifier: 4.0.0
         version: 4.0.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
-        specifier: ^2.0.288
-        version: 2.0.288
+        specifier: ^2.0.290
+        version: 2.0.290
       '@chakra-ui/react':
         specifier: ^3.22.0
         version: 3.36.0(@emotion/react@11.14.0(@types/react@19.2.17)(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -222,8 +222,8 @@ importers:
         specifier: ^9.3.1
         version: 9.3.1
       chain-registry:
-        specifier: ^2.0.288
-        version: 2.0.288
+        specifier: ^2.0.290
+        version: 2.0.290
       next:
         specifier: 16.4.5
         version: 16.4.5(@babel/core@7.29.7)(@playwright/test@1.64.0)(@types/node@20.19.43)(babel-plugin-macros@3.1.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -298,8 +298,8 @@ importers:
         specifier: 4.0.0
         version: 4.0.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
-        specifier: ^2.0.288
-        version: 2.0.288
+        specifier: ^2.0.290
+        version: 2.0.290
       '@chakra-ui/react':
         specifier: ^3.22.0
         version: 3.36.0(@emotion/react@11.14.0(@types/react@19.2.17)(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -337,8 +337,8 @@ importers:
         specifier: ^9.3.1
         version: 9.3.1
       chain-registry:
-        specifier: ^2.0.288
-        version: 2.0.288
+        specifier: ^2.0.290
+        version: 2.0.290
       next:
         specifier: 16.4.5
         version: 16.4.5(@babel/core@7.29.7)(@playwright/test@1.64.0)(@types/node@20.19.43)(babel-plugin-macros@3.1.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -416,8 +416,8 @@ importers:
         specifier: 4.0.0
         version: 4.0.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
-        specifier: ^2.0.288
-        version: 2.0.288
+        specifier: ^2.0.290
+        version: 2.0.290
       '@chakra-ui/react':
         specifier: ^3.22.0
         version: 3.36.0(@emotion/react@11.14.0(@types/react@19.2.17)(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -461,8 +461,8 @@ importers:
         specifier: ^9.3.1
         version: 9.3.1
       chain-registry:
-        specifier: ^2.0.288
-        version: 2.0.288
+        specifier: ^2.0.290
+        version: 2.0.290
       interchainjs:
         specifier: ^1.21.0
         version: 1.21.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
@@ -549,8 +549,8 @@ importers:
         specifier: 4.0.0
         version: 4.0.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
-        specifier: ^2.0.288
-        version: 2.0.288
+        specifier: ^2.0.290
+        version: 2.0.290
       '@chakra-ui/react':
         specifier: ^3.22.0
         version: 3.36.0(@emotion/react@11.14.0(@types/react@19.2.17)(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -588,8 +588,8 @@ importers:
         specifier: ^9.3.1
         version: 9.3.1
       chain-registry:
-        specifier: ^2.0.288
-        version: 2.0.288
+        specifier: ^2.0.290
+        version: 2.0.290
       next:
         specifier: 16.4.5
         version: 16.4.5(@babel/core@7.29.7)(@playwright/test@1.64.0)(@types/node@20.19.43)(babel-plugin-macros@3.1.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -667,8 +667,8 @@ importers:
         specifier: 4.0.0
         version: 4.0.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
-        specifier: ^2.0.288
-        version: 2.0.288
+        specifier: ^2.0.290
+        version: 2.0.290
       '@chakra-ui/react':
         specifier: ^3.22.0
         version: 3.36.0(@emotion/react@11.14.0(@types/react@19.2.17)(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -706,8 +706,8 @@ importers:
         specifier: ^9.3.1
         version: 9.3.1
       chain-registry:
-        specifier: ^2.0.288
-        version: 2.0.288
+        specifier: ^2.0.290
+        version: 2.0.290
       next:
         specifier: 16.4.5
         version: 16.4.5(@babel/core@7.29.7)(@playwright/test@1.64.0)(@types/node@20.19.43)(babel-plugin-macros@3.1.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -785,11 +785,11 @@ importers:
         specifier: 4.0.0
         version: 4.0.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/types':
-        specifier: 2.0.288
-        version: 2.0.288
+        specifier: 2.0.289
+        version: 2.0.289
       '@chain-registry/utils':
-        specifier: 2.0.288
-        version: 2.0.288
+        specifier: 2.0.290
+        version: 2.0.290
       '@chakra-ui/react':
         specifier: ^3.22.0
         version: 3.36.0(@emotion/react@11.14.0(@types/react@19.2.17)(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -827,8 +827,8 @@ importers:
         specifier: ^9.3.1
         version: 9.3.1
       chain-registry:
-        specifier: 2.0.288
-        version: 2.0.288
+        specifier: 2.0.290
+        version: 2.0.290
       jsdom:
         specifier: 'catalog:'
         version: 25.0.1(bufferutil@4.1.0)(utf-8-validate@6.0.6)
@@ -892,6 +892,10 @@ packages:
   '@asamuzakjp/css-color@3.2.0':
     resolution: {integrity: sha512-K1A6z8tS3XsmCMM86xoWdn7Fkdn9m6RSVtocUrJYIwZnFVkng/PvkEoWtOWmP+Scc6saYWHWZYbndEEXxl24jw==}
 
+  '@babel/code-frame@7.29.17':
+    resolution: {integrity: sha512-IdlVpcDeoDATtN2cfmnVk0A4XJKhu7SlpGuSaiOFdko09YC1MD07WokWUSEdw5R2o4o8VObX2LzViQW6VXnzkA==}
+    engines: {node: '>=6.9.0'}
+
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
     engines: {node: '>=6.9.0'}
@@ -934,6 +938,10 @@ packages:
     resolution: {integrity: sha512-Pb5ijPrZ89GDH8223L4UP8i6QApWxs04RbPQJTeWDV0/keR2E36MeKnyr6LYmUUvqRRI+Iv87SuF1W6ErINzYw==}
     engines: {node: '>=6.9.0'}
 
+  '@babel/helper-validator-identifier@7.29.17':
+    resolution: {integrity: sha512-AG+olLB+teKhkQ2WYJeaZqJwNLjtWTz1waQIP/tEYITzVzpdHLP7IXx2c/bH2JTsNCgvWlkqdCv91xcb8lul8Q==}
+    engines: {node: '>=6.9.0'}
+
   '@babel/helper-validator-identifier@7.29.7':
     resolution: {integrity: sha512-qehxGkRj55h/ff8EMaJ+cYhyaKlHIxqYDn682wQD7RNp9UujOQsHog2uS0r2vzr4pW+sXf90NeeayjcNaX3fFg==}
     engines: {node: '>=6.9.0'}
@@ -967,8 +975,8 @@ packages:
     resolution: {integrity: sha512-NpugTzbKgGrNe45Ui32cN8vCFFMxVtP/9rtfwv0nP5FRDAjvYBxJcLVpYA9mr1jxP6cnIT7x9LUzuDTbWYYNRA==}
     engines: {node: '>=6.9.0'}
 
-  '@babel/runtime@7.29.15':
-    resolution: {integrity: sha512-304gsbbGVmQc+cNGHzwHBlqepYdWLKj3VXCQBGt/EGcV7PUPfKI7kAUNW1FZEOCwlQiLvQjg1JEaAlRQ616h+Q==}
+  '@babel/runtime@7.29.17':
+    resolution: {integrity: sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw==}
     engines: {node: '>=6.9.0'}
 
   '@babel/runtime@7.29.7':
@@ -1004,11 +1012,11 @@ packages:
   '@chain-registry/types@2.0.282':
     resolution: {integrity: sha512-hyjLdj1K8SZtIMP7CnwTIrcJek1SM3ERGjWK7Fir56ysQFneWLZu/Pp3bGKPYw4zPzUVd5qBVIeMgzOrbac31g==}
 
-  '@chain-registry/types@2.0.288':
-    resolution: {integrity: sha512-MT7MR4lcHL2jR7OzfQrtS1qlaNCjHAAKo2B1gCyjun/iRrQL8jRP1ciL9MXZ2opOWgKlUda3ZVmE3MORKdepmA==}
+  '@chain-registry/types@2.0.289':
+    resolution: {integrity: sha512-2yFLvUk8rpPXAcJyTSQEV0G56mrRRh/fw6LtC8L1H61s7FGBZSc7E5DX3zixvUPBOicHufTpAgvmry0zGLimMg==}
 
-  '@chain-registry/utils@2.0.288':
-    resolution: {integrity: sha512-O1v4GqW5SR3DbzDikAfDGLpSM/5bCdvBWTT2DCk71Fmx2CcMefHHS2eTUSk3kGG4bOwJUAXL/OQi3NHGp52QIg==}
+  '@chain-registry/utils@2.0.290':
+    resolution: {integrity: sha512-UvHYfFg3UFo70FtwWgwwKEEKmFqze8UJaodIE76kUjtElMJyhgdty6RSbVATmYaNs+AfaD+s2VE/IX3ku7OGUQ==}
 
   '@chain-registry/v2-types@0.53.146':
     resolution: {integrity: sha512-GnqdNnEJ+ZTAc/0S9fQbwL5GpIvF3LZ/P3o6qh6EyITSiRA1Y55FXs59eSddltpPX5EgyWDwNpJjY+Q5uYlAkA==}
@@ -3842,8 +3850,8 @@ packages:
     resolution: {integrity: sha512-NUPRluOfOiTKBKvWPtSD4PhFvWCqOi0BGStNWs57X9js7XGTprSmFoz5F0tWhR4WPjNeR9jXqdC7/UpSJTnlRg==}
     engines: {node: '>=18'}
 
-  chain-registry@2.0.288:
-    resolution: {integrity: sha512-QKcCpMG+O/I78RgRzp6IyPmy1K8jqW92awPcTdr4muVPqvEFSECG413BkE5RqqBpPUk5TDYZE8EFo98bbtLF/g==}
+  chain-registry@2.0.290:
+    resolution: {integrity: sha512-0Y4U4p5i5bCsv0DEMuArCXRuBRpsK2720iDa3KRd6wHvi0lZ6LdW2Ap2UVJQumRilnv2uqpNQNyWeLc8H33hMA==}
 
   chalk@2.4.2:
     resolution: {integrity: sha512-Mti+f9lpJNcwF4tWV8/OrTTtF1gZi+f8FqlyAdouralcFWFQWF2+NgCHShjkCb+IFBLq9buZwE1xckQU4peSuQ==}
@@ -5721,8 +5729,8 @@ packages:
     resolution: {integrity: sha512-zkd+e9S1AQHhmaBKye9zlFHWjOwVgqXl1q3ECYy8561K7qxR2cREf/STLskulBFd78k6AOFeA+ff1TtEzk9bAA==}
     engines: {node: ^10 || ^12 || >=14}
 
-  postcss@8.5.33:
-    resolution: {integrity: sha512-RVHEU9/Pp1Fnjr/MpAJsZoADukCKhfIi15OunEYiGktIkYLkPVvC1sioWolGDS7XByMTx9m/IGbro0Js13zhnQ==}
+  postcss@8.5.34:
+    resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
     engines: {node: ^10 || ^12 || >=14}
 
   preact@10.24.2:
@@ -6121,8 +6129,8 @@ packages:
     resolution: {integrity: sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==}
     engines: {node: '>=0.10.0'}
 
-  source-map-js@1.2.4:
-    resolution: {integrity: sha512-J7ZjMvHd9O1fcT/5V09QWaaSl2BbWx3F6O08spde82Namf9UB0GxRVIPiNbVsdKkoizHiSpTodo3vp2bAy91MA==}
+  source-map-js@1.3.0:
+    resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
     engines: {node: '>=6.0.0'}
 
   source-map@0.5.7:
@@ -7045,6 +7053,12 @@ snapshots:
       '@csstools/css-tokenizer': 3.0.4
       lru-cache: 10.4.3
 
+  '@babel/code-frame@7.29.17':
+    dependencies:
+      '@babel/helper-validator-identifier': 7.29.17
+      js-tokens: 4.0.0
+      picocolors: 1.1.1
+
   '@babel/code-frame@7.29.7':
     dependencies:
       '@babel/helper-validator-identifier': 7.29.7
@@ -7111,6 +7125,8 @@ snapshots:
 
   '@babel/helper-string-parser@7.29.7': {}
 
+  '@babel/helper-validator-identifier@7.29.17': {}
+
   '@babel/helper-validator-identifier@7.29.7': {}
 
   '@babel/helper-validator-option@7.29.7': {}
@@ -7136,7 +7152,7 @@ snapshots:
 
   '@babel/runtime@7.29.10': {}
 
-  '@babel/runtime@7.29.15': {}
+  '@babel/runtime@7.29.17': {}
 
   '@babel/runtime@7.29.7': {}
 
@@ -7266,22 +7282,22 @@ snapshots:
 
   '@chain-registry/keplr@2.0.216':
     dependencies:
-      '@chain-registry/types': 2.0.288
+      '@chain-registry/types': 2.0.289
       '@keplr-wallet/cosmos': 0.12.28
       '@keplr-wallet/crypto': 0.12.28
       '@types/semver': 7.7.1
-      chain-registry: 2.0.288
+      chain-registry: 2.0.290
       semver: 7.8.4
 
   '@chain-registry/types@2.0.282': {}
 
-  '@chain-registry/types@2.0.288': {}
+  '@chain-registry/types@2.0.289': {}
 
-  '@chain-registry/utils@2.0.288':
+  '@chain-registry/utils@2.0.290':
     dependencies:
-      '@chain-registry/types': 2.0.288
+      '@chain-registry/types': 2.0.289
       bignumber.js: 9.1.2
-      chain-registry: 2.0.288
+      chain-registry: 2.0.290
       sha.js: 2.4.12
 
   '@chain-registry/v2-types@0.53.146': {}
@@ -7863,7 +7879,7 @@ snapshots:
       bowser: 2.14.1
       bs58: 6.0.0
       buffer: 6.0.3
-      chain-registry: 2.0.288
+      chain-registry: 2.0.290
       events: 3.3.0
       interchainjs: 1.21.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       long: 5.3.2
@@ -7916,7 +7932,7 @@ snapshots:
       bowser: 2.14.1
       bs58: 6.0.0
       buffer: 6.0.3
-      chain-registry: 2.0.288
+      chain-registry: 2.0.290
       events: 3.3.0
       interchainjs: 1.21.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       long: 5.3.2
@@ -10301,8 +10317,8 @@ snapshots:
 
   '@testing-library/dom@10.4.1':
     dependencies:
-      '@babel/code-frame': 7.29.7
-      '@babel/runtime': 7.29.15
+      '@babel/code-frame': 7.29.17
+      '@babel/runtime': 7.29.17
       '@types/aria-query': 5.0.4
       aria-query: 5.3.0
       dom-accessibility-api: 0.5.16
@@ -12754,9 +12770,9 @@ snapshots:
 
   chai@6.2.2: {}
 
-  chain-registry@2.0.288:
+  chain-registry@2.0.290:
     dependencies:
-      '@chain-registry/types': 2.0.288
+      '@chain-registry/types': 2.0.289
 
   chalk@2.4.2:
     dependencies:
@@ -15199,11 +15215,11 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.2.2
 
-  postcss@8.5.33:
+  postcss@8.5.34:
     dependencies:
       nanoid: 3.3.20
       picocolors: 1.1.1
-      source-map-js: 1.2.4
+      source-map-js: 1.3.0
 
   preact@10.24.2:
     optional: true
@@ -15744,7 +15760,7 @@ snapshots:
 
   source-map-js@1.2.2: {}
 
-  source-map-js@1.2.4: {}
+  source-map-js@1.3.0: {}
 
   source-map@0.5.7: {}
 
@@ -16319,7 +16335,7 @@ snapshots:
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
-      postcss: 8.5.33
+      postcss: 8.5.34
       rolldown: 1.1.8
       tinyglobby: 0.2.17
     optionalDependencies:
