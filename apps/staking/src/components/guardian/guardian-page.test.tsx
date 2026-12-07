@@ -482,7 +482,8 @@ describe("GuardianPage undo proposal", () => {
         expect(within(gov()).getByRole("button", {name: "Review the proposal"})).toBeEnabled();
         first.unmount();
 
-        renderPage({status: "ok", guardian: GUARDIAN}, undefined);
+        // "" is no wallet (undefined would take the default address)
+        renderPage({status: "ok", guardian: GUARDIAN}, "");
         expect(await within(gov()).findByRole("checkbox", {name: "channel-9"})).toBeDisabled();
         expect(within(gov()).getByRole("button", {name: "Review the proposal"})).toBeDisabled();
     });
