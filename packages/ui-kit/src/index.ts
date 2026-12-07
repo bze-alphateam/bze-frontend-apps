@@ -232,8 +232,8 @@ export { BRANDING_TEMPLATES, BRANDING_TEMPLATE_MOODS, brandingFromTemplate } fro
 export { isValidBrandingFont, isValidBrandingColor, brandingFont, brandingFontsStylesheetUrl, validateDenomBranding, contrastRatio, contrastText } from './utils/branding';
 export type { BrandingField } from './utils/branding';
 export { getIBCTraces, getHashIBCTrace, counterpartyChainForChannel } from './query/ibc';
-export { getClosedChannels, getBlockedDenoms, getAutomationPaused, invalidateAutomationPaused } from './query/guardian';
-export { getDisabledMessages, pausedAmong } from './query/circuit';
+export { getClosedChannels, getBlockedDenoms, getAutomationPaused, invalidateAutomationPaused, invalidateGuardianReads } from './query/guardian';
+export { getDisabledMessages, invalidateDisabledMessages, pausedAmong } from './query/circuit';
 export { usePausedMessages } from './hooks/usePausedMessages';
 export type { UsePausedMessagesResult } from './hooks/usePausedMessages';
 export { PausedActionNotice } from './components/paused-action-notice';
@@ -247,7 +247,7 @@ export {
 } from './query/markets';
 export { getBZEUSDPrice } from './query/prices';
 export { getTradebinParams } from './query/tradebin_params';
-export { getHaltedDenoms } from './query/halted_denoms';
+export { getHaltedDenoms, invalidateHaltedDenoms } from './query/halted_denoms';
 export { getDenomConfig, getDenomConfigInfo } from './query/denom_config';
 export type { DenomConfigRatios, DenomConfigInfo, DenomConfigInfoOptions } from './query/denom_config';
 export type { TradebinParamsCache } from './query/tradebin_params';
@@ -293,7 +293,7 @@ export {
     getDaoJoinRecord, daoStakingRewardSource, daoDenomRewardSource,
     isDaoModuleSupported
 } from './query/dao';
-export { encodeMsgValue, hasMsgCodec, msgValueFromJson, msgValueToJson } from './utils/signing_client_setup';
+export { encodeMsgValue, hasMsgCodec, msgValueFromJson, msgValueToJson, registeredMsgTypeUrls } from './utils/signing_client_setup';
 export {
     daoTxOptions, ratioFromPercent, percentFromRatio, secondsFromDaysHours, durationString,
     durationSeconds, daysHoursFromDuration, durationFromSeconds, daoConfigFromWire,

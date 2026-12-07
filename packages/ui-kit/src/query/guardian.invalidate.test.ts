@@ -9,7 +9,7 @@ vi.mock('../storage/storage', () => ({
     removeFromLocalStorage: (k: string) => { store.delete(k) },
 }))
 
-import { getAutomationPaused, invalidateAutomationPaused } from './guardian'
+import { getAutomationPaused, getBlockedDenoms, getClosedChannels, invalidateAutomationPaused, invalidateGuardianReads } from './guardian'
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
 
@@ -47,5 +47,30 @@ describe('invalidateAutomationPaused', () => {
         fetchMock.mockResolvedValueOnce(json({ paused: true }))
         expect(await getAutomationPaused()).toBe(true)
         expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+})
+
+describe('invalidateGuardianReads', () => {
+    let fetchMock: ReturnType<typeof vi.fn>
+
+    beforeEach(() => {
+        store.clear()
+        fetchMock = vi.fn()
+        vi.stubGlobal('fetch', fetchMock)
+    })
+
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('makes the next read of every guardian list ask the chain again', async () => {
+        fetchMock.mockResolvedValueOnce(json({ channel_ids: [] })).mockResolvedValueOnce(json({ denoms: [] }))
+        expect(await getClosedChannels()).toEqual([])
+        expect(await getBlockedDenoms()).toEqual([])
+
+        invalidateGuardianReads()
+        fetchMock.mockResolvedValueOnce(json({ channel_ids: ['channel-3'] })).mockResolvedValueOnce(json({ denoms: ['ibc/ABC'] }))
+
+        expect(await getClosedChannels()).toEqual(['channel-3'])
+        expect(await getBlockedDenoms()).toEqual(['ibc/ABC'])
+        expect(fetchMock).toHaveBeenCalledTimes(4)
     })
 })

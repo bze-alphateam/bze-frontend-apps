@@ -118,9 +118,16 @@ export const getAutomationPaused = cachedReader<boolean>(
     AUTOMATION_PAUSED_KEY, "automation_paused", false, isBoolean, b => b.paused ?? false,
 );
 
+const invalidate = (key: string): void => {
+    generation.set(key, (generation.get(key) ?? 0) + 1);
+    inFlight.delete(key);
+    removeFromLocalStorage(key);
+};
+
 /** Drops the cached pause flag so the next `getAutomationPaused()` asks the chain (after a pause/resume event). */
-export const invalidateAutomationPaused = (): void => {
-    generation.set(AUTOMATION_PAUSED_KEY, (generation.get(AUTOMATION_PAUSED_KEY) ?? 0) + 1);
-    inFlight.delete(AUTOMATION_PAUSED_KEY);
-    removeFromLocalStorage(AUTOMATION_PAUSED_KEY);
+export const invalidateAutomationPaused = (): void => invalidate(AUTOMATION_PAUSED_KEY);
+
+/** Drops every cached guardian answer (closed channels, blocked denoms, pause flag), e.g. after a guardian tx. */
+export const invalidateGuardianReads = (): void => {
+    [CLOSED_CHANNELS_KEY, BLOCKED_DENOMS_KEY, AUTOMATION_PAUSED_KEY].forEach(invalidate);
 };

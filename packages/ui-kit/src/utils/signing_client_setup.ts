@@ -28,6 +28,8 @@ import {MsgAddArticle, MsgPayPublisherRespect, MsgAcceptDomain, MsgSavePublisher
 // x/dao (chain v8.3.0); a namespace import because MsgSubmitProposal, MsgVote and
 // MsgCancelProposal share their names with the gov messages below.
 import * as daoTx from "@bze/bzejs/bze/dao/tx";
+// x/guardian (chain v8.3.0); a namespace import because MsgUpdateParams is a common name.
+import * as guardianTx from "@bze/bzejs/bze/guardian/v1/tx";
 
 // Cosmos modules
 import {MsgSend, MsgMultiSend} from "@bze/bzejs/cosmos/bank/v1beta1/tx";
@@ -98,6 +100,11 @@ const ALL_MSG_TYPES: MsgCodec[] = [
     daoTx.MsgWithdrawAdminNomination, daoTx.MsgSubmitProposal, daoTx.MsgVote, daoTx.MsgCancelProposal,
     daoTx.MsgSettleProposal, daoTx.MsgCleanupProposal, daoTx.MsgUpdateDaoConfig, daoTx.MsgUpdateMetadata,
     daoTx.MsgUpdateElectorate, daoTx.MsgUpdateMembers,
+    // BZE guardian (chain v8.3.0): the guardian's emergency messages and the governance ones that undo them.
+    // Always signed direct: MsgTightenRateLimit's 0 % quotas must reach the chain as "0".
+    guardianTx.MsgTightenRateLimit, guardianTx.MsgBlockDenom, guardianTx.MsgDisableMessages,
+    guardianTx.MsgHaltTradingDenoms, guardianTx.MsgHaltChain, guardianTx.MsgPauseAutomation, guardianTx.MsgCloseChannel,
+    guardianTx.MsgUnblockDenom, guardianTx.MsgResumeAutomation, guardianTx.MsgReopenChannel, guardianTx.MsgUpdateParams,
     // Cosmos bank
     MsgSend, MsgMultiSend,
     // Cosmos staking
@@ -129,6 +136,9 @@ export const encodeMsgValue = (typeUrl: string, value: unknown): Uint8Array => {
     }
     return toEncoder(codec).encode(value);
 };
+
+/** The type URLs the signing client can encode, in registration order. */
+export const registeredMsgTypeUrls = (): string[] => [...CODECS_BY_TYPE_URL.keys()];
 
 /** Whether the signing client has an encoder for this message type (the types the apps can sign or pack). */
 export const hasMsgCodec = (typeUrl: string): boolean => CODECS_BY_TYPE_URL.has(typeUrl);

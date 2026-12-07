@@ -1,5 +1,5 @@
 import {getSettings} from "../storage/settings";
-import {getFromLocalStorage, setInLocalStorage} from "../storage/storage";
+import {getFromLocalStorage, removeFromLocalStorage, setInLocalStorage} from "../storage/storage";
 
 /**
  * x/circuit disable list (chain v8.2.0 wires the route, v8.3.0 lets the guardian fill it with
@@ -81,6 +81,11 @@ export const getDisabledMessages = async (): Promise<string[]> => {
     }
 
     return inFlight;
+}
+
+/** Drops the cached list so the next `getDisabledMessages()` asks the chain (after a guardian or governance tx). */
+export const invalidateDisabledMessages = (): void => {
+    removeFromLocalStorage(CACHE_KEY);
 }
 
 /** The type URLs among `typeUrls` that are on the disable list, in the order given. */
