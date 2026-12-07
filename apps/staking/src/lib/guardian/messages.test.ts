@@ -10,6 +10,10 @@ const msgOf = (b: Built) => {
     if (!b.ok) throw new Error(`refused: ${b.error}`);
     return b.msg;
 };
+const warningsOf = (b: Built) => {
+    if (!b.ok) throw new Error(`refused: ${b.error}`);
+    return b.warnings;
+};
 const errorOf = (b: Built) => {
     if (b.ok) throw new Error("built, expected a refusal");
     return b.error;
@@ -31,8 +35,15 @@ describe("close a channel", () => {
             expect(buildCloseChannel(SIGNER, {channelId}, state).ok).toBe(false);
         });
 
-    it("refuses a channel that is already closed, and a missing signer", () => {
-        expect(errorOf(buildCloseChannel(SIGNER, {channelId: "channel-9"}, state))).toMatch(/already closed/);
+    // The page's state may be stale (governance just reopened it): a warning, never a refusal.
+    it("only warns about a channel that looks closed already", () => {
+        const b = buildCloseChannel(SIGNER, {channelId: "channel-9"}, state);
+        expect(msgOf(b).value).toEqual({signer: SIGNER, channelId: "channel-9"});
+        expect(warningsOf(b)).toEqual([expect.stringMatching(/channel-9 looks closed already/)]);
+        expect(warningsOf(buildCloseChannel(SIGNER, {channelId: "channel-3"}, state))).toEqual([]);
+    });
+
+    it("refuses a missing signer", () => {
         expect(errorOf(buildCloseChannel("", {channelId: "channel-3"}, state))).toMatch(/Connect/);
     });
 });
@@ -52,8 +63,10 @@ describe("block a denom", () => {
         expect(buildBlockDenom(SIGNER, {denom}, state).ok).toBe(false);
     });
 
-    it("refuses a denom that is already blocked", () => {
-        expect(errorOf(buildBlockDenom(SIGNER, {denom: "ibc/BLOCKED"}, state))).toMatch(/already blocked/);
+    it("only warns about a denom that looks blocked already", () => {
+        const b = buildBlockDenom(SIGNER, {denom: "ibc/BLOCKED"}, state);
+        expect(msgOf(b).value).toEqual({signer: SIGNER, denom: "ibc/BLOCKED"});
+        expect(warningsOf(b)).toEqual([expect.stringMatching(/looks blocked already/)]);
     });
 });
 
@@ -125,8 +138,10 @@ describe("pause automation", () => {
         });
     });
 
-    it("refuses when the automation is already paused", () => {
-        expect(errorOf(buildPauseAutomation(SIGNER, {automationPaused: true}))).toMatch(/already paused/);
+    it("only warns when the automation looks paused already", () => {
+        const b = buildPauseAutomation(SIGNER, {automationPaused: true});
+        expect(msgOf(b).value).toEqual({signer: SIGNER});
+        expect(warningsOf(b)).toEqual([expect.stringMatching(/looks paused already/)]);
     });
 });
 
@@ -155,22 +170,26 @@ describe("disable message types", () => {
         }
     });
 
-    it("refuses none, a bad URL, a duplicate, an already disabled type and more than 100", () => {
+    it("only warns about types that look disabled already", () => {
+        const b = buildDisableMessages(SIGNER, {typeUrls: ["/bze.burner.MsgFundBurner", "/bze.tradebin.MsgMultiSwap"]}, state);
+        expect(msgOf(b).value).toEqual({signer: SIGNER, msgTypeUrls: ["/bze.burner.MsgFundBurner", "/bze.tradebin.MsgMultiSwap"]});
+        expect(warningsOf(b)).toEqual([expect.stringMatching(/^\/bze\.burner\.MsgFundBurner looks disabled already/)]);
+    });
+
+    it("refuses none, a bad URL, a duplicate and more than 100", () => {
         expect(errorOf(buildDisableMessages(SIGNER, {typeUrls: []}, state))).toMatch(/at least one/);
         expect(errorOf(buildDisableMessages(SIGNER, {typeUrls: ["/"]}, state))).toMatch(/not a type URL/);
         expect(errorOf(buildDisableMessages(SIGNER, {typeUrls: ["bze.tradebin.MsgMultiSwap"]}, state))).toMatch(/not a type URL/);
         expect(errorOf(buildDisableMessages(SIGNER, {typeUrls: ["/a.MsgX", "/a.MsgX"]}, state))).toMatch(/twice/);
-        expect(errorOf(buildDisableMessages(SIGNER, {typeUrls: ["/bze.burner.MsgFundBurner"]}, state))).toMatch(/already disabled/);
         const many = Array.from({length: 101}, (_, i) => `/bze.tradebin.Msg${i}`);
         expect(errorOf(buildDisableMessages(SIGNER, {typeUrls: many}, state))).toMatch(/At most 100/);
         expect(buildDisableMessages(SIGNER, {typeUrls: many.slice(0, 100)}, state).ok).toBe(true);
     });
 
-    it("offers only known types that are neither protected nor disabled", () => {
+    it("offers only known types that are not protected, sorted and once each", () => {
         expect(disableableTypeUrls(
             ["/cosmos.gov.v1.MsgVote", "/bze.tradebin.MsgMultiSwap", "/bze.burner.MsgFundBurner", "/bze.dao.MsgVote", "/bze.dao.MsgCreateDao", "/bze.tradebin.MsgMultiSwap"],
-            state.disabledMessages,
-        )).toEqual(["/bze.dao.MsgCreateDao", "/bze.tradebin.MsgMultiSwap"]);
+        )).toEqual(["/bze.burner.MsgFundBurner", "/bze.dao.MsgCreateDao", "/bze.tradebin.MsgMultiSwap"]);
     });
 });
 

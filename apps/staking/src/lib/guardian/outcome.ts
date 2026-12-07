@@ -1,0 +1,69 @@
+import type {TxFailureDetails} from "@bze/bze-ui-kit";
+import type {EncodeObject, StdFee} from "@bze/bzejs/types";
+import {GUARDIAN_MSG} from "./messages";
+
+// What a failed guardian transaction means, and the fee to sign without a
+// simulation when no node could run one.
+
+export type FailureKind =
+    /** The simulation ran and the chain refused the message (an ABCI error): signing would only burn the fee. */
+    | "refused"
+    /** The simulation could not run (no node answered, a timeout, an odd answer): the message may be fine. */
+    | "unreachable"
+    /** Stopped before anything was built (no wallet, no signing client, a paused message). */
+    | "blocked"
+    /** Rejected in the wallet. */
+    | "rejected"
+    /** The wallet failed to sign, or the node refused the signed transaction before it got a hash. */
+    | "not-sent"
+    /** Broadcast with a hash, outcome unknown: a timeout or the node went away. It may have landed. */
+    | "unknown"
+    /** Included in a block and refused by the chain. Nothing changed. */
+    | "chain-refused";
+
+// interchainjs' AbciError: "ABCI query failed (code N): <log>"; the SDK's own wording as a fallback.
+const ABCI_REFUSAL = /ABCI query failed \(code \d+\)|codespace|failed to execute message/i;
+const WALLET_REJECTION = /reject|denied|declined|cancel/i;
+
+export function classifyFailure(details: TxFailureDetails | undefined, reason: string): FailureKind {
+    switch (details?.stage) {
+        case "prepare":
+            if (!details.rawLog) return "blocked";
+            return ABCI_REFUSAL.test(details.rawLog) ? "refused" : "unreachable";
+        case "sign":
+            return WALLET_REJECTION.test(details.rawLog ?? reason) ? "rejected" : "not-sent";
+        case "timeout":
+            return "unknown";
+        case "chain":
+            if (!details.txHash) return "not-sent";
+            // no code: the confirmation never came (the node went away, as it does after a halt)
+            return details.code === undefined ? "unknown" : "chain-refused";
+        default:
+            return "not-sent";
+    }
+}
+
+/** A failure that leaves a transaction on its way: nothing more may be signed from that review. */
+export const isOutcomeUnknown = (kind: FailureKind): boolean => kind === "unknown";
+
+/** Whether the error looks like a wallet that cannot sign in direct mode (a Ledger account). */
+export const looksLikeDirectSignProblem = (text: string): boolean => /direct|ledger|sign ?mode|not support/i.test(text);
+
+// Generous gas for signing without a simulation: these messages measure far below it.
+const BASE_GAS = 400_000;
+const GAS_PER_ITEM = 30_000;
+
+/** The fixed gas for a guardian message: a base plus some per listed denom or type URL. */
+export function fixedGas(msg: EncodeObject): number {
+    const value = msg.value as {denoms?: unknown[]; msgTypeUrls?: unknown[]};
+    const items = msg.typeUrl === GUARDIAN_MSG.haltTradingDenoms ? value.denoms?.length ?? 0
+        : msg.typeUrl === GUARDIAN_MSG.disableMessages ? value.msgTypeUrls?.length ?? 0
+            : 0;
+    return BASE_GAS + GAS_PER_ITEM * items;
+}
+
+/** The fee for {@link fixedGas} at `gasPrice` (native micro-units per gas), rounded up. */
+export function fixedFee(msg: EncodeObject, gasPrice: number, nativeDenom: string): StdFee {
+    const gas = fixedGas(msg);
+    return {amount: [{denom: nativeDenom, amount: String(Math.ceil(gas * gasPrice))}], gas: String(gas)};
+}

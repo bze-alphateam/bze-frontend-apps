@@ -2,11 +2,11 @@
 
 import {useCallback, useState, type ComponentType, type ReactNode} from 'react';
 import NextLink from 'next/link';
-import {Box, chakra, Flex, Grid, Link} from '@chakra-ui/react';
+import {Box, Button, chakra, Flex, Grid, Link} from '@chakra-ui/react';
 import {useChain} from '@interchain-kit/react';
 import {
-    getChainId, getChainName, getChainNativeAssetDenom, HgCard, invalidateAutomationPaused, Notice, PageContainer,
-    registeredMsgTypeUrls, useAssets,
+    getChainId, getChainName, getChainNativeAssetDenom, HgCard, hgVariant, invalidateDisabledMessages, invalidateGuardianReads,
+    invalidateHaltedDenoms, Notice, PageContainer, registeredMsgTypeUrls, useAssets,
 } from '@bze/bze-ui-kit';
 import type {EncodeObject} from '@bze/bzejs/types';
 import {useGuardianData, type Loaded} from '@/hooks/useGuardianData';
@@ -51,7 +51,9 @@ function Row({label, children}: {label: string; children: ReactNode}) {
     );
 }
 
-function GateNotice({gate}: {gate: GuardianGate}) {
+function GateNotice({gate, onRefresh}: {gate: GuardianGate; onRefresh: () => void}) {
+    // A guardian rotated by governance must not stay locked out until a reload.
+    const refresh = <Button mt="8px" size="sm" variant={hgVariant('secondary')} onClick={onRefresh}>Read the guardian again</Button>;
     switch (gate.kind) {
         case 'unknown':
             return (
@@ -60,9 +62,19 @@ function GateNotice({gate}: {gate: GuardianGate}) {
                 </Notice>
             );
         case 'mismatch':
-            return <Notice status="danger" title="This wallet is not the guardian.">Connect the guardian wallet to use the forms.</Notice>;
+            return (
+                <Notice status="danger" title="This wallet is not the guardian.">
+                    <chakra.span display="block">Connect the guardian wallet to use the forms.</chakra.span>
+                    {refresh}
+                </Notice>
+            );
         case 'none':
-            return <Notice status="danger" title="No guardian is set.">Governance has not named a guardian, so only a governance proposal can send these messages.</Notice>;
+            return (
+                <Notice status="danger" title="No guardian is set.">
+                    <chakra.span display="block">Governance has not named a guardian, so only a governance proposal can send these messages.</chakra.span>
+                    {refresh}
+                </Notice>
+            );
         case 'match':
             return <Notice status="success">The connected wallet is the guardian.</Notice>;
         default:
@@ -91,7 +103,7 @@ function StatePanel({state, rateLimits}: {state: Loaded<GuardianState>; rateLimi
         <HgCard px="18px" py="16px" data-testid="guardian-state">
             <chakra.h2 m="0 0 4px" fontSize="18px" fontWeight="700">Current state</chakra.h2>
             <chakra.p m="0 0 12px" fontSize="12px" color="hg.text.faint">
-                A list that could not be read shows as empty, and answers are kept for up to a minute.
+                A list that could not be read shows as empty, and answers are kept for up to a minute (refreshed after each action here).
             </chakra.p>
             {state.status === 'loading' && <chakra.p m="0" color="fg.muted">Loading…</chakra.p>}
             {state.status === 'failed' && <chakra.p m="0" color="hg.warning.text">{`Could not read the state: ${state.error}`}</chakra.p>}
@@ -122,7 +134,7 @@ export function GuardianPage({deps}: {deps: GuardianDeps}) {
     const {address} = useChain(getChainName());
     const data = useGuardianData(deps);
     const {assets, getAsset} = useAssets();
-    const [pending, setPending] = useState<{formId: string; msg: EncodeObject} | null>(null);
+    const [pending, setPending] = useState<{formId: string; msg: EncodeObject; warnings: string[]} | null>(null);
 
     const gate = guardianGate(data.params, address);
     const resolve: DenomResolver = useCallback((denom: string) => {
@@ -143,7 +155,9 @@ export function GuardianPage({deps}: {deps: GuardianDeps}) {
     };
 
     const onDone = () => {
-        invalidateAutomationPaused();
+        invalidateGuardianReads();
+        invalidateDisabledMessages();
+        invalidateHaltedDenoms();
         data.reload();
     };
 
@@ -157,7 +171,7 @@ export function GuardianPage({deps}: {deps: GuardianDeps}) {
                             <Row label="Guardian (x/guardian params)">{guardianText(data.params)}</Row>
                             <Row label="Connected wallet">{address ?? 'Not connected'}</Row>
                         </Grid>
-                        {address ? <GateNotice gate={gate} /> : <Box maxW="320px"><ConnectWallet /></Box>}
+                        {address ? <GateNotice gate={gate} onRefresh={data.reload} /> : <Box maxW="320px"><ConnectWallet /></Box>}
                     </HgCard>
 
                     <StatePanel state={data.state} rateLimits={data.rateLimits} />
@@ -172,9 +186,13 @@ export function GuardianPage({deps}: {deps: GuardianDeps}) {
                         <HgCard key={id} px="18px" py="16px" data-testid={`guardian-form-${id}`} aria-labelledby={`guardian-${id}-title`} role="region">
                             <chakra.h2 id={`guardian-${id}-title`} m="0 0 4px" fontSize="18px" fontWeight="700">{title}</chakra.h2>
                             <chakra.p m="0 0 12px" fontSize="14px" color="fg.muted">{what}</chakra.p>
-                            <Form ctx={ctx} onReview={(msg) => setPending({formId: id, msg})} />
+                            <Form
+                                ctx={ctx}
+                                onReview={(msg, warnings) => setPending({formId: id, msg, warnings})}
+                                onEdit={() => setPending((p) => (p?.formId === id ? null : p))}
+                            />
                             {pending?.formId === id && gate.formsEnabled && (
-                                <ReviewCard key={JSON.stringify(pending.msg.value)} msg={pending.msg} resolve={resolve} onCancel={() => setPending(null)} onDone={onDone} />
+                                <ReviewCard key={JSON.stringify(pending.msg.value)} msg={pending.msg} warnings={pending.warnings} resolve={resolve} onCancel={() => setPending(null)} onDone={onDone} />
                             )}
                         </HgCard>
                     ))}

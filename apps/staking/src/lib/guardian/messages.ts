@@ -4,11 +4,13 @@ import type {
 } from "@bze/bzejs/bze/guardian/v1/tx";
 
 // The x/guardian messages the guardian signs, one builder per message. Each
-// mirrors the chain's own checks (ValidateBasic and the keeper's refusals that
-// the page can see from the current state), so a form refuses what the chain
-// would refuse before the wallet opens. What only the chain knows (a channel or
-// denom that does not exist, a message type the router does not know) is left
-// to the simulation.
+// mirrors the chain's stateless checks (ValidateBasic), so a form refuses what
+// the chain would always refuse before the wallet opens. What depends on the
+// chain's state (already closed, blocked, paused or disabled) is only a warning:
+// the page's state may be up to a minute old or fail open, and it must never
+// stop the guardian from acting again right after governance undid something.
+// The simulation is what decides; it also catches what only the chain knows (a
+// channel or denom that does not exist, a message type the router does not know).
 
 export const GUARDIAN_MSG = {
     closeChannel: "/bze.guardian.v1.MsgCloseChannel",
@@ -20,10 +22,13 @@ export const GUARDIAN_MSG = {
     haltChain: "/bze.guardian.v1.MsgHaltChain",
 } as const;
 
-export type Built = {ok: true; msg: EncodeObject} | {ok: false; error: string};
+/** `warnings`: what the page's (possibly stale) state says the chain may refuse; shown on the review, never blocking. */
+export type Built = {ok: true; msg: EncodeObject; warnings: string[]} | {ok: false; error: string};
 
 const refuse = (error: string): Built => ({ok: false, error});
-const built = (typeUrl: string, value: object): Built => ({ok: true, msg: {typeUrl, value}});
+const built = (typeUrl: string, value: object, warnings: string[] = []): Built => ({ok: true, msg: {typeUrl, value}, warnings});
+
+const STALE = "The chain refuses it if that is still true; the simulation will tell.";
 
 const NO_SIGNER = "Connect the guardian wallet first.";
 
@@ -70,9 +75,9 @@ export function buildCloseChannel(signer: string, input: CloseChannelInput, stat
     const channelId = input.channelId.trim();
     if (!channelId) return refuse("Pick or type a channel.");
     if (!isCanonicalChannelId(channelId)) return refuse(`${channelId} is not a channel id. Write it like channel-3 (no leading zeros).`);
-    if (state.closedChannels.includes(channelId)) return refuse(`${channelId} is already closed.`);
+    const warnings = state.closedChannels.includes(channelId) ? [`${channelId} looks closed already. ${STALE}`] : [];
     const value: MsgCloseChannel = {signer, channelId};
-    return built(GUARDIAN_MSG.closeChannel, value);
+    return built(GUARDIAN_MSG.closeChannel, value, warnings);
 }
 
 // --- 2. Block a denom -----------------------------------------------------
@@ -86,9 +91,9 @@ export function buildBlockDenom(signer: string, input: BlockDenomInput, state: {
     const denom = input.denom.trim();
     if (!denom) return refuse("Pick or type a denom.");
     if (!isValidDenom(denom)) return refuse(`${denom} is not a valid denom.`);
-    if (state.blockedDenoms.includes(denom)) return refuse(`${denom} is already blocked.`);
+    const warnings = state.blockedDenoms.includes(denom) ? [`${denom} looks blocked already. ${STALE}`] : [];
     const value: MsgBlockDenom = {signer, denom};
-    return built(GUARDIAN_MSG.blockDenom, value);
+    return built(GUARDIAN_MSG.blockDenom, value, warnings);
 }
 
 // --- 3. Tighten a rate limit ----------------------------------------------
@@ -154,9 +159,9 @@ export function buildHaltTradingDenoms(signer: string, input: HaltTradingDenomsI
 
 export function buildPauseAutomation(signer: string, state: {automationPaused: boolean}): Built {
     if (!signer) return refuse(NO_SIGNER);
-    if (state.automationPaused) return refuse("The automation is already paused.");
+    const warnings = state.automationPaused ? [`The automation looks paused already. ${STALE}`] : [];
     const value: MsgPauseAutomation = {signer};
-    return built(GUARDIAN_MSG.pauseAutomation, value);
+    return built(GUARDIAN_MSG.pauseAutomation, value, warnings);
 }
 
 // --- 6. Disable message types ---------------------------------------------
@@ -172,10 +177,9 @@ const PROTECTED_URLS = new Set(["/bze.dao.MsgSubmitProposal", "/bze.dao.MsgVote"
 export const isProtectedMsgTypeUrl = (typeUrl: string): boolean =>
     PROTECTED_URLS.has(typeUrl) || PROTECTED_PREFIXES.some((prefix) => typeUrl.startsWith(prefix));
 
-/** The type URLs the picker offers: known to the apps, not protected, not disabled already. */
-export function disableableTypeUrls(known: string[], disabled: string[]): string[] {
-    const off = new Set(disabled);
-    return [...new Set(known)].filter((url) => !isProtectedMsgTypeUrl(url) && !off.has(url)).sort();
+/** The type URLs the picker offers: known to the apps and not protected. */
+export function disableableTypeUrls(known: string[]): string[] {
+    return [...new Set(known)].filter((url) => !isProtectedMsgTypeUrl(url)).sort();
 }
 
 export interface DisableMessagesInput {
@@ -193,11 +197,12 @@ export function buildDisableMessages(signer: string, input: DisableMessagesInput
         if (seen.has(url)) return refuse(`${url} is listed twice.`);
         seen.add(url);
         if (isProtectedMsgTypeUrl(url)) return refuse(`${url} can never be disabled: governance and the guardian need it.`);
-        // One disabled type refuses the whole message on chain.
-        if (state.disabledMessages.includes(url)) return refuse(`${url} is already disabled.`);
     }
+    // One type that is still disabled refuses the whole message on chain.
+    const off = urls.filter((url) => state.disabledMessages.includes(url));
+    const warnings = off.length > 0 ? [`${off.join(", ")} ${off.length === 1 ? "looks" : "look"} disabled already. ${STALE}`] : [];
     const value: MsgDisableMessages = {signer, msgTypeUrls: urls};
-    return built(GUARDIAN_MSG.disableMessages, value);
+    return built(GUARDIAN_MSG.disableMessages, value, warnings);
 }
 
 // --- 7. Halt the chain ----------------------------------------------------

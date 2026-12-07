@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import '@bze/bzejs'
 import { encodeMsgValue, hasMsgCodec, msgValueFromJson, msgValueToJson, registeredMsgTypeUrls } from './signing_client_setup'
 import { packDaoMsgs } from './dao/msgs'
+import { MsgTightenRateLimit } from '@bze/bzejs/bze/guardian/v1/tx'
 
 const SEND = '/cosmos.bank.v1beta1.MsgSend'
 
@@ -83,10 +84,15 @@ describe('x/guardian messages', () => {
         expect(msgValueToJson(typeUrl, value)).toEqual(body)
     })
 
-    // Amino drops zero values on this chain; the protobuf bytes must carry the 0 % quota.
+    // Amino drops zero values on this chain; the protobuf bytes must carry the 0 % quota, or the
+    // chain reads an unset Int and refuses the message.
     it('keeps a 0 % rate-limit quota in the encoded bytes', () => {
         const typeUrl = '/bze.guardian.v1.MsgTightenRateLimit'
         const value = {signer: SIGNER, denom: 'ubze', channelId: 'channel-0', maxPercentSend: '0', maxPercentRecv: '0'}
-        expect(msgValueToJson(typeUrl, value)).toMatchObject({max_percent_send: '0', max_percent_recv: '0'})
+        const decoded = MsgTightenRateLimit.decode(encodeMsgValue(typeUrl, value))
+        expect(decoded.maxPercentSend).toBe('0')
+        expect(decoded.maxPercentRecv).toBe('0')
+        // the control: an empty quota is left out of the bytes altogether
+        expect(MsgTightenRateLimit.decode(encodeMsgValue(typeUrl, {...value, maxPercentSend: ''})).maxPercentSend).toBe('')
     })
 })

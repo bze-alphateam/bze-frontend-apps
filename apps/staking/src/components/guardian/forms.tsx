@@ -34,8 +34,17 @@ export interface GuardianFormContext {
 
 export interface GuardianFormProps {
     ctx: GuardianFormContext;
-    onReview: (msg: EncodeObject) => void;
+    /** A built message and what the page's state warns about it. */
+    onReview: (msg: EncodeObject, warnings: string[]) => void;
+    /** An input changed: a review built from the old inputs is no longer valid. */
+    onEdit: () => void;
 }
+
+/** A setter that also tells the page the form changed. */
+const edited = <T,>(onEdit: () => void, set: (v: T) => void) => (v: T) => {
+    onEdit();
+    set(v);
+};
 
 const EMPTY_STATE: GuardianState = {blockedDenoms: [], closedChannels: [], automationPaused: false, disabledMessages: [], haltedDenoms: []};
 const stateOf = (ctx: GuardianFormContext): GuardianState => (ctx.state.status === 'ok' ? ctx.state.value : EMPTY_STATE);
@@ -43,7 +52,7 @@ const stateOf = (ctx: GuardianFormContext): GuardianState => (ctx.state.status =
 const tokenLabel = (t: {denom: string; ticker: string}) => (t.ticker && t.ticker !== t.denom ? `${t.ticker} (${t.denom})` : t.denom);
 
 /** The form's Review button and the builder's refusal. */
-function useReview(onReview: (msg: EncodeObject) => void) {
+function useReview(onReview: GuardianFormProps['onReview']) {
     const [error, setError] = useState('');
     const submit = (b: Built) => {
         if (!b.ok) {
@@ -51,7 +60,7 @@ function useReview(onReview: (msg: EncodeObject) => void) {
             return;
         }
         setError('');
-        onReview(b.msg);
+        onReview(b.msg, b.warnings);
     };
     return {error, submit};
 }
@@ -138,20 +147,21 @@ const toggle = (list: string[], value: string) => (list.includes(value) ? list.f
 
 // --- 1 -----------------------------------------------------------------------
 
-export function CloseChannelForm({ctx, onReview}: GuardianFormProps) {
+export function CloseChannelForm({ctx, onReview, onEdit}: GuardianFormProps) {
     const [picked, setPicked] = useState('');
     const [typed, setTyped] = useState('');
     const {error, submit} = useReview(onReview);
     const closed = stateOf(ctx).closedChannels;
     const options = ctx.channels.status === 'ok'
-        ? ctx.channels.value
-            .filter((c) => !closed.includes(c.channelId))
-            .map((c) => ({value: c.channelId, label: c.counterpartyChannelId ? `${c.channelId} (${c.counterpartyChannelId} on the other chain)` : c.channelId}))
+        ? ctx.channels.value.map((c) => {
+            const label = c.counterpartyChannelId ? `${c.channelId} (${c.counterpartyChannelId} on the other chain)` : c.channelId;
+            return {value: c.channelId, label: closed.includes(c.channelId) ? `${label}, closed now?` : label};
+        })
         : [];
     return (
         <>
             <Label>Open transfer channel</Label>
-            <PickOrType label="Channel" options={options} picked={picked} onPick={setPicked} typed={typed} onType={setTyped} placeholder="channel-3" disabled={ctx.disabled} />
+            <PickOrType label="Channel" options={options} picked={picked} onPick={edited(onEdit, setPicked)} typed={typed} onType={edited(onEdit, setTyped)} placeholder="channel-3" disabled={ctx.disabled} />
             <ListNote list={ctx.channels} what="open channels" />
             <Actions disabled={ctx.disabled} error={error} onClick={() => submit(buildCloseChannel(ctx.signer, {channelId: typed.trim() || picked}, {closedChannels: closed}))} />
         </>
@@ -160,16 +170,16 @@ export function CloseChannelForm({ctx, onReview}: GuardianFormProps) {
 
 // --- 2 -----------------------------------------------------------------------
 
-export function BlockDenomForm({ctx, onReview}: GuardianFormProps) {
+export function BlockDenomForm({ctx, onReview, onEdit}: GuardianFormProps) {
     const [picked, setPicked] = useState('');
     const [typed, setTyped] = useState('');
     const {error, submit} = useReview(onReview);
     const blocked = stateOf(ctx).blockedDenoms;
-    const options = ctx.tokens.filter((t) => !blocked.includes(t.denom)).map((t) => ({value: t.denom, label: tokenLabel(t)}));
+    const options = ctx.tokens.map((t) => ({value: t.denom, label: blocked.includes(t.denom) ? `${tokenLabel(t)}, blocked now?` : tokenLabel(t)}));
     return (
         <>
             <Label>Token</Label>
-            <PickOrType label="Token" options={options} picked={picked} onPick={setPicked} typed={typed} onType={setTyped} placeholder="ibc/ABC… (exact on-chain denom)" disabled={ctx.disabled} />
+            <PickOrType label="Token" options={options} picked={picked} onPick={edited(onEdit, setPicked)} typed={typed} onType={edited(onEdit, setTyped)} placeholder="ibc/ABC… (exact on-chain denom)" disabled={ctx.disabled} />
             <Actions disabled={ctx.disabled} error={error} onClick={() => submit(buildBlockDenom(ctx.signer, {denom: typed.trim() || picked}, {blockedDenoms: blocked}))} />
         </>
     );
@@ -179,7 +189,7 @@ export function BlockDenomForm({ctx, onReview}: GuardianFormProps) {
 
 const limitKey = (l: {channelId: string; denom: string}) => `${l.channelId}|${l.denom}`;
 
-export function TightenRateLimitForm({ctx, onReview}: GuardianFormProps) {
+export function TightenRateLimitForm({ctx, onReview, onEdit}: GuardianFormProps) {
     const [picked, setPicked] = useState('');
     const [typedDenom, setTypedDenom] = useState('');
     const [typedChannel, setTypedChannel] = useState('');
@@ -195,7 +205,7 @@ export function TightenRateLimitForm({ctx, onReview}: GuardianFormProps) {
         <>
             <Label>Rate limit</Label>
             <NativeSelect.Root disabled={ctx.disabled}>
-                <NativeSelect.Field aria-label="Rate limit: pick" value={picked} onChange={(e) => setPicked(e.target.value)}>
+                <NativeSelect.Field aria-label="Rate limit: pick" value={picked} onChange={(e) => edited(onEdit, setPicked)(e.target.value)}>
                     <option value="">{limits.length === 0 ? 'Nothing to pick' : 'Pick…'}</option>
                     {limits.map((l) => {
                         const t = ctx.tokens.find((x) => x.denom === l.denom);
@@ -206,8 +216,8 @@ export function TightenRateLimitForm({ctx, onReview}: GuardianFormProps) {
             </NativeSelect.Root>
             <ListNote list={ctx.rateLimits} what="rate limits" />
             <Flex mt="8px" gap="8px" direction={{base: 'column', md: 'row'}}>
-                <Input fontFamily="mono" aria-label="Rate limit denom: or type it" placeholder="denom, e.g. ubze" value={typedDenom} onChange={(e) => setTypedDenom(e.target.value)} disabled={ctx.disabled} />
-                <Input fontFamily="mono" aria-label="Rate limit channel: or type it" placeholder="channel-3" value={typedChannel} onChange={(e) => setTypedChannel(e.target.value)} disabled={ctx.disabled} />
+                <Input fontFamily="mono" aria-label="Rate limit denom: or type it" placeholder="denom, e.g. ubze" value={typedDenom} onChange={(e) => edited(onEdit, setTypedDenom)(e.target.value)} disabled={ctx.disabled} />
+                <Input fontFamily="mono" aria-label="Rate limit channel: or type it" placeholder="channel-3" value={typedChannel} onChange={(e) => edited(onEdit, setTypedChannel)(e.target.value)} disabled={ctx.disabled} />
             </Flex>
             <chakra.p m="8px 0" fontSize="14px" color="fg.muted" data-testid="tighten-current">
                 {current
@@ -217,11 +227,11 @@ export function TightenRateLimitForm({ctx, onReview}: GuardianFormProps) {
             <Flex gap="8px">
                 <Box flex="1">
                     <Label>New outgoing %</Label>
-                    <Input inputMode="numeric" aria-label="New outgoing percent" placeholder={current?.maxPercentSend ?? '0–100'} value={send} onChange={(e) => setSend(e.target.value)} disabled={ctx.disabled} />
+                    <Input inputMode="numeric" aria-label="New outgoing percent" placeholder={current?.maxPercentSend ?? '0–100'} value={send} onChange={(e) => edited(onEdit, setSend)(e.target.value)} disabled={ctx.disabled} />
                 </Box>
                 <Box flex="1">
                     <Label>New incoming %</Label>
-                    <Input inputMode="numeric" aria-label="New incoming percent" placeholder={current?.maxPercentRecv ?? '0–100'} value={recv} onChange={(e) => setRecv(e.target.value)} disabled={ctx.disabled} />
+                    <Input inputMode="numeric" aria-label="New incoming percent" placeholder={current?.maxPercentRecv ?? '0–100'} value={recv} onChange={(e) => edited(onEdit, setRecv)(e.target.value)} disabled={ctx.disabled} />
                 </Box>
             </Flex>
             <Actions
@@ -234,7 +244,7 @@ export function TightenRateLimitForm({ctx, onReview}: GuardianFormProps) {
 
 // --- 4 -----------------------------------------------------------------------
 
-export function HaltTradingDenomsForm({ctx, onReview}: GuardianFormProps) {
+export function HaltTradingDenomsForm({ctx, onReview, onEdit}: GuardianFormProps) {
     const [picked, setPicked] = useState<string[]>([]);
     const [typed, setTyped] = useState('');
     const {error, submit} = useReview(onReview);
@@ -246,8 +256,8 @@ export function HaltTradingDenomsForm({ctx, onReview}: GuardianFormProps) {
         <>
             <Label>Tokens</Label>
             <MultiPick
-                label="Tokens" options={options} picked={picked} onToggle={(v) => setPicked((p) => toggle(p, v))}
-                typed={typed} onType={setTyped} placeholder="more denoms, separated by spaces or commas" disabled={ctx.disabled}
+                label="Tokens" options={options} picked={picked} onToggle={(v) => { onEdit(); setPicked((p) => toggle(p, v)); }}
+                typed={typed} onType={edited(onEdit, setTyped)} placeholder="more denoms, separated by spaces or commas" disabled={ctx.disabled}
             />
             <Actions disabled={ctx.disabled} error={error} onClick={() => submit(buildHaltTradingDenoms(ctx.signer, {denoms: [...picked, ...splitList(typed)]}, {nativeDenom: ctx.nativeDenom}))} />
         </>
@@ -269,18 +279,18 @@ export function PauseAutomationForm({ctx, onReview}: GuardianFormProps) {
 
 // --- 6 -----------------------------------------------------------------------
 
-export function DisableMessagesForm({ctx, onReview}: GuardianFormProps) {
+export function DisableMessagesForm({ctx, onReview, onEdit}: GuardianFormProps) {
     const [picked, setPicked] = useState<string[]>([]);
     const [typed, setTyped] = useState('');
     const {error, submit} = useReview(onReview);
     const disabled = stateOf(ctx).disabledMessages;
-    const options = disableableTypeUrls(ctx.knownTypeUrls, disabled).map((url) => ({value: url, label: url}));
+    const options = disableableTypeUrls(ctx.knownTypeUrls).map((url) => ({value: url, label: disabled.includes(url) ? `${url}, disabled now?` : url}));
     return (
         <>
             <Label>Message types</Label>
             <MultiPick
-                label="Message types" options={options} picked={picked} onToggle={(v) => setPicked((p) => toggle(p, v))}
-                typed={typed} onType={setTyped} placeholder="/bze.tradebin.MsgMultiSwap, more separated by spaces" disabled={ctx.disabled}
+                label="Message types" options={options} picked={picked} onToggle={(v) => { onEdit(); setPicked((p) => toggle(p, v)); }}
+                typed={typed} onType={edited(onEdit, setTyped)} placeholder="/bze.tradebin.MsgMultiSwap, more separated by spaces" disabled={ctx.disabled}
             />
             <chakra.p m="6px 0 0" fontSize="12px" color="hg.text.faint">
                 Governance, circuit, upgrade and guardian messages and the x/dao submit, vote and settle messages can never be disabled. A type the chain does not know is refused by the simulation.
@@ -292,7 +302,7 @@ export function DisableMessagesForm({ctx, onReview}: GuardianFormProps) {
 
 // --- 7 -----------------------------------------------------------------------
 
-export function HaltChainForm({ctx, onReview}: GuardianFormProps) {
+export function HaltChainForm({ctx, onReview, onEdit}: GuardianFormProps) {
     const [reason, setReason] = useState('');
     const [confirmation, setConfirmation] = useState('');
     const {error, submit} = useReview(onReview);
@@ -300,10 +310,10 @@ export function HaltChainForm({ctx, onReview}: GuardianFormProps) {
     return (
         <>
             <Label>Reason (published in the chain&apos;s event)</Label>
-            <Textarea aria-label="Halt reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} disabled={ctx.disabled} />
+            <Textarea aria-label="Halt reason" rows={2} value={reason} onChange={(e) => edited(onEdit, setReason)(e.target.value)} disabled={ctx.disabled} />
             <chakra.p m="4px 0 8px" fontSize="12px" color={bytes > MAX_HALT_REASON_BYTES ? 'hg.danger.text' : 'hg.text.faint'}>{`${bytes} / ${MAX_HALT_REASON_BYTES} bytes`}</chakra.p>
             <Label>{`Type the chain id ${ctx.chainId} to confirm`}</Label>
-            <Input fontFamily="mono" aria-label="Chain id confirmation" autoComplete="off" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} disabled={ctx.disabled} />
+            <Input fontFamily="mono" aria-label="Chain id confirmation" autoComplete="off" value={confirmation} onChange={(e) => edited(onEdit, setConfirmation)(e.target.value)} disabled={ctx.disabled} />
             <Actions
                 disabled={ctx.disabled || confirmation !== ctx.chainId} error={error} label="Review the halt"
                 onClick={() => submit(buildHaltChain(ctx.signer, {reason, confirmation}, {chainId: ctx.chainId}))}
