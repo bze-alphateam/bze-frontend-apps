@@ -149,6 +149,9 @@ export function GuardianPage({deps}: {deps: GuardianDeps}) {
         return asset ? {ticker: asset.ticker, decimals: asset.decimals} : undefined;
     }, [getAsset]);
 
+    const nativeDenom = getChainNativeAssetDenom();
+    const native = getAsset(nativeDenom);
+
     const ctx: GuardianFormContext = {
         signer: address ?? '',
         disabled: !gate.formsEnabled,
@@ -161,8 +164,6 @@ export function GuardianPage({deps}: {deps: GuardianDeps}) {
         knownTypeUrls: registeredMsgTypeUrls(),
     };
 
-    const nativeDenom = getChainNativeAssetDenom();
-    const native = getAsset(nativeDenom);
     const govCtx: GovUndoContext = {
         proposer: address ?? '',
         state: data.state,
