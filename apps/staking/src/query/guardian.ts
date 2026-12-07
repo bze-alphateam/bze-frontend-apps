@@ -36,8 +36,7 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 export async function loadGuardianParams(fetchFn: Fetch = fetch): Promise<GuardianParamsResult> {
     try {
         const guardian = record(record(await getJson("/bze/guardian/v1/params", fetchFn))?.params)?.guardian;
-        // proto3 JSON may leave an empty string out
-        if (guardian === undefined) return {status: "ok", guardian: ""};
+        // the gateway writes default values, so a missing field is an odd answer, never "no guardian"
         if (typeof guardian !== "string") return {status: "failed", error: "unexpected answer"};
         return {status: "ok", guardian};
     } catch (e) {

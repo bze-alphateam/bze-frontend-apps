@@ -116,8 +116,8 @@ describe("GuardianPage review and signing", () => {
     });
 
     it("shows the simulation's refusal and signs nothing", async () => {
-        txMock.mockImplementation(async (_msgs, options) => {
-            options.onFailure("This channel does not exist.", {stage: "prepare", rawLog: "channel not found: transfer/channel-77"});
+        txMock.mockImplementation(async (...args) => {
+            args[1].onFailure("This channel does not exist.", {stage: "prepare", rawLog: "channel not found: transfer/channel-77"});
             return false;
         });
         const user = userEvent.setup();
@@ -161,5 +161,25 @@ describe("GuardianPage review and signing", () => {
         await user.click(within(f).getByRole("button", {name: "Review the halt"}));
         expect(within(f).getByTestId("guardian-review-sentence")).toHaveTextContent("Emergency: stop the chain at the next block");
         expect(within(f).getByText(/cannot be undone by any message/)).toBeInTheDocument();
+    });
+
+    it("reports a halt whose node went away after the broadcast as sent, not refused", async () => {
+        txMock.mockImplementation(async (...args) => {
+            args[1].onBroadcast("HALTHASH");
+            args[1].onFailure("fetch failed", {stage: "chain", txHash: "HALTHASH", rawLog: "fetch failed"});
+            return false;
+        });
+        const user = userEvent.setup();
+        renderPage({status: "ok", guardian: GUARDIAN});
+        await screen.findByText("The connected wallet is the guardian.");
+
+        const f = form("halt-chain");
+        await user.type(within(f).getByLabelText("Halt reason"), "exploit");
+        await user.type(within(f).getByLabelText("Chain id confirmation"), "beezee-1");
+        await user.click(within(f).getByRole("button", {name: "Review the halt"}));
+        await user.click(within(f).getByRole("button", {name: "Simulate and sign"}));
+
+        expect(await within(f).findByText("Sent. The chain is expected to stop at the next block.")).toBeInTheDocument();
+        expect(within(f).queryByText("The chain refused it.")).toBeNull();
     });
 });

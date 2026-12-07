@@ -10,9 +10,14 @@ describe("loadGuardianParams", () => {
         expect(String((fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0])).toMatch(/\/bze\/guardian\/v1\/params$/);
     });
 
-    it("reads a missing or empty guardian as none set", async () => {
-        expect(await loadGuardianParams(answer(200, {params: {}}))).toEqual({status: "ok", guardian: ""});
+    it("reads an empty guardian as none set", async () => {
         expect(await loadGuardianParams(answer(200, {params: {guardian: ""}}))).toEqual({status: "ok", guardian: ""});
+    });
+
+    // A body without the field is not a confirmed "no guardian": it must never lock the forms.
+    it("reads a body without the guardian field as a failed read", async () => {
+        expect(await loadGuardianParams(answer(200, {params: {}}))).toEqual({status: "failed", error: "unexpected answer"});
+        expect(await loadGuardianParams(answer(200, {}))).toEqual({status: "failed", error: "unexpected answer"});
     });
 
     it("reports a failed read instead of a guardian: a 501, a network error, an odd body", async () => {

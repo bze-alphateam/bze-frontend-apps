@@ -18,7 +18,7 @@ import type {DenomResolver} from '@/lib/governance/details';
  * and a 0 % rate-limit quota must reach the chain as "0". No signing with a fallback fee when
  * the simulation fails, and the page shows the outcome itself.
  */
-export const GUARDIAN_TX_OPTIONS = {useDirectSign: true, abortOnSimulationError: true, toasts: false} as const;
+const GUARDIAN_TX_OPTIONS = {useDirectSign: true, abortOnSimulationError: true, toasts: false} as const;
 
 const DIRECT_HINT = 'This wallet may not sign in direct mode (a Ledger account cannot). Use a software account in Keplr or Leap.';
 
@@ -32,12 +32,15 @@ const isHalt = (msg: EncodeObject) => msg.typeUrl === GUARDIAN_MSG.haltChain;
 
 /** What a failure means, by where the transaction stopped. */
 function FailureNotice({msg, reason, details}: {msg: EncodeObject; reason: string; details?: TxFailureDetails}) {
-    switch (details?.stage) {
+    // Broadcast, then lost without the chain's answer (no code): the outcome is unknown, as after a timeout.
+    // A halt does exactly this: the nodes stop and the RPC goes away.
+    const stage = details?.stage === 'chain' && details.txHash && details.code === undefined ? 'timeout' : details?.stage;
+    switch (stage) {
         case 'prepare':
             return (
                 <Notice status="danger" title="The chain would refuse this: nothing was signed.">
                     <chakra.span display="block">{reason}</chakra.span>
-                    {details.rawLog && details.rawLog !== reason && (
+                    {details?.rawLog && details.rawLog !== reason && (
                         <chakra.code display="block" mt="6px" fontSize="12px" wordBreak="break-all">{details.rawLog}</chakra.code>
                     )}
                 </Notice>
@@ -52,11 +55,11 @@ function FailureNotice({msg, reason, details}: {msg: EncodeObject; reason: strin
         case 'timeout':
             return isHalt(msg) ? (
                 <Notice status="warning" title="Sent. The chain is expected to stop at the next block.">
-                    {`The confirmation may never arrive because the nodes stop. Transaction ${details.txHash ?? ''}`}
+                    {`The confirmation may never arrive because the nodes stop. Transaction ${details?.txHash ?? ''}`}
                 </Notice>
             ) : (
                 <Notice status="warning" title="Sent, but not confirmed in time.">
-                    {`It may still land: check transaction ${details.txHash ?? ''} on the explorer before sending it again.`}
+                    {`It may still land: check transaction ${details?.txHash ?? ''} on the explorer before sending it again.`}
                 </Notice>
             );
         default:
