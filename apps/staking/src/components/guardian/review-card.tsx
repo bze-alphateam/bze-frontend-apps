@@ -4,7 +4,7 @@ import {useState} from 'react';
 import NextLink from 'next/link';
 import {Box, Button, chakra, Flex, Link} from '@chakra-ui/react';
 import {
-    getChainNativeAssetDenom, getExplorerProposalURL, hgVariant, Notice, useBalance, useBZETx, useGasPrice, useSettings, type TxFailureDetails,
+    getChainNativeAssetDenom, getExplorerProposalURL, hgVariant, Notice, useBalances, useBZETx, useGasPrice, useSettings, type TxFailureDetails,
 } from '@bze/bze-ui-kit';
 import type {EncodeObject, StdFee} from '@bze/bzejs/types';
 import {GUARDIAN_MSG} from '@/lib/guardian/messages';
@@ -179,11 +179,16 @@ export function ReviewCard({msg, warnings = [], resolve, onCancel, onDone}: Revi
     const native = getChainNativeAssetDenom();
     const fee: StdFee = fixedFee(msg, gasPrice, native);
     const {feeDenom} = useSettings();
-    const {balance, isLoading: balanceLoading} = useBalance(native);
-    // Only a warning: a balance that failed to load also reads as zero, and the simulation decides.
-    const lowBalance = !balanceLoading && feeDenom === native && balance.amount.lt(fee.amount[0].amount)
-        ? shortfallText({have: {amount: balance.amount.toFixed(0), denom: native}}, fee, resolve)
-        : undefined;
+    const {balances, getBalanceByDenom, isLoading: balancesLoading} = useBalances();
+    const held = getBalanceByDenom(native).amount;
+    // Only a warning, the simulation decides. An empty list is an empty wallet or a failed read,
+    // so it is not reported as a balance of zero.
+    let lowBalance: {title: string; text: string} | undefined;
+    if (!balancesLoading && feeDenom === native && held.lt(fee.amount[0].amount)) {
+        const known = balances.length > 0;
+        const {token, text} = shortfallText(known ? {have: {amount: held.toFixed(0), denom: native}} : {}, fee, resolve);
+        lowBalance = {title: known ? `Not enough ${token} to pay the fee.` : 'No balance found for this wallet.', text};
+    }
 
     const send = async (options: {fee?: StdFee}) => {
         setOutcome({kind: 'signing'});
@@ -238,7 +243,7 @@ export function ReviewCard({msg, warnings = [], resolve, onCancel, onDone}: Revi
             </Box>
             {lowBalance && !busy && !finished && failure !== 'no-funds' && (
                 <Box mt="10px" data-testid="guardian-review-low-balance">
-                    <Notice status="warning" title={`Not enough ${lowBalance.token} to pay the fee.`}>{lowBalance.text}</Notice>
+                    <Notice status="warning" title={lowBalance.title}>{lowBalance.text}</Notice>
                 </Box>
             )}
             {outcome.kind === 'failed' && (

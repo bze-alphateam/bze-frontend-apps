@@ -10,7 +10,7 @@ import type {GovParams} from "@bze/bze-ui-kit";
 // The page with its reads injected; the wallet, the assets and the tx hook are
 // mocked (they need their providers). The builders, the gate, the review and
 // the signing registry stay real.
-const {useChainMock, txMock, wallet} = vi.hoisted(() => ({useChainMock: vi.fn(), txMock: vi.fn(), wallet: {ubze: "1000000"}}));
+const {useChainMock, txMock, wallet} = vi.hoisted(() => ({useChainMock: vi.fn(), txMock: vi.fn(), wallet: {ubze: "1000000" as string | undefined}}));
 
 vi.mock("@interchain-kit/react", () => ({
     useChain: () => useChainMock(),
@@ -26,7 +26,12 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         useBZETx: () => ({tx: txMock, progressTrack: ""}),
         useGasPrice: () => 0.01,
         useSettings: () => ({feeDenom: "ubze"}),
-        useBalance: () => ({balance: {denom: "ubze", amount: actual.toBigNumber(wallet.ubze)}, isLoading: false}),
+        // undefined: no balance came back at all (an empty wallet, or a failed read)
+        useBalances: () => ({
+            balances: wallet.ubze === undefined ? [] : [{denom: "ubze", amount: actual.toBigNumber(wallet.ubze)}],
+            getBalanceByDenom: (denom: string) => ({denom, amount: actual.toBigNumber(wallet.ubze ?? 0)}),
+            isLoading: false,
+        }),
         getChainId: () => "beezee-1",
         getChainNativeAssetDenom: () => "ubze",
     };
@@ -291,6 +296,18 @@ describe("GuardianPage review and signing", () => {
 
         expect(within(f).getByTestId("guardian-review-low-balance")).toHaveTextContent("The fee needs at least about 0.004 BZE");
         expect(within(f).getByRole("button", {name: "Simulate and sign"})).toBeEnabled();
+    });
+
+    it("does not claim a zero balance when no balance came back at all", async () => {
+        wallet.ubze = undefined;
+        const user = await renderForGuardian();
+        const f = form("pause-automation");
+
+        await user.click(within(f).getByRole("button", {name: "Review the pause"}));
+
+        const warning = within(f).getByTestId("guardian-review-low-balance");
+        expect(warning).toHaveTextContent("No balance found for this wallet.");
+        expect(warning).not.toHaveTextContent("The wallet has");
     });
 
     it("labels a signed transaction the node refused before it got a hash as not sent, not as unsigned", async () => {
