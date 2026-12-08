@@ -1,4 +1,4 @@
-import {expect, test, type MockNetwork} from "./support/mock-network";
+import {expect, SPENDABLE_BALANCES_QUERY, test, type MockNetwork} from "./support/mock-network";
 import {connectWallet as connect, installFakeKeplr} from "./support/fake-keplr";
 import type {Page} from "@playwright/test";
 import {bzeWallets} from "./support/wallets";
@@ -231,6 +231,7 @@ test.describe("the DAOs this DAO administers", () => {
         });
         network.use("lcd", {
             path: `/cosmos/bank/v1beta1/spendable_balances/${SUB_ADDRESS}`,
+            query: SPENDABLE_BALANCES_QUERY,
             status: 200,
             body: {balances: [{denom: "ubze", amount: "90000000"}], pagination: {next_key: null, total: "1"}},
         });
@@ -283,6 +284,7 @@ test.describe("creating a SubDAO", () => {
     test("the wizard in a dialog: Founders runs it, no voters yet, the fee from the treasury, then one card", async ({page, network}) => {
         network.use("lcd", {
             path: `/cosmos/bank/v1beta1/spendable_balances/${DAO_2_ADDRESS}`,
+            query: SPENDABLE_BALANCES_QUERY,
             status: 200,
             body: {balances: [{denom: "ubze", amount: "250000000000"}], pagination: {next_key: null, total: "1"}},
         });

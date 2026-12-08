@@ -34,6 +34,15 @@ export interface Fixture {
     body: unknown;
 }
 
+/** The query ui-kit's getAddressBalances sends: it reads every page of spendable balances, 500 denoms at a time. */
+export const SPENDABLE_BALANCES_QUERY: Record<string, string> = {
+    "pagination.count_total": "false",
+    "pagination.key": "",
+    "pagination.offset": "0",
+    "pagination.limit": "500",
+    "pagination.reverse": "false",
+};
+
 const FIXTURES_DIR = join(__dirname, "..", "fixtures");
 
 const CORS_HEADERS = {
