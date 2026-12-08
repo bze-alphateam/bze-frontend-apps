@@ -7,6 +7,8 @@ import {GOV_SUBMIT_PROPOSAL} from "./undo";
 // simulation when no node could run one.
 
 export type FailureKind =
+    /** The wallet cannot pay the fee: signing, simulated or not, fails the same way. */
+    | "no-funds"
     /** The simulation ran and the chain refused the message (an ABCI error): signing would only burn the fee. */
     | "refused"
     /** The simulation could not run (no node answered, a timeout, an odd answer): the message may be fine. */
@@ -26,7 +28,39 @@ export type FailureKind =
 const ABCI_REFUSAL = /ABCI query failed \(code \d+\)|codespace|failed to execute message/i;
 const WALLET_REJECTION = /reject|denied|declined|cancel/i;
 
+// A message that fails for lack of funds (a proposal's deposit) is not about the fee.
+const MESSAGE_FAILURE = /failed to execute message/i;
+const COIN = String.raw`(\d+)([a-zA-Z](?:[\w/.-]*\w)?)`;
+const SHORT_BALANCE = new RegExp(String.raw`spendable balance\s+(?:${COIN}\s+)?is smaller than\s+${COIN}`);
+
+export interface FeeShortfall {
+    /** What the wallet holds of the fee token, when the chain says it. */
+    have?: {amount: string; denom: string};
+    /** What the refused transaction asked for. In a simulation this is not the final fee. */
+    need?: {amount: string; denom: string};
+}
+
+/** The chain's "the wallet cannot pay this fee", or null for any other error. */
+export function feeShortfall(log: string): FeeShortfall | null {
+    if (MESSAGE_FAILURE.test(log)) return null;
+    const match = SHORT_BALANCE.exec(log);
+    if (!match) return /insufficient funds/i.test(log) ? {} : null;
+    const [, haveAmount, haveDenom, needAmount, needDenom] = match;
+    return {
+        ...(haveAmount ? {have: {amount: haveAmount, denom: haveDenom}} : {}),
+        need: {amount: needAmount, denom: needDenom},
+    };
+}
+
+/** Whether the failure is the fee not being paid, at a point where nothing is left on its way. */
+function isUnpaidFee(details: TxFailureDetails): boolean {
+    // a hash without a code is still on its way, whatever the error says
+    if (details.stage === "timeout" || (details.stage === "chain" && details.txHash && details.code === undefined)) return false;
+    return feeShortfall(details.rawLog ?? "") !== null;
+}
+
 export function classifyFailure(details: TxFailureDetails | undefined, reason: string): FailureKind {
+    if (details && isUnpaidFee(details)) return "no-funds";
     switch (details?.stage) {
         case "prepare":
             if (!details.rawLog) return "blocked";

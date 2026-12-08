@@ -6,7 +6,7 @@ import BigNumber from 'bignumber.js'
 // The wallet, signing client and toasts are fed directly. Most tests pass a fixed fee, which
 // skips simulation, so a tx only signs, broadcasts and reports the result; the simulateFee
 // tests leave the fee out and feed the simulate query and the chain params instead.
-const { disabledMock, toastMock, signAndBroadcastMock, simulateMock, txFeeParamsMock, denomConfigMock, settings, getDenomsPoolMock, connected, queryClient } = vi.hoisted(() => ({
+const { disabledMock, toastMock, signAndBroadcastMock, simulateMock, txFeeParamsMock, denomConfigMock, settings, getDenomsPoolMock, connected, queryClient, simulationNode } = vi.hoisted(() => ({
     // What the x/circuit disable list reader answers; [] unless a test sets it.
     disabledMock: vi.fn(),
     toastMock: {
@@ -24,6 +24,10 @@ const { disabledMock, toastMock, signAndBroadcastMock, simulateMock, txFeeParams
     getDenomsPoolMock: vi.fn(),
     // The useChain() wallet (a ChainWalletStore); undefined unless a test connects one.
     connected: { wallet: undefined as unknown },
+    // The node the signing client sends the simulate query to.
+    simulationNode: {
+        queryAbci: vi.fn(),
+    },
     // The node the direct signer reads the account from and broadcasts to.
     queryClient: {
         getBaseAccount: vi.fn(),
@@ -51,7 +55,7 @@ vi.mock('./useSigningClient', () => ({
             // the account sequence and the query client the simulate call is sent through.
             getEncoder: () => ({ encode: () => ({ finish: () => new Uint8Array([1, 2, 3]) }) }),
             getSequence: async () => BigInt(7),
-            config: { queryClient: {} },
+            config: { queryClient: simulationNode },
         },
         isSigningClientReady: true,
         signingClientError: undefined,
@@ -327,6 +331,47 @@ describe('useTx simulateFee', () => {
 
             expect(fee.gas).toBe('500000')
             expect(fee.amount).toEqual([{ denom: expect.any(String), amount: '20000' }])
+        })
+    })
+
+    // The interchainjs query client's request() hands back the response value whatever the code
+    // says, so a refused simulation used to read as "Gas simulation returned 0".
+    describe('when the node refuses the simulation', () => {
+        const LOG = 'spendable balance 0ubze is smaller than 1ubze: insufficient funds: insufficient funds'
+        const REFUSAL = `ABCI query failed (code 5): ${LOG}`
+
+        beforeEach(async () => {
+            const { getSimulate } = await vi.importActual<typeof import('@bze/bzejs/cosmos/tx/v1beta1/service.rpc.func')>('@bze/bzejs/cosmos/tx/v1beta1/service.rpc.func')
+            simulateMock.mockImplementation(getSimulate)
+            simulationNode.queryAbci.mockResolvedValue({ code: 5, log: `${LOG} [x/txfeecollector/ante/deduct_fee.go:145] with gas used: '12639'`, value: new Uint8Array() })
+        })
+
+        it('reports the chain\'s reason with abortOnSimulationError', async () => {
+            const onFailure = vi.fn()
+            const { result } = renderHook(() => useBZETx())
+
+            await act(async () => { await result.current.tx([MSG], { abortOnSimulationError: true, onFailure }) })
+
+            expect(signAndBroadcastMock).not.toHaveBeenCalled()
+            const reason = "You don't have enough funds to pay the transaction fee. Top up your wallet and try again."
+            expect(onFailure).toHaveBeenCalledWith(reason, { stage: 'prepare', rawLog: REFUSAL })
+            expect(toastMock.error).toHaveBeenCalledWith(TxStatus.Failed, reason)
+        })
+
+        it('shows any other refusal without the query wrapper and source location, and cuts a huge log', async () => {
+            simulationNode.queryAbci.mockResolvedValue({ code: 18, log: `${'x'.repeat(600)} [a/b.go:1] with gas used: '9'`, value: new Uint8Array() })
+            const onFailure = vi.fn()
+            const { result } = renderHook(() => useBZETx())
+
+            await act(async () => { await result.current.tx([MSG], { abortOnSimulationError: true, onFailure }) })
+
+            expect(onFailure.mock.calls[0][0]).toBe(`${'x'.repeat(500)}…`)
+        })
+
+        it('still falls back to the default fee without the option', async () => {
+            const fee = await sentFee()
+
+            expect(fee.gas).toBe('500000')
         })
     })
 

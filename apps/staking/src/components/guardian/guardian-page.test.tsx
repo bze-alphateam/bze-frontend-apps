@@ -10,7 +10,7 @@ import type {GovParams} from "@bze/bze-ui-kit";
 // The page with its reads injected; the wallet, the assets and the tx hook are
 // mocked (they need their providers). The builders, the gate, the review and
 // the signing registry stay real.
-const {useChainMock, txMock} = vi.hoisted(() => ({useChainMock: vi.fn(), txMock: vi.fn()}));
+const {useChainMock, txMock, wallet} = vi.hoisted(() => ({useChainMock: vi.fn(), txMock: vi.fn(), wallet: {ubze: "1000000" as string | undefined}}));
 
 vi.mock("@interchain-kit/react", () => ({
     useChain: () => useChainMock(),
@@ -25,6 +25,13 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         useAssets: () => ({assets, getAsset: (d: string) => assets.find((a) => a.denom === d)}),
         useBZETx: () => ({tx: txMock, progressTrack: ""}),
         useGasPrice: () => 0.01,
+        useSettings: () => ({feeDenom: "ubze"}),
+        // undefined: no balance came back at all (an empty wallet, or a failed read)
+        useBalances: () => ({
+            balances: wallet.ubze === undefined ? [] : [{denom: "ubze", amount: actual.toBigNumber(wallet.ubze)}],
+            getBalanceByDenom: (denom: string) => ({denom, amount: actual.toBigNumber(wallet.ubze ?? 0)}),
+            isLoading: false,
+        }),
         getChainId: () => "beezee-1",
         getChainNativeAssetDenom: () => "ubze",
     };
@@ -80,6 +87,7 @@ const form = (id: string) => screen.getByTestId(`guardian-form-${id}`);
 
 beforeEach(() => {
     txMock.mockReset();
+    wallet.ubze = "1000000";
 });
 
 describe("GuardianPage gate", () => {
@@ -259,6 +267,65 @@ describe("GuardianPage review and signing", () => {
         expect(options).toMatchObject({useDirectSign: true, fee: {amount: [{denom: "ubze", amount: "4000"}], gas: "400000"}});
         expect(options.abortOnSimulationError).toBeUndefined();
         expect(await within(f).findByText("Done. The chain accepted it.")).toBeInTheDocument();
+    });
+
+    it("tells a guardian without BZE to top up, and offers no fixed-gas signature", async () => {
+        const rawLog = "ABCI query failed (code 5): spendable balance 0ubze is smaller than 1ubze: insufficient funds: insufficient funds";
+        txMock.mockImplementation(async (...args) => {
+            args[1].onFailure("You don't have enough balance.", {stage: "prepare", rawLog});
+            return false;
+        });
+        const user = await renderForGuardian();
+        const f = form("pause-automation");
+
+        await user.click(within(f).getByRole("button", {name: "Review the pause"}));
+        await user.click(within(f).getByRole("button", {name: "Simulate and sign"}));
+
+        expect(await within(f).findByText("Not enough BZE to pay the fee. Nothing was signed.")).toBeInTheDocument();
+        expect(within(f).getByText("The wallet has 0 BZE. The fee needs at least about 0.004 BZE. Top up the wallet, then try again.")).toBeInTheDocument();
+        expect(within(f).queryByRole("button", {name: /Sign anyway/})).toBeNull();
+        expect(within(f).getByRole("button", {name: "Simulate and sign again"})).toBeEnabled();
+    });
+
+    it("names the fee token the wallet lacks when fees are not paid in BZE", async () => {
+        const rawLog = "ABCI query failed (code 5): spendable balance 2500000ibc/USDC is smaller than 3000000ibc/USDC: insufficient funds";
+        txMock.mockImplementation(async (...args) => {
+            args[1].onFailure("Not enough funds.", {stage: "prepare", rawLog: `${rawLog} ${"y".repeat(600)}`});
+            return false;
+        });
+        const user = await renderForGuardian();
+        const f = form("pause-automation");
+
+        await user.click(within(f).getByRole("button", {name: "Review the pause"}));
+        await user.click(within(f).getByRole("button", {name: "Simulate and sign"}));
+
+        expect(await within(f).findByText("Not enough USDC to pay the fee. Nothing was signed.")).toBeInTheDocument();
+        expect(within(f).getByText("The wallet has 2.5 USDC. Top up USDC, or choose BZE as the fee token in the settings, then try again.")).toBeInTheDocument();
+        const shown = within(f).getByText(/^ABCI query failed/).textContent ?? "";
+        expect(shown).toHaveLength(501);
+    });
+
+    it("warns before simulating when the balance does not cover the fee, and still lets it be tried", async () => {
+        wallet.ubze = "0";
+        const user = await renderForGuardian();
+        const f = form("pause-automation");
+
+        await user.click(within(f).getByRole("button", {name: "Review the pause"}));
+
+        expect(within(f).getByTestId("guardian-review-low-balance")).toHaveTextContent("The fee needs at least about 0.004 BZE");
+        expect(within(f).getByRole("button", {name: "Simulate and sign"})).toBeEnabled();
+    });
+
+    it("does not claim a zero balance when no balance came back at all", async () => {
+        wallet.ubze = undefined;
+        const user = await renderForGuardian();
+        const f = form("pause-automation");
+
+        await user.click(within(f).getByRole("button", {name: "Review the pause"}));
+
+        const warning = within(f).getByTestId("guardian-review-low-balance");
+        expect(warning).toHaveTextContent("No balance found for this wallet.");
+        expect(warning).not.toHaveTextContent("The wallet has");
     });
 
     it("labels a signed transaction the node refused before it got a hash as not sent, not as unsigned", async () => {

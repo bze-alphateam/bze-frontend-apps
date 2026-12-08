@@ -22,7 +22,7 @@ import {coins} from "../utils/coins";
 import {registerBzeEncoders} from "../utils/signing_client_setup";
 import {getDenomConfig} from "../query/denom_config";
 import {computeForeignGasFee, computeNativeGasFee, resolveGasPrice} from "../utils/gas_fee";
-import {buildSimulationTxBytes, simulationFeeCoins} from "../utils/simulation";
+import {buildSimulationTxBytes, refusalAwareRpc, simulationFeeCoins, simulationReason} from "../utils/simulation";
 import {getDisabledMessages, pausedAmong} from "../query/circuit";
 import {signModeFor, walletNameOf} from "../utils/wallet_sign_mode";
 
@@ -245,7 +245,7 @@ const useTx = (chainName: string) => {
             ? feeDenom
             : nativeDenom;
         const txBytes = buildSimulationTxBytes(txBody, [signerInfo], simulationFeeCoins(simulationDenom, nativeDenom));
-        const {gasInfo} = await getSimulate(signer.config.queryClient, SimulateRequest.fromPartial({txBytes}));
+        const {gasInfo} = await getSimulate(refusalAwareRpc(signer.config.queryClient), SimulateRequest.fromPartial({txBytes}));
         const gasEstimated = Number(gasInfo?.gasUsed ?? BigInt(0));
         if (gasEstimated === 0) {
             throw new Error("Gas simulation returned 0");
@@ -418,7 +418,7 @@ const useTx = (chainName: string) => {
                 if (isSimulationError(e)) {
                     // Nothing was signed or sent: report the chain's reason and stop.
                     setProgressTrack("Transaction failed")
-                    const reason = prettyError(e.message) || "Transaction simulation failed"
+                    const reason = prettyError(simulationReason(e.message)) || "Transaction simulation failed"
                     if (showToasts) {
                         toast.error(TxStatus.Failed, reason);
                     }

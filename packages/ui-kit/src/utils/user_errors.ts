@@ -75,11 +75,20 @@ const errorsMap: { [key: string]: string } = {
     "broadcast failed with code 7": "Transaction rejected: your selected fee token may not have enough liquidity. Try switching to the native token in Settings.",
 };
 
+// The ante handler's refusal of a fee the wallet cannot cover. The same words from a message
+// (a swap, a deposit) are about that message's amount, not the fee.
+const UNPAID_FEE = /spendable balance .*is smaller than .*insufficient funds/;
+const MESSAGE_FAILURE = "failed to execute message";
+
 export const prettyError = (err: string|undefined): string|undefined => {
     if (!err) return undefined;
 
     if (errorsMap[err]) {
         return errorsMap[err];
+    }
+
+    if (UNPAID_FEE.test(err) && !err.includes(MESSAGE_FAILURE)) {
+        return "You don't have enough funds to pay the transaction fee. Top up your wallet and try again.";
     }
 
     for (const [key, value] of Object.entries(errorsMap)) {
