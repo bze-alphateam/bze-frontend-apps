@@ -1,6 +1,7 @@
 "use client";
 
 import {useCallback, useEffect, useState} from "react";
+import type {GovParams} from "@bze/bze-ui-kit";
 import type {GuardianParamsResult} from "@/lib/guardian/gate";
 import type {GuardianDeps, GuardianState, RateLimitQuota, TransferChannel} from "@/query/guardian";
 
@@ -15,6 +16,8 @@ export interface GuardianData {
     state: Loaded<GuardianState>;
     rateLimits: Loaded<RateLimitQuota[]>;
     channels: Loaded<TransferChannel[]>;
+    govParams: Loaded<GovParams>;
+    govAuthority: Loaded<string>;
     reload: () => void;
 }
 
@@ -32,6 +35,8 @@ export function useGuardianData(deps: GuardianDeps): GuardianData {
     const [state, setState] = useState<Loaded<GuardianState>>(LOADING);
     const [rateLimits, setRateLimits] = useState<Loaded<RateLimitQuota[]>>(LOADING);
     const [channels, setChannels] = useState<Loaded<TransferChannel[]>>(LOADING);
+    const [govParams, setGovParams] = useState<Loaded<GovParams>>(LOADING);
+    const [govAuthority, setGovAuthority] = useState<Loaded<string>>(LOADING);
 
     useEffect(() => {
         let live = true;
@@ -42,6 +47,8 @@ export function useGuardianData(deps: GuardianDeps): GuardianData {
         settle(deps.loadState()).then((r) => live && setState(r));
         settle(deps.loadRateLimits()).then((r) => live && setRateLimits(r));
         settle(deps.loadOpenChannels()).then((r) => live && setChannels(r));
+        settle(deps.loadGovParams()).then((r) => live && setGovParams(r));
+        settle(deps.loadGovAuthority()).then((r) => live && setGovAuthority(r));
         return () => {
             live = false;
         };
@@ -49,5 +56,5 @@ export function useGuardianData(deps: GuardianDeps): GuardianData {
 
     const reload = useCallback(() => setRound((r) => r + 1), []);
 
-    return {params, state, rateLimits, channels, reload};
+    return {params, state, rateLimits, channels, govParams, govAuthority, reload};
 }

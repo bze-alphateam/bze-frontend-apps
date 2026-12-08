@@ -1,5 +1,7 @@
 import {describe, expect, it} from "vitest";
+import {encodeMsgValue} from "@bze/bze-ui-kit";
 import {classifyFailure, fixedFee, fixedGas, isOutcomeUnknown} from "./outcome";
+import {buildGovProposal, UNDO_MSG} from "./undo";
 
 describe("classifyFailure", () => {
     it("tells a chain refusal in the simulation apart from a node that could not be reached", () => {
@@ -40,5 +42,16 @@ describe("fixedFee", () => {
         expect(fixedGas(disable)).toBe(490_000);
         expect(fixedFee(close, 0.01, "ubze")).toEqual({amount: [{denom: "ubze", amount: "4000"}], gas: "400000"});
         expect(fixedFee(halt, 0.0125, "ubze").amount).toEqual([{denom: "ubze", amount: "5750"}]);
+    });
+
+    it("adds x/gov's storage charge for every byte of a proposal, so a long one still fits", () => {
+        const unit = {denom: "ubze", decimals: 6, ticker: "BZE"};
+        const inner = [{typeUrl: UNDO_MSG.unhaltDenoms, value: {authority: "bze1gov", denoms: Array.from({length: 200}, (_, i) => `factory/bze1creator/utoken${i}`)}}];
+        const built = buildGovProposal("bze1someone", inner, {title: "Undo", summary: "x".repeat(10_000), metadata: "", deposit: "1", expedited: false}, unit, undefined);
+        if (!built.ok) throw new Error(built.error);
+        const bytes = encodeMsgValue(built.msg.typeUrl, built.msg.value).length;
+        expect(bytes).toBeGreaterThan(15_000);
+        // gov consumes 3 × WriteCostPerByte (30) per byte of the stored proposal, on top of the handler's own work
+        expect(fixedGas(built.msg)).toBeGreaterThanOrEqual(400_000 + 30_000 + 90 * bytes);
     });
 });

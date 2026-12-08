@@ -65,7 +65,7 @@ function useReview(onReview: GuardianFormProps['onReview']) {
     return {error, submit};
 }
 
-function Actions({disabled, error, onClick, label = 'Review'}: {disabled: boolean; error: string; onClick: () => void; label?: string}) {
+export function Actions({disabled, error, onClick, label = 'Review'}: {disabled: boolean; error: string; onClick: () => void; label?: string}) {
     return (
         <Flex direction="column" gap="8px" mt="12px" align="flex-start">
             {error && <chakra.p m="0" fontSize="14px" color="hg.danger.text" role="alert">{error}</chakra.p>}
@@ -74,7 +74,7 @@ function Actions({disabled, error, onClick, label = 'Review'}: {disabled: boolea
     );
 }
 
-function Label({children}: {children: ReactNode}) {
+export function Label({children}: {children: ReactNode}) {
     return <chakra.span display="block" fontSize="13px" fontWeight="600" color="hg.text.secondary" mb="4px">{children}</chakra.span>;
 }
 

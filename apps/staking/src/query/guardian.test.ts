@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from "vitest";
-import {loadGuardianParams, loadOpenTransferChannels, loadRateLimits} from "./guardian";
+import {loadGovAuthority, loadGuardianParams, loadOpenTransferChannels, loadRateLimits} from "./guardian";
 
 const answer = (status: number, body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), {status})) as unknown as typeof fetch;
 
@@ -56,5 +56,17 @@ describe("loadOpenTransferChannels", () => {
 
     it("rejects when the list cannot be read", async () => {
         await expect(loadOpenTransferChannels(answer(500, {}))).rejects.toThrow("HTTP 500");
+    });
+});
+
+describe("loadGovAuthority", () => {
+    it("reads the gov module account's address", async () => {
+        const body = {account: {"@type": "/cosmos.auth.v1beta1.ModuleAccount", base_account: {address: "bze1gov"}, name: "gov"}};
+        expect(await loadGovAuthority(answer(200, body))).toBe("bze1gov");
+    });
+
+    it("rejects an odd answer or a failed read, never an empty signer", async () => {
+        await expect(loadGovAuthority(answer(200, {account: {}}))).rejects.toThrow("unexpected answer");
+        await expect(loadGovAuthority(answer(404, {}))).rejects.toThrow("HTTP 404");
     });
 });

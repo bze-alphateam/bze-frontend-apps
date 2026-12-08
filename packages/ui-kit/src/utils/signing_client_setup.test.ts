@@ -3,6 +3,7 @@ import '@bze/bzejs'
 import { encodeMsgValue, hasMsgCodec, msgValueFromJson, msgValueToJson, registeredMsgTypeUrls } from './signing_client_setup'
 import { packDaoMsgs } from './dao/msgs'
 import { MsgTightenRateLimit } from '@bze/bzejs/bze/guardian/v1/tx'
+import { MsgUpdateRateLimit } from '@bze/bzejs/ratelimit/v1/tx'
 
 const SEND = '/cosmos.bank.v1beta1.MsgSend'
 
@@ -94,5 +95,58 @@ describe('x/guardian messages', () => {
         expect(decoded.maxPercentRecv).toBe('0')
         // the control: an empty quota is left out of the bytes altogether
         expect(MsgTightenRateLimit.decode(encodeMsgValue(typeUrl, {...value, maxPercentSend: ''})).maxPercentSend).toBe('')
+    })
+})
+
+describe('governance messages that undo guardian actions', () => {
+    const GOV = 'bze10d07y265gmmuvt4z0w9aw880jnsr700jxyz'
+    const CASES: [string, Record<string, unknown>][] = [
+        ['/cosmos.circuit.v1.MsgResetCircuitBreaker', {authority: GOV, msg_type_urls: ['/bze.tradebin.MsgMultiSwap', '/cosmos.bank.v1beta1.MsgSend']}],
+        ['/bze.tradebin.MsgUnhaltDenoms', {authority: GOV, denoms: ['uatone', 'factory/bze1a/utoken']}],
+        ['/ratelimit.v1.MsgUpdateRateLimit', {authority: GOV, denom: 'ubze', channel_or_client_id: 'channel-0', max_percent_send: '50', max_percent_recv: '40', duration_hours: '24'}],
+    ]
+
+    it.each(CASES)('encodes and decodes %s', (typeUrl, body) => {
+        expect(hasMsgCodec(typeUrl)).toBe(true)
+        expect(registeredMsgTypeUrls()).toContain(typeUrl)
+        const value = msgValueFromJson(typeUrl, body)
+        expect(encodeMsgValue(typeUrl, value).length).toBeGreaterThan(0)
+        expect(msgValueToJson(typeUrl, value)).toEqual(body)
+    })
+
+    // A rate limit set to 0 % in one direction must reach the chain as "0", not as an unset Int.
+    it('keeps a 0 % quota of a rate-limit update in the encoded bytes', () => {
+        const typeUrl = '/ratelimit.v1.MsgUpdateRateLimit'
+        const value = {authority: GOV, denom: 'ubze', channelOrClientId: 'channel-0', maxPercentSend: '0', maxPercentRecv: '10', durationHours: BigInt(24)}
+        const decoded = MsgUpdateRateLimit.decode(encodeMsgValue(typeUrl, value))
+        expect(decoded.maxPercentSend).toBe('0')
+        expect(decoded.maxPercentRecv).toBe('10')
+        expect(decoded.durationHours).toBe(BigInt(24))
+    })
+
+    it('reads the messages packed in a gov proposal through their own codecs, each with its @type', () => {
+        const typeUrl = '/cosmos.gov.v1.MsgSubmitProposal'
+        const reset = {typeUrl: '/cosmos.circuit.v1.MsgResetCircuitBreaker', value: {authority: GOV, msgTypeUrls: ['/bze.tradebin.MsgMultiSwap']}}
+        const unblock = {typeUrl: '/bze.guardian.v1.MsgUnblockDenom', value: {authority: GOV, denom: 'uatone'}}
+        const value = {
+            messages: packDaoMsgs([reset, unblock]),
+            initialDeposit: [{denom: 'ubze', amount: '1000'}],
+            proposer: 'bze1a',
+            metadata: '',
+            title: 'Undo',
+            summary: 'Undo it',
+            expedited: true,
+        }
+        expect(msgValueToJson(typeUrl, value)).toEqual({
+            messages: [
+                {'@type': '/cosmos.circuit.v1.MsgResetCircuitBreaker', authority: GOV, msg_type_urls: ['/bze.tradebin.MsgMultiSwap']},
+                {'@type': '/bze.guardian.v1.MsgUnblockDenom', authority: GOV, denom: 'uatone'},
+            ],
+            initial_deposit: [{denom: 'ubze', amount: '1000'}],
+            proposer: 'bze1a',
+            title: 'Undo',
+            summary: 'Undo it',
+            expedited: true,
+        })
     })
 })

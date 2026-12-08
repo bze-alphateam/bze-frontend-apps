@@ -15,7 +15,9 @@ import type {DenomResolver} from '@/lib/governance/details';
 import type {GuardianDeps, GuardianState} from '@/query/guardian';
 import {InnerHero} from '@/components/ui/layout/inner-hero';
 import {ConnectWallet} from '@/components/governance/connect-wallet';
+import {invalidateOpenProposalsSummary} from '@/hooks/useOpenProposalsSummary';
 import {ReviewCard} from './review-card';
+import {GovUndoForm, type GovUndoContext} from './gov-undo-form';
 import {
     BlockDenomForm, CloseChannelForm, DisableMessagesForm, HaltChainForm, HaltTradingDenomsForm, PauseAutomationForm,
     TightenRateLimitForm, type GuardianFormContext, type GuardianFormProps,
@@ -31,6 +33,8 @@ interface FormSpec {
     what: string;
     Form: ComponentType<GuardianFormProps>;
 }
+
+const GOV_UNDO = 'gov-undo';
 
 const FORMS: FormSpec[] = [
     {id: 'close-channel', title: 'Close a channel', what: 'Stops every token transfer on a transfer channel, both ways. Transfers already in flight still settle.', Form: CloseChannelForm},
@@ -134,13 +138,19 @@ export function GuardianPage({deps}: {deps: GuardianDeps}) {
     const {address} = useChain(getChainName());
     const data = useGuardianData(deps);
     const {assets, getAsset} = useAssets();
-    const [pending, setPending] = useState<{formId: string; msg: EncodeObject; warnings: string[]} | null>(null);
+    const [pending, setPending] = useState<{formId: string; msg: EncodeObject; warnings: string[]; seq: number} | null>(null);
+    // a new review card for every review, so a card never keeps an earlier outcome (a cleared one unmounts anyway)
+    const review = (formId: string) => (msg: EncodeObject, warnings: string[]) => setPending((p) => ({formId, msg, warnings, seq: (p?.seq ?? 0) + 1}));
+    const edit = (formId: string) => () => setPending((p) => (p?.formId === formId ? null : p));
 
     const gate = guardianGate(data.params, address);
     const resolve: DenomResolver = useCallback((denom: string) => {
         const asset = getAsset(denom);
         return asset ? {ticker: asset.ticker, decimals: asset.decimals} : undefined;
     }, [getAsset]);
+
+    const nativeDenom = getChainNativeAssetDenom();
+    const native = getAsset(nativeDenom);
 
     const ctx: GuardianFormContext = {
         signer: address ?? '',
@@ -150,8 +160,18 @@ export function GuardianPage({deps}: {deps: GuardianDeps}) {
         channels: data.channels,
         tokens: assets.map((a) => ({denom: a.denom, ticker: a.ticker})).sort((a, b) => a.ticker.localeCompare(b.ticker)),
         chainId: getChainId(),
-        nativeDenom: getChainNativeAssetDenom(),
+        nativeDenom,
         knownTypeUrls: registeredMsgTypeUrls(),
+    };
+
+    const govCtx: GovUndoContext = {
+        proposer: address ?? '',
+        state: data.state,
+        rateLimits: data.rateLimits,
+        govParams: data.govParams,
+        govAuthority: data.govAuthority,
+        nativeDenom,
+        unit: {denom: nativeDenom, decimals: native?.decimals ?? 6, ticker: native?.ticker ?? 'BZE'},
     };
 
     const onDone = () => {
@@ -159,6 +179,11 @@ export function GuardianPage({deps}: {deps: GuardianDeps}) {
         invalidateDisabledMessages();
         invalidateHaltedDenoms();
         data.reload();
+    };
+
+    const onProposalDone = () => {
+        // the open proposals (nav badge, dashboard banner) gain this one
+        invalidateOpenProposalsSummary();
     };
 
     return (
@@ -178,7 +203,8 @@ export function GuardianPage({deps}: {deps: GuardianDeps}) {
 
                     <Notice status="info">
                         {'Unblocking a token, reopening a channel, resuming the automation, lifting a DEX halt and re-enabling messages are governance-only: '}
-                        <Link asChild color="hg.link" fontWeight="600"><NextLink href="/governance">see the proposals</NextLink></Link>
+                        {'propose them at the bottom of this page, then '}
+                        <Link asChild color="hg.link" fontWeight="600"><NextLink href="/governance">vote in the proposals</NextLink></Link>
                         .
                     </Notice>
 
@@ -188,14 +214,26 @@ export function GuardianPage({deps}: {deps: GuardianDeps}) {
                             <chakra.p m="0 0 12px" fontSize="14px" color="fg.muted">{what}</chakra.p>
                             <Form
                                 ctx={ctx}
-                                onReview={(msg, warnings) => setPending({formId: id, msg, warnings})}
-                                onEdit={() => setPending((p) => (p?.formId === id ? null : p))}
+                                onReview={review(id)}
+                                onEdit={edit(id)}
                             />
                             {pending?.formId === id && gate.formsEnabled && (
-                                <ReviewCard key={JSON.stringify(pending.msg.value)} msg={pending.msg} warnings={pending.warnings} resolve={resolve} onCancel={() => setPending(null)} onDone={onDone} />
+                                <ReviewCard key={pending.seq} msg={pending.msg} warnings={pending.warnings} resolve={resolve} onCancel={() => setPending(null)} onDone={onDone} />
                             )}
                         </HgCard>
                     ))}
+
+                    <HgCard px="18px" py="16px" data-testid={`guardian-form-${GOV_UNDO}`} aria-labelledby="guardian-gov-undo-title" role="region">
+                        <chakra.h2 id="guardian-gov-undo-title" m="0 0 4px" fontSize="18px" fontWeight="700">Propose undo via governance</chakra.h2>
+                        <chakra.p m="0 0 12px" fontSize="14px" color="fg.muted">
+                            One governance proposal that lifts what the guardian switched off, run by the governance module if the vote passes. Any wallet can submit it, not only the guardian.
+                        </chakra.p>
+                        {!address && <Box maxW="320px" mb="10px"><ConnectWallet /></Box>}
+                        <GovUndoForm ctx={govCtx} onReview={review(GOV_UNDO)} onEdit={edit(GOV_UNDO)} />
+                        {pending?.formId === GOV_UNDO && address && (
+                            <ReviewCard key={pending.seq} msg={pending.msg} warnings={pending.warnings} resolve={resolve} onCancel={() => setPending(null)} onDone={onProposalDone} />
+                        )}
+                    </HgCard>
                 </Flex>
             </PageContainer>
         </>
