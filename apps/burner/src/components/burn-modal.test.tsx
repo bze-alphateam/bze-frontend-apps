@@ -121,3 +121,17 @@ describe("BurnModal with the burn message paused", () => {
         expect(screen.getByRole("button", { name: /Burn it!/ })).toBeEnabled();
     });
 });
+
+// A guard, not proof of the clipping fix: jsdom has no layout and BurnerDialog is mocked, so the
+// clipping itself is never exercised here. It keeps the list's max height tied to the room the
+// popper measured. The Burner dialog scrolls inside, so its positioner clips anything past the
+// screen edge, and a list with a fixed 24rem height hid its last coins on short screens.
+describe("BurnModal coin picker", () => {
+    it("keeps the coin list's max height tied to --available-height", async () => {
+        const { fireEvent } = await import("@testing-library/react");
+        renderModal();
+        fireEvent.click(screen.getByRole("combobox"));
+
+        expect(getComputedStyle(screen.getByRole("listbox", { hidden: true })).maxHeight).toContain("var(--available-height");
+    });
+});
