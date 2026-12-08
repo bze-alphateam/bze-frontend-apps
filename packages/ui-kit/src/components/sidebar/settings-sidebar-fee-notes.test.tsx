@@ -19,12 +19,20 @@ vi.mock('../../hooks/useFeeTokens', () => {
     const feeTokens = [tok('ubze', 'BZE'), tok('factory/a/surch', 'SURCH'), tok('factory/a/xfer', 'XFER'), tok('factory/a/both', 'BOTH'), tok('factory/a/none', 'NONE'), tok('factory/a/old', 'OLD'), tok('factory/a/tiny', 'TINY')]
     return { useFeeTokens: () => ({ feeTokens, isLoading: false }) }
 })
-vi.mock('../../hooks/useSettings', () => ({
-    useSettings: () => {
-        const settings = { endpoints: { restEndpoint: 'https://rest.example', rpcEndpoint: 'https://rpc.example' }, preferredFeeDenom: state.preferredFeeDenom }
-        return { settings, isLoaded: true, updateEndpoints: vi.fn(), updatePreferredFeeDenom: vi.fn(), defaultSettings: settings }
-    },
-}))
+vi.mock('../../hooks/useSettings', () => {
+    // one settings object per stored denom, like the real hook: a new object on every render would reset the form
+    const cache = new Map<string | undefined, object>()
+    const settingsFor = (denom: string | undefined) => {
+        if (!cache.has(denom)) cache.set(denom, { endpoints: { restEndpoint: 'https://rest.example', rpcEndpoint: 'https://rpc.example' }, preferredFeeDenom: denom })
+        return cache.get(denom)
+    }
+    return {
+        useSettings: () => {
+            const settings = settingsFor(state.preferredFeeDenom)
+            return { settings, isLoaded: true, updateEndpoints: vi.fn(), updatePreferredFeeDenom: vi.fn(), defaultSettings: settings }
+        },
+    }
+})
 
 import { createHiveGlowSystem } from '../../theme'
 import { SettingsSidebarContent } from './settings-sidebar'
@@ -54,7 +62,7 @@ const ALL = {
     'factory/a/tiny': cfg('0.00001', '0.00001'),
 }
 
-// jsdom has no ResizeObserver; the open select's popper needs one.
+// jsdom has no ResizeObserver; Chakra parts may need one.
 beforeEach(() => {
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
 })
@@ -67,11 +75,25 @@ afterEach(() => {
 describe('SettingsSidebarContent fee token notes', () => {
     it('notes each option with a setting, in the same order, and none for BZE or a zero config', async () => {
         await renderDrawer('ubze', ALL)
-        fireEvent.click(screen.getByRole('combobox'))
+        fireEvent.click(screen.getByTestId('fee-token-picker'))
 
         const notes = await screen.findAllByText(/network fee|app fees/)
         expect(notes.map(n => n.textContent)).toEqual(['network fee +50%', 'app fees +1%', 'network fee +50% · app fees +1%', 'network fee +<0.01% · app fees +<0.01%'])
-        expect(screen.getAllByRole('option').map(o => o.textContent?.split('network')[0].split('app')[0])).toEqual(['BZE', 'SURCH', 'XFER', 'BOTH', 'NONE', 'OLD', 'TINY'])
+        expect(screen.getAllByRole('option').map(o => o.querySelector('strong')?.textContent)).toEqual(['BZE', 'SURCH', 'XFER', 'BOTH', 'NONE', 'OLD', 'TINY'])
+    })
+
+    it('uses the shared coin picker: a list whose scroll stays inside it, and a pick changes the explanation', async () => {
+        await renderDrawer('ubze', ALL)
+        const trigger = screen.getByTestId('fee-token-picker')
+        expect(trigger.getAttribute('aria-haspopup')).toBe('listbox')
+        expect(trigger.getAttribute('aria-label')).toBe('Preferred fee token: BZE, BZE')
+        fireEvent.click(trigger)
+
+        const list = screen.getByTestId('fee-token-picker-list')
+        expect(getComputedStyle(list).overscrollBehavior).toBe('contain')
+        fireEvent.click(screen.getByTestId('fee-token-picker-option-factory/a/xfer'))
+        expect(screen.queryByTestId('fee-token-picker-list')).toBeNull()
+        expect(screen.getByText('App fees paid in XFER cost 1% more.')).toBeTruthy()
     })
 
     it('explains a surcharge token whose fees go to the community', async () => {

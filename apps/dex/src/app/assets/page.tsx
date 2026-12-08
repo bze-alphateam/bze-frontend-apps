@@ -9,8 +9,7 @@ import {
     LuLink,
     LuSearch,
 } from 'react-icons/lu'
-import {AppIconButton, Asset, ASSET_TYPE_FACTORY, ASSET_TYPE_IBC, ASSET_TYPE_NATIVE, useAssets, useAssetPrice, formatUsdAmount, HighlightText, TokenLogo, useToast, HaltedBadge, getExplorerTokenURL, PageContainer, HgCard, Shimmer} from "@bze/bze-ui-kit";
-import {VerifiedBadge} from "@/components/ui/badge/verified";
+import {AppIconButton, Asset, ASSET_TYPE_FACTORY, ASSET_TYPE_IBC, ASSET_TYPE_NATIVE, useAssets, useAssetPrice, formatUsdAmount, HighlightText, TokenLogo, useToast, HaltedBadge, getExplorerTokenURL, PageContainer, HgCard, Shimmer, VerifiedBadge, Notice, VERIFIED_TITLE, VERIFIED_EXPLANATION} from "@bze/bze-ui-kit";
 import {AssetDetails} from "@/components/ui/assets/asset-details";
 import {assetPagePath} from "@/hooks/useNavigation";
 import {sortAssetsForDirectory, filterAssetsBySearch} from "@/lib/asset-list";
@@ -190,6 +189,9 @@ export default function AssetsPage() {
                         <CountCard label="Factory" loading={isLoading}>{assetsLpExcluded.filter(a => a.type === ASSET_TYPE_FACTORY).length}</CountCard>
                         <CountCard label="IBC" loading={isLoading}>{assetsLpExcluded.filter(a => a.type === ASSET_TYPE_IBC).length}</CountCard>
                     </Grid>
+
+                    {/* What the Verified badge means (and what it does not) */}
+                    <Notice status="info" title={VERIFIED_TITLE}>{VERIFIED_EXPLANATION}</Notice>
 
                     {/* Search */}
                     <InputGroup startElement={<LuSearch size={16}/>} w="500px" maxW="100%">

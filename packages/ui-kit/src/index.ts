@@ -447,6 +447,8 @@ export type { CoinOption, CoinPin, OrderedCoins, BuildCoinOptionsInput, OrderCoi
 export { useCoinOptions } from './hooks/useCoinOptions';
 export { LegacyAssetNoticeBox } from './components/legacy-asset-notice';
 export { HaltedBadge, HaltedNotice } from './components/halted-denom';
+export { VerifiedBadge, VERIFIED_TITLE, VERIFIED_EXPLANATION } from './components/verified-badge';
+export type { VerifiedBadgeProps } from './components/verified-badge';
 export { Tooltip } from './components/tooltip';
 export { InfoTip } from './components/info-tip';
 export type { InfoTipProps } from './components/info-tip';

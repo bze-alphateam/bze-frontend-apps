@@ -280,6 +280,8 @@ export const CoinPicker = ({
                 p="6px"
                 maxH={mode === 'sheet' ? '60vh' : '360px'}
                 overflowY="auto"
+                // at the end of the list, the wheel / swipe stops here instead of scrolling the page or drawer behind
+                overscrollBehavior="contain"
                 outline="none"
                 data-testid={testId ? `${testId}-list` : undefined}
             >

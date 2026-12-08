@@ -18,9 +18,9 @@ import {
     LegacyAssetNoticeBox,
     HaltedBadge, HaltedNotice,
     hgVariant, FeaturedCard, HgCard, HeroGlow, IconTile, PageContainer, Shimmer,
+    VerifiedBadge,
 } from "@bze/bze-ui-kit";
 import {useNavigationWithParams, assetPagePath} from "@/hooks/useNavigation";
-import {VerifiedBadge} from "@/components/ui/badge/verified";
 import {AssetDetails} from "@/components/ui/assets/asset-details";
 import {PriceChange} from "@/components/ui/assets/price-change";
 import {KindTag} from "@/components/ui/staking/staking-card-parts";
