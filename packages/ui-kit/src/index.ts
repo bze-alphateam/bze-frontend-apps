@@ -352,6 +352,8 @@ export { ImageWithFallback } from './components/image';
 export { TokenLogo } from './components/token-logo';
 export { LegacyAssetNoticeBox } from './components/legacy-asset-notice';
 export { HaltedBadge, HaltedNotice } from './components/halted-denom';
+export { VerifiedBadge, VERIFIED_TITLE, VERIFIED_EXPLANATION } from './components/verified-badge';
+export type { VerifiedBadgeProps } from './components/verified-badge';
 export { Tooltip } from './components/tooltip';
 export type { TooltipProps } from './components/tooltip';
 export { FeeEstimateRow } from './components/fee-estimate';
