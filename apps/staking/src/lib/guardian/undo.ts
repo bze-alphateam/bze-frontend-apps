@@ -43,6 +43,9 @@ const byteLength = (text: string): number => new TextEncoder().encode(text).leng
 
 const refuse = (error: string): {ok: false; error: string} => ({ok: false, error});
 
+/** What ratelimit's MsgUpdateRateLimit does besides setting the quotas. */
+export const RATE_LIMIT_RESET = "Setting a rate limit again also resets its counted inflow and outflow to zero.";
+
 const AT_EXECUTION = "If that is so when the proposal passes, the whole proposal fails and nothing in it applies.";
 
 /** A rate limit the proposal sets again, with the quotas typed for it. */
@@ -160,6 +163,8 @@ export function buildUndoMessages(authority: string, s: UndoSelection, state: Gu
         msgs.push({typeUrl: UNDO_MSG.updateRateLimit, value});
     }
 
+    if (s.rateLimits.length > 0) warnings.push(RATE_LIMIT_RESET);
+
     // a message type that stays disabled refuses its own message when the proposal runs
     const used = [...new Set(msgs.map((m) => m.typeUrl))];
     const blocked = used.filter((u) => state.disabledMessages.includes(u) && !s.enableMessages.includes(u));
@@ -177,8 +182,12 @@ export interface DepositRules {
     expeditedMinDeposit: string;
     /** The share of the min deposit needed to submit at all ("0.25"). */
     minInitialRatio: string;
+    /** The share of the min deposit any single deposit must reach, the initial one included ("0.01"). */
+    minDepositRatio: string;
     /** The gov params allow expedited proposals. */
     expeditedAllowed: boolean;
+    /** Why the page cannot build the deposit (a min deposit in more than one coin); the builder refuses then. */
+    unsupported?: string;
 }
 
 const amountIn = (coins: {denom: string; amount: string}[] | undefined, denom: string): string =>
@@ -188,21 +197,30 @@ const amountIn = (coins: {denom: string; amount: string}[] | undefined, denom: s
 export function depositRules(params: GovParams, nativeDenom: string): DepositRules {
     const denom = params.min_deposit?.[0]?.denom ?? nativeDenom;
     const expedited = amountIn(params.expedited_min_deposit, denom);
+    const multi = (params.min_deposit?.length ?? 0) > 1 || (params.expedited_min_deposit?.length ?? 0) > 1;
     return {
         denom,
         minDeposit: amountIn(params.min_deposit, denom),
         expeditedMinDeposit: expedited,
         minInitialRatio: params.min_initial_deposit_ratio || "0",
+        minDepositRatio: params.min_deposit_ratio || "0",
         expeditedAllowed: !!params.expedited_voting_period && new BigNumber(expedited).gt(0),
+        ...(multi ? {unsupported: "The gov params ask for a deposit in more than one coin; this page only builds a deposit in one. Submit the proposal another way."} : {}),
     };
 }
 
 /** The deposit that starts the vote at once. */
 export const fullDeposit = (rules: DepositRules, expedited: boolean): string => (expedited ? rules.expeditedMinDeposit : rules.minDeposit);
 
-/** The least x/gov takes to submit: min deposit × min_initial_deposit_ratio, rounded half to even (LegacyDec.RoundInt). */
+/**
+ * The least x/gov takes to submit: the larger of min deposit × min_initial_deposit_ratio, rounded half to
+ * even (LegacyDec.RoundInt), and min deposit × min_deposit_ratio, truncated (AddDeposit's check of any deposit).
+ */
 export function requiredInitialDeposit(rules: DepositRules, expedited: boolean): string {
-    return new BigNumber(fullDeposit(rules, expedited)).times(rules.minInitialRatio).integerValue(BigNumber.ROUND_HALF_EVEN).toFixed(0);
+    const full = new BigNumber(fullDeposit(rules, expedited));
+    const initial = full.times(rules.minInitialRatio).integerValue(BigNumber.ROUND_HALF_EVEN);
+    const any = full.times(rules.minDepositRatio).integerValue(BigNumber.ROUND_DOWN);
+    return BigNumber.max(initial, any).toFixed(0);
 }
 
 export interface ProposalInput {
@@ -270,6 +288,7 @@ export function buildGovProposal(proposer: string, msgs: EncodeObject[], input: 
     const denom = rules?.denom ?? unit.denom;
     const warnings: string[] = [];
     if (rules) {
+        if (rules.unsupported) return refuse(rules.unsupported);
         if (input.expedited && !rules.expeditedAllowed) return refuse("The gov params do not allow expedited proposals.");
         const required = requiredInitialDeposit(rules, input.expedited);
         if (new BigNumber(micro).lt(required)) {
@@ -305,6 +324,7 @@ export function defaultSummary(s: UndoSelection): string {
     if (s.resumeAutomation) lines.push("- Resume fee conversion and burning");
     if (s.unhaltDenoms.length > 0) lines.push(`- Resume trading of ${s.unhaltDenoms.join(", ")} on the DEX`);
     for (const l of s.rateLimits) lines.push(`- Set the rate limit of ${l.denom} on ${l.channelId} to ${l.send.trim()}% out / ${l.recv.trim()}% in`);
+    if (s.rateLimits.length > 0) lines.push("", RATE_LIMIT_RESET);
     return lines.length === 0 ? "" : `Undo the guardian's emergency actions:\n\n${lines.join("\n")}`;
 }
 

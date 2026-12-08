@@ -69,6 +69,11 @@ describe("buildUndoMessages: one message per undo, signed by the gov module acco
         expect(decoded.durationHours).toBe(BigInt(24));
     });
 
+    it("warns on the review that a rate-limit update resets the counted flow", () => {
+        expect(warningsOf(buildUndoMessages(GOV, sel({rateLimits: [{denom: "ubze", channelId: "channel-0", send: "50", recv: "5"}]}), STATE, LIMITS)))
+            .toEqual(["Setting a rate limit again also resets its counted inflow and outflow to zero."]);
+    });
+
     it("refuses rate-limit quotas the chain refuses, or that change nothing", () => {
         const update = (send: string, recv: string) => buildUndoMessages(GOV, sel({rateLimits: [{denom: "ubze", channelId: "channel-0", send, recv}]}), STATE, LIMITS);
         expect(errorOf(update("0", "0"))).toBe("At least one quota for ubze on channel-0 must be above 0 %.");
@@ -140,7 +145,9 @@ const PARAMS = {
 describe("deposit rules", () => {
     it("reads the deposits and whether expedited proposals are allowed", () => {
         const rules = depositRules(PARAMS, "ubze");
-        expect(rules).toEqual({denom: "ubze", minDeposit: "1000000000", expeditedMinDeposit: "5000000000", minInitialRatio: "0.250000000000000000", expeditedAllowed: true});
+        expect(rules).toEqual({
+            denom: "ubze", minDeposit: "1000000000", expeditedMinDeposit: "5000000000", minInitialRatio: "0.250000000000000000", minDepositRatio: "0", expeditedAllowed: true,
+        });
         expect(fullDeposit(rules, true)).toBe("5000000000");
         expect(requiredInitialDeposit(rules, false)).toBe("250000000");
         expect(requiredInitialDeposit(rules, true)).toBe("1250000000");
@@ -149,9 +156,19 @@ describe("deposit rules", () => {
     });
 
     it("rounds the initial deposit half to even, as LegacyDec.RoundInt does", () => {
-        const rules: DepositRules = {denom: "ubze", minDeposit: "5", expeditedMinDeposit: "0", minInitialRatio: "0.5", expeditedAllowed: false};
+        const rules: DepositRules = {denom: "ubze", minDeposit: "5", expeditedMinDeposit: "0", minInitialRatio: "0.5", minDepositRatio: "0", expeditedAllowed: false};
         expect(requiredInitialDeposit(rules, false)).toBe("2");
         expect(requiredInitialDeposit({...rules, minDeposit: "7"}, false)).toBe("4");
+    });
+
+    it("asks for min_deposit_ratio of the min deposit when that is more than the initial ratio, truncated as AddDeposit does", () => {
+        const rules = depositRules({...PARAMS, min_initial_deposit_ratio: "0.010000000000000000", min_deposit_ratio: "0.250000000000000000"} as GovParams, "ubze");
+        expect(rules.minDepositRatio).toBe("0.250000000000000000");
+        expect(requiredInitialDeposit(rules, false)).toBe("250000000");
+        expect(requiredInitialDeposit(rules, true)).toBe("1250000000");
+        // truncated, not rounded: 7 × 0.5 = 3.5 → 3; the initial ratio's 0.4 → 2.8 rounds to 3 as well
+        const small: DepositRules = {denom: "ubze", minDeposit: "7", expeditedMinDeposit: "0", minInitialRatio: "0", minDepositRatio: "0.5", expeditedAllowed: false};
+        expect(requiredInitialDeposit(small, false)).toBe("3");
     });
 
     it("turns a display amount into micro-units and refuses more decimals than the token has", () => {
@@ -208,6 +225,19 @@ describe("buildGovProposal", () => {
         expect(errorOf(buildGovProposal("bze1someone", INNER, {...INPUT, deposit: "abc"}, UNIT, RULES))).toBe("The deposit must be an amount of BZE with at most 6 decimals.");
     });
 
+    it("refuses to build the deposit when the gov params ask for more than one coin", () => {
+        const two = depositRules({...PARAMS, min_deposit: [{denom: "ubze", amount: "1000000000"}, {denom: "uother", amount: "5"}]} as GovParams, "ubze");
+        expect(errorOf(buildGovProposal("bze1someone", INNER, INPUT, UNIT, two))).toMatch(/more than one coin/);
+        const twoExpedited = depositRules({...PARAMS, expedited_min_deposit: [{denom: "ubze", amount: "5000000000"}, {denom: "uother", amount: "5"}]} as GovParams, "ubze");
+        expect(errorOf(buildGovProposal("bze1someone", INNER, INPUT, UNIT, twoExpedited))).toMatch(/more than one coin/);
+    });
+
+    it("refuses a deposit under min_deposit_ratio of the min deposit", () => {
+        const rules = depositRules({...PARAMS, min_initial_deposit_ratio: "0.01", min_deposit_ratio: "0.25"} as GovParams, "ubze");
+        expect(errorOf(buildGovProposal("bze1someone", INNER, {...INPUT, deposit: "100"}, UNIT, rules)))
+            .toBe("The chain needs a deposit of at least 250 BZE to take the proposal.");
+    });
+
     it("builds an expedited proposal only when the params allow it", () => {
         const b = buildGovProposal("bze1someone", INNER, {...INPUT, deposit: "5000", expedited: true}, UNIT, RULES);
         expect(b.ok && (b.msg.value as {expedited: boolean}).expedited).toBe(true);
@@ -236,6 +266,13 @@ describe("buildGovProposal", () => {
 });
 
 describe("defaultSummary", () => {
+    it("notes that a rate-limit update resets the counted flow", () => {
+        expect(defaultSummary(sel({rateLimits: [{denom: "ubze", channelId: "channel-0", send: "50", recv: "5"}]}))).toBe(
+            "Undo the guardian's emergency actions:\n\n- Set the rate limit of ubze on channel-0 to 50% out / 5% in\n\n"
+            + "Setting a rate limit again also resets its counted inflow and outflow to zero.",
+        );
+    });
+
     it("lists the selection", () => {
         expect(defaultSummary(sel({reopenChannels: ["channel-9"], resumeAutomation: true}))).toBe(
             "Undo the guardian's emergency actions:\n\n- Reopen transfers on channel-9\n- Resume fee conversion and burning",

@@ -210,9 +210,10 @@ export function GovUndoForm({ctx, onReview, onEdit}: GovUndoFormProps) {
                 <Box>
                     <Label>{`Deposit (${ticker})`}</Label>
                     <Input aria-label="Deposit" fontFamily="mono" w={{base: '100%', md: '240px'}} value={depositText} onChange={(e) => change(setDeposit)(e.target.value)} disabled={disabled} />
+                    {rules?.unsupported && <chakra.p m="4px 0 0" fontSize="12px" color="hg.warning.text">{rules.unsupported}</chakra.p>}
                     {rules ? (
                         <chakra.p m="4px 0 0" fontSize="12px" color="hg.text.faint" data-testid="guardian-gov-deposit-rules">
-                            {`The vote starts at ${fromMicro(fullDeposit(rules, expedited), decimals)} ${ticker}. The chain takes the proposal from ${fromMicro(requiredInitialDeposit(rules, expedited), decimals)} ${ticker} (min_initial_deposit_ratio ${rules.minInitialRatio}).`}
+                            {`The vote starts at ${fromMicro(fullDeposit(rules, expedited), decimals)} ${ticker}. The chain takes the proposal from ${fromMicro(requiredInitialDeposit(rules, expedited), decimals)} ${ticker} (min_initial_deposit_ratio ${rules.minInitialRatio}, min_deposit_ratio ${rules.minDepositRatio}).`}
                         </chakra.p>
                     ) : ctx.govParams.status === 'failed' ? (
                         <chakra.p m="4px 0 0" fontSize="12px" color="hg.warning.text">{`Could not read the gov params (${ctx.govParams.error}): the chain checks the deposit.`}</chakra.p>
