@@ -3,12 +3,14 @@
 import {useState} from 'react';
 import NextLink from 'next/link';
 import {Box, Button, chakra, Flex, Link} from '@chakra-ui/react';
-import {getChainNativeAssetDenom, getExplorerProposalURL, hgVariant, Notice, useBZETx, useGasPrice, type TxFailureDetails} from '@bze/bze-ui-kit';
+import {
+    getChainNativeAssetDenom, getExplorerProposalURL, hgVariant, Notice, useBalance, useBZETx, useGasPrice, useSettings, type TxFailureDetails,
+} from '@bze/bze-ui-kit';
 import type {EncodeObject, StdFee} from '@bze/bzejs/types';
 import {GUARDIAN_MSG} from '@/lib/guardian/messages';
-import {classifyFailure, fixedFee, looksLikeDirectSignProblem, type FailureKind} from '@/lib/guardian/outcome';
+import {classifyFailure, feeShortfall, fixedFee, looksLikeDirectSignProblem, type FailureKind, type FeeShortfall} from '@/lib/guardian/outcome';
 import {reviewMsg} from '@/lib/guardian/review';
-import {GOV_SUBMIT_PROPOSAL, submittedProposal} from '@/lib/guardian/undo';
+import {fromMicro, GOV_SUBMIT_PROPOSAL, submittedProposal} from '@/lib/guardian/undo';
 import type {DenomResolver} from '@/lib/governance/details';
 
 // The step between a form and the wallet: the exact message (type URL and the
@@ -79,9 +81,40 @@ function RawLog({details, reason}: {details?: TxFailureDetails; reason: string})
     return <chakra.code display="block" mt="6px" fontSize="12px" wordBreak="break-all">{details.rawLog}</chakra.code>;
 }
 
+/**
+ * How much is missing and what to do. The chain's own figure can be tiny (a simulation offers one
+ * micro-unit as its fee), so the amount to top up to is never below the fixed-gas fee.
+ */
+function shortfallText({have, need}: FeeShortfall, fee: StdFee, resolve?: DenomResolver): {token: string; text: string} {
+    const native = getChainNativeAssetDenom();
+    const denom = need?.denom ?? have?.denom ?? native;
+    const unit = resolve?.(denom) ?? (denom === native ? {ticker: 'BZE', decimals: 6} : undefined);
+    const token = unit?.ticker ?? denom;
+    const amount = (micro: string) => (unit ? `${fromMicro(micro, unit.decimals)} ${token}` : `${micro} ${denom}`);
+    const has = have ? `The wallet has ${amount(have.amount)}. ` : '';
+    if (denom !== native) {
+        return {token, text: `${has}Top up ${token}, or choose BZE as the fee token in the settings, then try again.`};
+    }
+    const floor = fee.amount[0].amount;
+    const target = need && Number(need.amount) > Number(floor) ? need.amount : floor;
+    return {token, text: `${has}The fee needs at least about ${amount(target)}. Top up the wallet, then try again.`};
+}
+
 /** What a failure means, by what actually happened. */
-function FailureNotice({msg, failure, reason, details}: {msg: EncodeObject; failure: FailureKind; reason: string; details?: TxFailureDetails}) {
+function FailureNotice({msg, failure, reason, details, fee, resolve}: {
+    msg: EncodeObject; failure: FailureKind; reason: string; details?: TxFailureDetails; fee: StdFee; resolve?: DenomResolver;
+}) {
     switch (failure) {
+        case 'no-funds': {
+            const {token, text} = shortfallText(feeShortfall(details?.rawLog ?? '') ?? {}, fee, resolve);
+            const outcome = details?.stage === 'prepare' ? 'Nothing was signed.' : 'Nothing changed.';
+            return (
+                <Notice status="danger" title={`Not enough ${token} to pay the fee. ${outcome}`}>
+                    <chakra.span display="block">{text}</chakra.span>
+                    <RawLog details={details} reason={reason} />
+                </Notice>
+            );
+        }
         case 'refused':
             return (
                 <Notice status="danger" title="The chain refuses this: nothing was signed.">
@@ -143,7 +176,14 @@ export function ReviewCard({msg, warnings = [], resolve, onCancel, onDone}: Revi
     const gasPrice = useGasPrice();
     const [outcome, setOutcome] = useState<Outcome>({kind: 'idle'});
     const review = reviewMsg(msg, resolve);
-    const fee: StdFee = fixedFee(msg, gasPrice, getChainNativeAssetDenom());
+    const native = getChainNativeAssetDenom();
+    const fee: StdFee = fixedFee(msg, gasPrice, native);
+    const {feeDenom} = useSettings();
+    const {balance, isLoading: balanceLoading} = useBalance(native);
+    // Only a warning: a balance that failed to load also reads as zero, and the simulation decides.
+    const lowBalance = !balanceLoading && feeDenom === native && balance.amount.lt(fee.amount[0].amount)
+        ? shortfallText({have: {amount: balance.amount.toFixed(0), denom: native}}, fee, resolve)
+        : undefined;
 
     const send = async (options: {fee?: StdFee}) => {
         setOutcome({kind: 'signing'});
@@ -196,8 +236,15 @@ export function ReviewCard({msg, warnings = [], resolve, onCancel, onDone}: Revi
             <Box mt="10px">
                 <Notice status="warning">{undoNote(msg)}</Notice>
             </Box>
+            {lowBalance && !busy && !finished && failure !== 'no-funds' && (
+                <Box mt="10px" data-testid="guardian-review-low-balance">
+                    <Notice status="warning" title={`Not enough ${lowBalance.token} to pay the fee.`}>{lowBalance.text}</Notice>
+                </Box>
+            )}
             {outcome.kind === 'failed' && (
-                <Box mt="10px"><FailureNotice msg={msg} failure={outcome.failure} reason={outcome.reason} details={outcome.details} /></Box>
+                <Box mt="10px">
+                    <FailureNotice msg={msg} failure={outcome.failure} reason={outcome.reason} details={outcome.details} fee={fee} resolve={resolve} />
+                </Box>
             )}
             {outcome.kind === 'done' && (
                 <Box mt="10px"><Done txHash={outcome.txHash} proposal={outcome.proposal} /></Box>

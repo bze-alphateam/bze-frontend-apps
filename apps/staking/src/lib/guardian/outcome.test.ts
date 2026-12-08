@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {encodeMsgValue} from "@bze/bze-ui-kit";
-import {classifyFailure, fixedFee, fixedGas, isOutcomeUnknown} from "./outcome";
+import {classifyFailure, feeShortfall, fixedFee, fixedGas, isOutcomeUnknown} from "./outcome";
 import {buildGovProposal, UNDO_MSG} from "./undo";
 
 describe("classifyFailure", () => {
@@ -29,6 +29,34 @@ describe("classifyFailure", () => {
         expect(classifyFailure({stage: "chain", txHash: "H", code: 4, rawLog: "unauthorized"}, "x")).toBe("chain-refused");
         expect(isOutcomeUnknown("unknown")).toBe(true);
         expect(isOutcomeUnknown("chain-refused")).toBe(false);
+    });
+});
+
+describe("a wallet that cannot pay the fee", () => {
+    const LOG = "ABCI query failed (code 2): spendable balance 0ubze is smaller than 20000ubze: insufficient funds: insufficient funds "
+        + "[x/txfeecollector/ante/deduct_fee.go:145] with gas used: '12639'";
+
+    it("is told apart from a refused message and an unreachable node", () => {
+        expect(classifyFailure({stage: "prepare", rawLog: LOG}, "x")).toBe("no-funds");
+        expect(classifyFailure({stage: "prepare", rawLog: "ABCI query failed (code 13): insufficient fee"}, "x")).toBe("no-funds");
+        expect(classifyFailure({stage: "sign", rawLog: "Broadcast failed: insufficient funds"}, "x")).toBe("no-funds");
+        expect(classifyFailure({stage: "chain", txHash: "H", code: 5, rawLog: LOG}, "x")).toBe("no-funds");
+        expect(classifyFailure({stage: "chain", txHash: "H", rawLog: LOG}, "x")).toBe("unknown");
+    });
+
+    it("does not blame the fee for a message that lacks funds, such as a proposal deposit", () => {
+        const log = "ABCI query failed (code 5): failed to execute message; message index: 0: spendable balance 5ubze is smaller than 100ubze: insufficient funds";
+        expect(classifyFailure({stage: "prepare", rawLog: log}, "x")).toBe("refused");
+        expect(feeShortfall(log)).toBeNull();
+    });
+
+    it("reads what the wallet has and what was asked, in any fee token", () => {
+        expect(feeShortfall(LOG)).toEqual({have: {amount: "0", denom: "ubze"}, need: {amount: "20000", denom: "ubze"}});
+        expect(feeShortfall("spendable balance 3factory/bze1abc/utoken is smaller than 9factory/bze1abc/utoken: insufficient funds")?.need)
+            .toEqual({amount: "9", denom: "factory/bze1abc/utoken"});
+        expect(feeShortfall("spendable balance  is smaller than 1ibc/ABC: insufficient funds")).toEqual({need: {amount: "1", denom: "ibc/ABC"}});
+        expect(feeShortfall("insufficient funds")).toEqual({});
+        expect(feeShortfall("Request failed: fetch failed")).toBeNull();
     });
 });
 

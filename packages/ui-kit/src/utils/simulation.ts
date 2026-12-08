@@ -39,3 +39,28 @@ export function buildSimulationTxBytes(
 
     return Tx.encode(tx).finish();
 }
+
+/** The part of the interchainjs query client {@link refusalAwareRpc} needs. */
+export interface AbciQuerier {
+    queryAbci(params: { path: string; data: Uint8Array }): Promise<{ code?: number; log?: string; value: Uint8Array }>;
+}
+
+/**
+ * An rpc for the generated query helpers that throws when the node answers with an error.
+ *
+ * The interchainjs query client's own `request` returns the response value without looking at
+ * its code, so a refused simulation decodes as an empty answer and the chain's reason is lost.
+ * The message keeps interchainjs' "ABCI query failed (code N): <log>" form.
+ */
+export function refusalAwareRpc(client: AbciQuerier) {
+    return {
+        async request(service: string, method: string, data: Uint8Array): Promise<Uint8Array> {
+            const {code, log, value} = await client.queryAbci({path: `/${service}/${method}`, data});
+            if (code) {
+                throw new Error(`ABCI query failed (code ${code}): ${log ?? ''}`);
+            }
+
+            return value;
+        },
+    };
+}
