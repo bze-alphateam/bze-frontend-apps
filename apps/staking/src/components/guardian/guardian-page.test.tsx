@@ -287,6 +287,24 @@ describe("GuardianPage review and signing", () => {
         expect(within(f).getByRole("button", {name: "Simulate and sign again"})).toBeEnabled();
     });
 
+    it("names the fee token the wallet lacks when fees are not paid in BZE", async () => {
+        const rawLog = "ABCI query failed (code 5): spendable balance 2500000ibc/USDC is smaller than 3000000ibc/USDC: insufficient funds";
+        txMock.mockImplementation(async (...args) => {
+            args[1].onFailure("Not enough funds.", {stage: "prepare", rawLog: `${rawLog} ${"y".repeat(600)}`});
+            return false;
+        });
+        const user = await renderForGuardian();
+        const f = form("pause-automation");
+
+        await user.click(within(f).getByRole("button", {name: "Review the pause"}));
+        await user.click(within(f).getByRole("button", {name: "Simulate and sign"}));
+
+        expect(await within(f).findByText("Not enough USDC to pay the fee. Nothing was signed.")).toBeInTheDocument();
+        expect(within(f).getByText("The wallet has 2.5 USDC. Top up USDC, or choose BZE as the fee token in the settings, then try again.")).toBeInTheDocument();
+        const shown = within(f).getByText(/^ABCI query failed/).textContent ?? "";
+        expect(shown).toHaveLength(501);
+    });
+
     it("warns before simulating when the balance does not cover the fee, and still lets it be tried", async () => {
         wallet.ubze = "0";
         const user = await renderForGuardian();

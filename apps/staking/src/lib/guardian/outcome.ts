@@ -30,7 +30,7 @@ const WALLET_REJECTION = /reject|denied|declined|cancel/i;
 
 // A message that fails for lack of funds (a proposal's deposit) is not about the fee.
 const MESSAGE_FAILURE = /failed to execute message/i;
-const COIN = String.raw`(\d+)([a-zA-Z][\w/.-]*)`;
+const COIN = String.raw`(\d+)([a-zA-Z](?:[\w/.-]*\w)?)`;
 const SHORT_BALANCE = new RegExp(String.raw`spendable balance\s+(?:${COIN}\s+)?is smaller than\s+${COIN}`);
 
 export interface FeeShortfall {
@@ -54,12 +54,9 @@ export function feeShortfall(log: string): FeeShortfall | null {
 
 /** Whether the failure is the fee not being paid, at a point where nothing is left on its way. */
 function isUnpaidFee(details: TxFailureDetails): boolean {
-    const log = details.rawLog ?? "";
     // a hash without a code is still on its way, whatever the error says
     if (details.stage === "timeout" || (details.stage === "chain" && details.txHash && details.code === undefined)) return false;
-    if (feeShortfall(log)) return true;
-    // after signing, "insufficient fee" is about the offered amount, not the wallet's balance
-    return details.stage === "prepare" && /insufficient fee/i.test(log) && !MESSAGE_FAILURE.test(log);
+    return feeShortfall(details.rawLog ?? "") !== null;
 }
 
 export function classifyFailure(details: TxFailureDetails | undefined, reason: string): FailureKind {

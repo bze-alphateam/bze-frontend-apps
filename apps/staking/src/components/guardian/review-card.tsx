@@ -76,9 +76,12 @@ function Done({txHash, proposal}: {txHash?: string; proposal?: {id: string; voti
     );
 }
 
+const MAX_LOG_LENGTH = 500;
+
 function RawLog({details, reason}: {details?: TxFailureDetails; reason: string}) {
     if (!details?.rawLog || details.rawLog === reason) return null;
-    return <chakra.code display="block" mt="6px" fontSize="12px" wordBreak="break-all">{details.rawLog}</chakra.code>;
+    const log = details.rawLog.length > MAX_LOG_LENGTH ? `${details.rawLog.slice(0, MAX_LOG_LENGTH)}…` : details.rawLog;
+    return <chakra.code display="block" mt="6px" fontSize="12px" wordBreak="break-all">{log}</chakra.code>;
 }
 
 /**

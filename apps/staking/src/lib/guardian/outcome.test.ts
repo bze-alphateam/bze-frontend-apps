@@ -38,7 +38,8 @@ describe("a wallet that cannot pay the fee", () => {
 
     it("is told apart from a refused message and an unreachable node", () => {
         expect(classifyFailure({stage: "prepare", rawLog: LOG}, "x")).toBe("no-funds");
-        expect(classifyFailure({stage: "prepare", rawLog: "ABCI query failed (code 13): insufficient fee"}, "x")).toBe("no-funds");
+        // a fee amount the chain rejects says nothing about the wallet's balance
+        expect(classifyFailure({stage: "prepare", rawLog: "ABCI query failed (code 13): insufficient fee"}, "x")).toBe("refused");
         expect(classifyFailure({stage: "sign", rawLog: "Broadcast failed: insufficient funds"}, "x")).toBe("no-funds");
         expect(classifyFailure({stage: "chain", txHash: "H", code: 5, rawLog: LOG}, "x")).toBe("no-funds");
         expect(classifyFailure({stage: "chain", txHash: "H", rawLog: LOG}, "x")).toBe("unknown");
@@ -55,6 +56,7 @@ describe("a wallet that cannot pay the fee", () => {
         expect(feeShortfall("spendable balance 3factory/bze1abc/utoken is smaller than 9factory/bze1abc/utoken: insufficient funds")?.need)
             .toEqual({amount: "9", denom: "factory/bze1abc/utoken"});
         expect(feeShortfall("spendable balance  is smaller than 1ibc/ABC: insufficient funds")).toEqual({need: {amount: "1", denom: "ibc/ABC"}});
+        expect(feeShortfall("spendable balance 1ubze is smaller than 2ubze.")?.need).toEqual({amount: "2", denom: "ubze"});
         expect(feeShortfall("insufficient funds")).toEqual({});
         expect(feeShortfall("Request failed: fetch failed")).toBeNull();
     });

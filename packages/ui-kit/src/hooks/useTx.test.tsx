@@ -26,7 +26,6 @@ const { disabledMock, toastMock, signAndBroadcastMock, simulateMock, txFeeParams
     connected: { wallet: undefined as unknown },
     // The node the signing client sends the simulate query to.
     simulationNode: {
-        request: vi.fn(),
         queryAbci: vi.fn(),
     },
     // The node the direct signer reads the account from and broadcasts to.
@@ -344,9 +343,7 @@ describe('useTx simulateFee', () => {
         beforeEach(async () => {
             const { getSimulate } = await vi.importActual<typeof import('@bze/bzejs/cosmos/tx/v1beta1/service.rpc.func')>('@bze/bzejs/cosmos/tx/v1beta1/service.rpc.func')
             simulateMock.mockImplementation(getSimulate)
-            const refused = { code: 5, log: LOG, value: new Uint8Array() }
-            simulationNode.queryAbci.mockResolvedValue(refused)
-            simulationNode.request.mockResolvedValue(refused.value)
+            simulationNode.queryAbci.mockResolvedValue({ code: 5, log: `${LOG} [x/txfeecollector/ante/deduct_fee.go:145] with gas used: '12639'`, value: new Uint8Array() })
         })
 
         it('reports the chain\'s reason with abortOnSimulationError', async () => {
@@ -356,7 +353,19 @@ describe('useTx simulateFee', () => {
             await act(async () => { await result.current.tx([MSG], { abortOnSimulationError: true, onFailure }) })
 
             expect(signAndBroadcastMock).not.toHaveBeenCalled()
-            expect(onFailure).toHaveBeenCalledWith(expect.any(String), { stage: 'prepare', rawLog: REFUSAL })
+            const reason = "You don't have enough funds to pay the transaction fee. Top up your wallet and try again."
+            expect(onFailure).toHaveBeenCalledWith(reason, { stage: 'prepare', rawLog: REFUSAL })
+            expect(toastMock.error).toHaveBeenCalledWith(TxStatus.Failed, reason)
+        })
+
+        it('shows any other refusal without the query wrapper and source location, and cuts a huge log', async () => {
+            simulationNode.queryAbci.mockResolvedValue({ code: 18, log: `${'x'.repeat(600)} [a/b.go:1] with gas used: '9'`, value: new Uint8Array() })
+            const onFailure = vi.fn()
+            const { result } = renderHook(() => useBZETx())
+
+            await act(async () => { await result.current.tx([MSG], { abortOnSimulationError: true, onFailure }) })
+
+            expect(onFailure.mock.calls[0][0]).toBe(`${'x'.repeat(500)}…`)
         })
 
         it('still falls back to the default fee without the option', async () => {
