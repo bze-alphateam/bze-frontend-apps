@@ -5,6 +5,7 @@ import {chakra, Flex} from '@chakra-ui/react';
 import {LuCheck, LuClock, LuInfo, LuTriangleAlert, LuX} from 'react-icons/lu';
 import {getExplorerTxURL, type DaoProposalStatus} from '@bze/bze-ui-kit';
 import type {ActionKind, FlowState} from '@/hooks/useActionFlow';
+import {describeExecutionError} from '@/lib/proposal-timeline';
 
 const SETTLED_TEXT: Partial<Record<DaoProposalStatus, string>> = {
     EXECUTED: 'Settled: the proposal passed and its actions ran.',
@@ -54,7 +55,7 @@ const LinkButton = ({onClick, children, testId}: {onClick: () => void; children:
 );
 
 const Panel = ({tone, icon, eyebrow, title, testId, kind, children}: {tone: Tone; icon: ReactNode; eyebrow: string; title: string; testId: string; kind?: string; children: ReactNode}) => (
-    <chakra.section bg="hg.card" borderWidth="1px" borderColor={TONE[tone].edge} borderRadius="16px" p="22px" display="flex" flexDirection="column" gap="12px" minW="0" data-testid={testId} data-kind={kind} aria-live="polite">
+    <chakra.section bg="hg.card" borderWidth="1px" borderColor={TONE[tone].edge} borderRadius="16px" p="22px" display="flex" flexDirection="column" gap="12px" minW="0" data-testid={testId} data-kind={kind} data-tone={tone} aria-live="polite">
         <Flex gap="12px" align="center">
             <chakra.span boxSize="44px" flex="none" borderRadius="999px" bg={TONE[tone].disc} color={TONE[tone].icon} display="inline-flex" alignItems="center" justifyContent="center" aria-hidden>{icon}</chakra.span>
             <Flex direction="column" gap="2px" minW="0">
@@ -71,11 +72,13 @@ interface Props {
     progress: string;
     /** The proposal's status now: what a settle did. */
     status: DaoProposalStatus;
+    /** BZE Scan's `execution_error` of the proposal, when it has one: why its actions failed. */
+    executionError?: string | null;
     onRecheck: () => void;
 }
 
 /** E7 Transaction states: the panel that takes the dialog's place once something is sent (and stays on the page while it is locked). */
-export const TxPanel = ({state, progress, status, onRecheck}: Props) => {
+export const TxPanel = ({state, progress, status, executionError, onRecheck}: Props) => {
     switch (state.phase) {
         case 'idle':
             return null;
@@ -128,7 +131,20 @@ export const TxPanel = ({state, progress, status, onRecheck}: Props) => {
                     <LinkButton onClick={onRecheck} testId="action-recheck">Check again</LinkButton>
                 </Panel>
             );
-        case 'sent':
+        case 'sent': {
+            // the settle landed, but the actions it ran failed: on chain, yet not a success (a failed retry too)
+            const failed = (state.kind === 'settle' || state.kind === 'vote-settle') && status === 'EXECUTION_FAILED' && state.reread !== 'failed';
+            if (failed) {
+                const why = describeExecutionError(executionError);
+                return (
+                    <Panel tone="warning" icon={<LuTriangleAlert size={22} />} eyebrow="Settled" title="The actions failed" testId="action-sent" kind="execution-failed">
+                        <span>{sentText(state.kind, status, state.batches)}</span>
+                        {why && <span data-testid="execution-failed-reason">{`Last recorded reason: ${why}.`}</span>}
+                        <chakra.span fontSize="13px" color="hg.text.faint">The tally and your ballot are re-read from the chain.</chakra.span>
+                        {state.txHash && <TxLine hash={state.txHash} />}
+                    </Panel>
+                );
+            }
             return (
                 <Panel tone="success" icon={<LuCheck size={22} />} eyebrow="Done" title="Confirmed" testId="action-sent">
                     <span>{sentText(state.kind, status, state.batches)}</span>
@@ -138,6 +154,7 @@ export const TxPanel = ({state, progress, status, onRecheck}: Props) => {
                     {state.txHash && <TxLine hash={state.txHash} />}
                 </Panel>
             );
+        }
         case 'rechecked':
             return (
                 <Panel tone="neutral" icon={<LuX size={22} />} eyebrow="Read again" title="The proposal was read again" testId="action-rechecked">

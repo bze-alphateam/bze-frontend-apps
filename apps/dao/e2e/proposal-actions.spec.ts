@@ -169,7 +169,7 @@ test.describe("settle, retry and mark expired", () => {
         await expect(page.getByTestId("settle-note")).toContainText("This settles it as expired: nothing runs.");
     });
 
-    test("a failed execution inside its retry window is offered as Retry with the last error", async ({page, network}) => {
+    test("a failed execution inside its retry window is offered as Retry with the last error, and a treasury that is still short is said", async ({page, network}) => {
         const base = fixture("dao.proposal.10.json");
         const inAYear = String(Math.floor(Date.now() / 1000) + 365 * 86_400);
         network.use("lcd", {path: base.path, status: 200, body: {...base.body, retry_deadline: inAYear}});
@@ -182,7 +182,9 @@ test.describe("settle, retry and mark expired", () => {
         await expect(page.getByTestId("settle-button")).toHaveText("Retry");
         await page.getByTestId("settle-button").click();
         await expect(page.getByTestId("dialog-settle")).toContainText("Retry the actions of #10");
-        await expect(page.getByTestId("settle-note")).toContainText("empty treasury");
+        // the DAO's treasury holds nothing of the 900,000 BZE the payment sends: warned, never blocked
+        await expect(page.getByTestId("treasury-short")).toContainText("so a retry now fails again and you pay the fee for nothing");
+        await expect(page.getByTestId("settle-note")).not.toContainText("empty treasury");
         await expect(page.getByTestId("execution-error")).toContainText("message failed");
         await expect(page.getByTestId("settle-confirm")).toContainText("Retry now");
     });

@@ -147,6 +147,15 @@ export const liveProposalDeps: ProposalDeps = {
     scan: createDaoProposalScan(browserScanGetter),
     nominations: {getController: getDaoController, getDaoByAddress},
     subDaos: liveSubDaoLookup,
+    async treasury(address) {
+        // read here, not through ui-kit's getAddressBalances, which answers an empty list on a failure:
+        // an unread treasury must stay unknown, never look empty
+        const client = await getRestClient();
+        const {balances, pagination} = await client.cosmos.bank.v1beta1.spendableBalances({address});
+        const next = pagination?.next_key;
+        if (next && next.length > 0) throw new Error('the treasury holds more tokens than one page');
+        return balances.map((c) => ({denom: c.denom, amount: c.amount}));
+    },
 };
 
 /** The chain side of the composer's relations: the DAOs this DAO administers, and the sources it could vote with. */

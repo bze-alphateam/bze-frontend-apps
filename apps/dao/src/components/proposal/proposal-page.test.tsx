@@ -36,7 +36,7 @@ const MSGS: DaoProposalMessage[] = [
 ];
 const PARAMS = {min_expedite_delay: "86400s", execution_window: "1209600s"};
 
-function deps(chain: Partial<ProposalChain> = {}): ProposalDeps {
+function deps(chain: Partial<ProposalChain> = {}, treasury?: ProposalDeps["treasury"]): ProposalDeps {
     const full: ProposalChain = {
         getProposal: vi.fn(async () => ({...RESPONSE, proposal: {...PROPOSAL, msgs: MSGS}})),
         getDao: vi.fn(async (id: string) => (id === "4" ? DAO : id === "12" ? SUB : null)),
@@ -55,7 +55,7 @@ function deps(chain: Partial<ProposalChain> = {}): ProposalDeps {
         detail: vi.fn(async () => ({...SCAN, status: "voting", settled_height: null, executed: null})),
         votes: vi.fn(async () => ({items: [], next_cursor: null, weight_denom: null, total: 0, option_counts: {yes: 0, no: 0, abstain: 0}})),
     };
-    return {chain: full, scan};
+    return {chain: full, scan, ...(treasury ? {treasury} : {})};
 }
 
 const renderPage = (d: ProposalDeps) =>
@@ -126,5 +126,42 @@ describe("ProposalPage", () => {
         renderPage(deps({getJoinHeight: vi.fn(async () => "99"), getVotingPower: vi.fn(async () => ({current: "12000000", proposals: [{proposal_id: "7", eligible_weight: "12000000", shares: [{source: "sr/000000000017", amount: "12000000"}]}]}))}));
         expect(await screen.findByTestId("vote-weight-note")).toHaveTextContent(/Your vote counts for\s*12/);
         expect(screen.queryByTestId("not-counted")).toBeNull();
+    });
+
+    describe("the treasury before a settle", () => {
+        const ended = {getProposal: vi.fn(async () => ({...RESPONSE, voting_ended: true, proposal: {...PROPOSAL, msgs: MSGS}}))};
+
+        it("reads the DAO's balances and warns in the banner when they cannot pay the actions, with the retry deadline", async () => {
+            const treasury = vi.fn(async () => [{denom: "ubze", amount: "20000000"}]);
+            renderPage(deps(ended, treasury));
+            const notice = await screen.findByTestId("treasury-short");
+            expect(treasury).toHaveBeenCalledWith(DAO_ADDRESS);
+            expect(within(screen.getByTestId("settle-banner")).getByTestId("treasury-short")).toBe(notice);
+            // voting end (30 Oct 2026 11:20 UTC) + the 14-day execution window
+            expect(notice).toHaveTextContent("The treasury holds 20 BZE and this proposal pays 50 BZE. Settling now records the result, but the payment fails. It can be retried until 13 Nov 2026, 11:20 UTC once the treasury has the funds.");
+        });
+
+        it("says nothing when the treasury covers the actions", async () => {
+            const treasury = vi.fn(async () => [{denom: "ubze", amount: "50000000"}]);
+            renderPage(deps(ended, treasury));
+            await screen.findByTestId("settle-banner");
+            await waitFor(() => expect(treasury).toHaveBeenCalled());
+            expect(screen.queryByTestId("treasury-short")).toBeNull();
+        });
+
+        it("a balance that cannot be read makes no claim", async () => {
+            const treasury = vi.fn(async () => { throw new Error("node down"); });
+            renderPage(deps(ended, treasury));
+            await screen.findByTestId("settle-banner");
+            await waitFor(() => expect(treasury).toHaveBeenCalled());
+            expect(screen.queryByTestId("treasury-short")).toBeNull();
+        });
+
+        it("is not read while the proposal is still voting", async () => {
+            const treasury = vi.fn(async () => []);
+            renderPage(deps({}, treasury));
+            await screen.findByTestId("proposal-main");
+            expect(treasury).not.toHaveBeenCalled();
+        });
     });
 });

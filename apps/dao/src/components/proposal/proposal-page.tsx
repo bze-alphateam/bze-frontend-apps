@@ -19,9 +19,11 @@ import {shortAddress} from '@/lib/format';
 import {daoIdsOf, describeMessages} from '@/lib/proposal-describe';
 import {loadDaoRefs, loadMyVote, type ProposalDeps, type ProposalPageData} from '@/lib/proposal-loader';
 import {loadStaleAccepts, RETRY_OFF, staleRetryText, type StaleAccept} from '@/lib/proposal-accept';
-import {proposalFingerprint} from '@/lib/proposal-actions';
+import {proposalFingerprint, settleKind} from '@/lib/proposal-actions';
 import {findCreatedSubDaos, proposalSubDaos} from '@/lib/sub-dao-created';
-import {headerClock, pagePill} from '@/lib/proposal-view';
+import {deadlineOf, headerClock, pagePill} from '@/lib/proposal-view';
+import {retryUntil} from '@/lib/proposal-timeline';
+import {checkTreasury, treasuryWarnings} from '@/lib/treasury-check';
 import {useProposalActions, type ProposalActions} from './actions-slot';
 import {ProposalDialogs} from './dialogs';
 import {StateArea} from './state-card';
@@ -132,6 +134,18 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
     const noRetry = firstStale ? staleRetryText(daoOf(firstStale)?.name ?? 'the DAO', staleAccepts.get(firstStale)!) : '';
     const proposalActions = useProposalActions({deps, data, wallet, nowMs, mine, refresh, fingerprint: () => proposalFingerprint(peek()?.model), retryOff: noRetry ? RETRY_OFF : undefined});
     const live: ProposalActions | null = DAO_FEATURES.proposalActions ? proposalActions : null;
+    // what the actions take from the treasury, against what it holds now: read only when a settle or a retry is next
+    const kind = settleKind(model, nowMs);
+    const readTreasury = deps.treasury;
+    const treasuryAddress = readTreasury && dao?.address && model.msgs.length > 0 && kind !== null && kind !== 'expire' ? dao.address : null;
+    const treasury = useAsync(treasuryAddress ? `${model.id}:treasury:${treasuryAddress}:${model.status}:${version}` : null, () => readTreasury!(treasuryAddress!));
+    const params = data.params.ok ? data.params.value : null;
+    const warnings = treasuryWarnings(
+        checkTreasury({msgs: model.msgs, daoAddress: dao?.address ?? null, treasury: treasuryAddress && treasury.data && !treasury.error ? treasury.data : null, params}),
+        coins.exact,
+        // a failed execution has the chain's deadline; before the settle it is voting end + the execution window
+        deadlineOf(model.retryDeadline ?? (kind === 'settle' ? retryUntil(model, params) : null)),
+    );
     const nameOf = (a: string) => (a === dao?.address ? dao.name : undefined);
     const memberCount = model.daoType === 'DAO_TYPE_STATIC_LIST' && dao ? dao.members.length : null;
     // the SubDAOs it creates: once they ran, their ids are read back to link them
@@ -158,7 +172,7 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
             )}
             <Flex direction={{base: 'column', md: 'row'}} wrap={{md: 'wrap'}} gap={{base: '16px', md: '24px'}} align={{md: 'flex-start'}} data-testid="proposal-columns">
                 <Flex display={{base: 'contents', md: 'flex'}} direction="column" gap="20px" flex={{md: '999 1 560px'}} minW="0" data-testid="proposal-main">
-                    <Slot order={0}><StateArea actions={live} model={model} nowMs={nowMs} formatCoin={coins.format} noRetry={noRetry} /></Slot>
+                    <Slot order={0}><StateArea actions={live} model={model} nowMs={nowMs} formatCoin={coins.format} noRetry={noRetry} treasuryWarnings={warnings} /></Slot>
                     {model.summary && (
                         <Slot order={4}>
                             <Card id="summary" title="Summary" testId="summary-panel">
@@ -182,7 +196,7 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
                     <Slot order={6}><MoneyPanel data={data} formatCoin={coins.format} /></Slot>
                 </Flex>
             </Flex>
-            {live && <ProposalDialogs actions={live} model={model} effects={actionEffects(actions, {formatCoin: coins.format, nameOf, daoOf})} mine={mine} formatWeight={formatWeight} formatCoin={coins.format} />}
+            {live && <ProposalDialogs actions={live} model={model} effects={actionEffects(actions, {formatCoin: coins.format, nameOf, daoOf})} mine={mine} formatWeight={formatWeight} formatCoin={coins.format} treasuryWarnings={warnings} />}
         </Flex>
     );
 };
