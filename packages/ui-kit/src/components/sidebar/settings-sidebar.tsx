@@ -200,7 +200,7 @@ export const SettingsSidebarContent = () => {
                 <DrawerSectionTitle>Fee Token Preference</DrawerSectionTitle>
                 {fieldLabel('Preferred Fee Token')}
                 <CoinPicker
-                    value={preferredFeeDenom ?? ''}
+                    value={feeTokensLoading ? '' : preferredFeeDenom ?? ''}
                     onChange={handleFeeTokenChange}
                     options={feeTokenOptions}
                     compare={null}

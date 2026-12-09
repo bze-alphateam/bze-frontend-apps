@@ -64,7 +64,7 @@ const AssetHeader = ({ asset }: { asset: Asset }) => {
                         <Flex align="center" gap="8px" wrap="wrap">
                             <chakra.h1 m="0" fontSize="26px" fontWeight="800" letterSpacing="-0.01em">{asset.name}</chakra.h1>
                             <KindTag>{asset.type.toUpperCase()}</KindTag>
-                            {asset.verified && (<VerifiedBadge/>)}
+                            {asset.verified && (<VerifiedBadge asset={asset}/>)}
                             {asset.halted && (<HaltedBadge/>)}
                         </Flex>
                         <chakra.span color="hg.text.faint" fontSize="14px">{asset.ticker}</chakra.span>

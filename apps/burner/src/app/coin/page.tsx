@@ -353,7 +353,7 @@ function CoinDetailContent() {
                         <Flex align="center" gap="10px" wrap="wrap">
                             <chakra.h1 m="0" textStyle="pageTitle" fontSize={{base: '28px', md: '36px'}} overflowWrap="anywhere">{asset.ticker}</chakra.h1>
                             {asset.verified && (
-                                <VerifiedBadge/>
+                                <VerifiedBadge asset={asset}/>
                             )}
                         </Flex>
                         <chakra.span fontSize="15px" color="hg.text.secondary">{asset.name}</chakra.span>

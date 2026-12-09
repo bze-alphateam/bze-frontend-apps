@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ChakraProvider } from '@chakra-ui/react'
 
 const { state, configsMock } = vi.hoisted(() => ({
-    state: { preferredFeeDenom: 'ubze' as string | undefined },
+    state: { preferredFeeDenom: 'ubze' as string | undefined, feeTokensLoading: false },
     configsMock: vi.fn(),
 }))
 
@@ -17,7 +17,7 @@ vi.mock('../../hooks/useDenomConfigs', () => ({ useDenomConfigs: (d: string[]) =
 vi.mock('../../hooks/useFeeTokens', () => {
     const tok = (denom: string, ticker: string) => ({ denom, ticker, name: ticker })
     const feeTokens = [tok('ubze', 'BZE'), tok('factory/a/surch', 'SURCH'), tok('factory/a/xfer', 'XFER'), tok('factory/a/both', 'BOTH'), tok('factory/a/none', 'NONE'), tok('factory/a/old', 'OLD'), tok('factory/a/tiny', 'TINY')]
-    return { useFeeTokens: () => ({ feeTokens, isLoading: false }) }
+    return { useFeeTokens: () => (state.feeTokensLoading ? { feeTokens: [], isLoading: true } : { feeTokens, isLoading: false }) }
 })
 vi.mock('../../hooks/useSettings', () => {
     // one settings object per stored denom, like the real hook: a new object on every render would reset the form
@@ -94,6 +94,18 @@ describe('SettingsSidebarContent fee token notes', () => {
         fireEvent.click(screen.getByTestId('fee-token-picker-option-factory/a/xfer'))
         expect(screen.queryByTestId('fee-token-picker-list')).toBeNull()
         expect(screen.getByText('App fees paid in XFER cost 1% more.')).toBeTruthy()
+    })
+
+    it('while the fee tokens load, shows the default text and is disabled, never a raw denom', async () => {
+        state.feeTokensLoading = true
+        try {
+            await renderDrawer('ubze', ALL)
+            const trigger = screen.getByTestId('fee-token-picker')
+            expect(trigger.textContent).toBe('Native Token (default)')
+            expect(trigger).toHaveProperty('disabled', true)
+        } finally {
+            state.feeTokensLoading = false
+        }
     })
 
     it('explains a surcharge token whose fees go to the community', async () => {

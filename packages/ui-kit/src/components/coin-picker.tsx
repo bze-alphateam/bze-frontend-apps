@@ -160,6 +160,11 @@ export const CoinPicker = ({
         close();
     };
 
+    // Without a search box nothing in the popover takes focus: move it to the list so the arrows, Enter and Escape work
+    useEffect(() => {
+        if (open && mode === 'popover' && !searchOn) list.current?.focus();
+    }, [open, mode, searchOn]);
+
     // a click anywhere else closes the popover (the sheet has its own backdrop)
     useEffect(() => {
         if (!open || mode !== 'popover') return;

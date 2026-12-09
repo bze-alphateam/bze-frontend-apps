@@ -9,7 +9,7 @@ import {
     LuLink,
     LuSearch,
 } from 'react-icons/lu'
-import {AppIconButton, Asset, ASSET_TYPE_FACTORY, ASSET_TYPE_IBC, ASSET_TYPE_NATIVE, useAssets, useAssetPrice, formatUsdAmount, HighlightText, TokenLogo, useToast, HaltedBadge, getExplorerTokenURL, PageContainer, HgCard, Shimmer, VerifiedBadge, Notice, VERIFIED_TITLE, VERIFIED_EXPLANATION} from "@bze/bze-ui-kit";
+import {AppIconButton, Asset, ASSET_TYPE_FACTORY, ASSET_TYPE_IBC, ASSET_TYPE_NATIVE, useAssets, useAssetPrice, formatUsdAmount, HighlightText, TokenLogo, useToast, HaltedBadge, getExplorerTokenURL, PageContainer, HgCard, Shimmer, VerifiedBadge, Notice, VERIFIED_TITLE, VERIFIED_SUMMARY} from "@bze/bze-ui-kit";
 import {AssetDetails} from "@/components/ui/assets/asset-details";
 import {assetPagePath} from "@/hooks/useNavigation";
 import {sortAssetsForDirectory, filterAssetsBySearch} from "@/lib/asset-list";
@@ -82,7 +82,7 @@ function AssetItem({ asset, isExpanded, toggleExpanded }: { asset: Asset, isExpa
                     <Flex align="center" gap="8px" wrap="wrap">
                         <chakra.strong fontSize="15px">{asset.name}</chakra.strong>
                         <KindTag>{asset.type.toUpperCase()}</KindTag>
-                        {asset.verified && (<VerifiedBadge/>)}
+                        {asset.verified && (<VerifiedBadge asset={asset}/>)}
                         {asset.halted && (<HaltedBadge/>)}
                     </Flex>
                     <chakra.span color="hg.text.faint" fontSize="13px">{asset.ticker}</chakra.span>
@@ -191,7 +191,7 @@ export default function AssetsPage() {
                     </Grid>
 
                     {/* What the Verified badge means (and what it does not) */}
-                    <Notice status="info" title={VERIFIED_TITLE}>{VERIFIED_EXPLANATION}</Notice>
+                    <Notice status="info" title={VERIFIED_TITLE}>{VERIFIED_SUMMARY}</Notice>
 
                     {/* Search */}
                     <InputGroup startElement={<LuSearch size={16}/>} w="500px" maxW="100%">
