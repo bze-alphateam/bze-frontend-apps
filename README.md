@@ -329,6 +329,12 @@ image for that commit, so rollback tags come from the target's own release histo
   `https://communities.getbze.com`, so the testnet `build.env` must set its own origin.
   Testnet builds (`NEXT_PUBLIC_CHAIN_IS_TESTNET=true`) also ask search engines not to
   index them.
+- **Share image version (every app, nothing to set):** `next.config.ts` hashes
+  `public/images/og-image.png` at build time (`shareImageVersion` from
+  `@bze/bze-ui-kit/server`) and inlines it as `NEXT_PUBLIC_OG_IMAGE_VERSION`; the layout
+  serves `og:image` / `twitter:image` as `/images/og-image.png?v=<hash>`. Link previews
+  (Discord, X, Telegram) cache the image by URL, so replacing the file is enough to show the
+  new one. Each app's `share-image.test.ts` (communities: `site-head.test.ts`) checks it.
 
 ### Build locally (what CI does)
 

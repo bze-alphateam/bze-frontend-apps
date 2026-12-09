@@ -2,6 +2,7 @@ import type {Metadata, Viewport} from "next";
 import {Inter, JetBrains_Mono} from "next/font/google"
 
 import {Providers} from "./providers";
+import {SHARE_IMAGE} from "@/lib/share-image";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -37,20 +38,13 @@ export const metadata: Metadata = {
     url: "/",
     title: "DAOs | BeeZee DAO",
     description: DESCRIPTION,
-    images: [
-      {
-        url: "/images/og-image.png",
-        width: 1200,
-        height: 630,
-        alt: "BeeZee DAO logo, dao.getbze.com",
-      },
-    ],
+    images: [SHARE_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
     title: "DAOs | BeeZee DAO",
     description: DESCRIPTION,
-    images: ["/images/og-image.png"],
+    images: [SHARE_IMAGE.url],
   },
 };
 
