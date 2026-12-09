@@ -149,14 +149,15 @@ export async function refreshProposal(deps: ProposalDeps, data: ProposalPageData
 export async function reloadProposalAfterTx(deps: ProposalDeps, data: ProposalPageData): Promise<ProposalPageData | null> {
     if (data.model.archived) return data;
     const resp = await deps.chain.getProposal(data.model.id);
-    return resp ? mergeChainAnswer(deps, data, resp) : null;
+    // a transaction can change what only Scan knows without changing the status (a retry that fails again)
+    return resp ? mergeChainAnswer(deps, data, resp, true) : null;
 }
 
-async function mergeChainAnswer(deps: ProposalDeps, data: ProposalPageData, resp: DaoProposalResponse): Promise<ProposalPageData> {
+async function mergeChainAnswer(deps: ProposalDeps, data: ProposalPageData, resp: DaoProposalResponse, rereadScan = false): Promise<ProposalPageData> {
     const dao = data.dao.ok ? data.dao.value : null;
     // a status change (settled, executed, cancelled…) brings facts only Scan has: read them again
     let {scanDetail, scanFailed} = data;
-    if (resp.proposal.status !== data.model.status) {
+    if (rereadScan || resp.proposal.status !== data.model.status) {
         const fresh = await settle(() => deps.scan.detail(data.model.id));
         if (fresh.ok) {
             scanDetail = fresh.value;

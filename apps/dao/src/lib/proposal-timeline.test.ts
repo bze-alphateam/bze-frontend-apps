@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {buildTimeline, describeExecutionError, retryUntil} from "./proposal-timeline";
-import type {ScanOutcome} from "./proposal-model";
+import type {ScanOutcome, SettleAttempt} from "./proposal-model";
 
 const NOW = Date.parse("2026-11-01T00:00:00Z");
 const params = {min_expedite_delay: "86400s"};
@@ -110,6 +110,94 @@ describe("buildTimeline", () => {
 
     it("without Scan only the chain's steps are shown", () => {
         expect(kinds(buildTimeline({...base, status: "REJECTED"}, params, NOW))).toEqual(["submitted", "voting-end"]);
+    });
+});
+
+describe("buildTimeline with every settle from Scan", () => {
+    const ended = {...base, votingEnd: "2026-10-31T10:00:00.000Z", msgs: [{"@type": "/cosmos.bank.v1beta1.MsgSend"}]};
+    const attempt = (over: Partial<SettleAttempt>): SettleAttempt => ({
+        height: 4555797, txHash: "9C8C", time: "2026-10-31T10:05:00Z", status: "EXECUTED", executed: true, executionError: null, expeditedEarly: false, ...over,
+    });
+    const steps = (items: ReturnType<typeof buildTimeline>) => items.slice(2).map(({kind, label, height, time, txHash, detail}) => ({kind, label, height, time, txHash, detail}));
+
+    it("a single settle that executed: settled and executed at its block, with its time and transaction", () => {
+        const items = buildTimeline({...ended, status: "EXECUTED", outcome: outcome({settledHeight: 4555797, executed: true, settles: [attempt({})]})}, params, NOW);
+        expect(kinds(items)).toEqual(["submitted", "voting-end", "settled", "executed"]);
+        expect(steps(items)).toEqual([
+            {kind: "settled", label: "Settled", height: 4555797, time: "2026-10-31T10:05:00Z", txHash: "9C8C", detail: ""},
+            {kind: "executed", label: "Actions executed", height: 4555797, time: "2026-10-31T10:05:00Z", txHash: "9C8C", detail: ""},
+        ]);
+    });
+
+    it("a failed settle then a successful retry: the first settle keeps its block, the retry gets its own", () => {
+        const settles = [
+            attempt({status: "EXECUTION_FAILED", executed: false, executionError: "message failed: insufficient funds"}),
+            attempt({height: 4555821, txHash: null, time: "2026-10-31T10:07:00Z"}),
+        ];
+        const items = buildTimeline({...ended, status: "EXECUTED", outcome: outcome({settledHeight: 4555821, executed: true, settles})}, params, NOW);
+        expect(kinds(items)).toEqual(["submitted", "voting-end", "settled", "failed", "retried"]);
+        expect(steps(items)).toEqual([
+            {kind: "settled", label: "Settled", height: 4555797, time: "2026-10-31T10:05:00Z", txHash: "9C8C", detail: ""},
+            {
+                kind: "failed", label: "Execution failed", height: 4555797, time: "2026-10-31T10:05:00Z", txHash: "9C8C",
+                detail: "Reason: a message failed (for example a spend from an empty treasury) (message failed).",
+            },
+            {kind: "retried", label: "Retried: actions executed", height: 4555821, time: "2026-10-31T10:07:00Z", txHash: null, detail: ""},
+        ]);
+    });
+
+    it("a failed settle, a failed retry, then an expiry", () => {
+        const settles = [
+            attempt({status: "EXECUTION_FAILED", executed: false, executionError: "message failed"}),
+            attempt({height: 4555821, time: "2026-10-31T10:07:00Z", status: "EXECUTION_FAILED", executed: false, executionError: "something new"}),
+            attempt({height: 4600000, time: "2026-11-01T00:00:00Z", status: "EXPIRED", executed: null}),
+        ];
+        const items = buildTimeline({...ended, status: "EXPIRED", outcome: outcome({settledHeight: 4600000, executionError: "something new", settles})}, params, NOW);
+        expect(kinds(items)).toEqual(["submitted", "voting-end", "settled", "failed", "retried", "expired"]);
+        expect(items[4]).toMatchObject({label: "Retried: failed again", height: 4555821, detail: "Reason: something new."});
+        expect(items[5]).toMatchObject({label: "Expired", height: 4600000, time: "2026-11-01T00:00:00Z", detail: "Settled after the retry deadline: nothing ran."});
+    });
+
+    it("a failed settle and a failed retry still inside the window: the retry deadline comes after them", () => {
+        const settles = [
+            attempt({status: "EXECUTION_FAILED", executed: false, executionError: "message failed"}),
+            attempt({height: 4555821, status: "EXECUTION_FAILED", executed: false, executionError: "message failed"}),
+        ];
+        const items = buildTimeline({...ended, status: "EXECUTION_FAILED", retryDeadline: "2026-11-16T10:00:00.000Z", outcome: outcome({settledHeight: 4555821, settles})}, params, NOW);
+        expect(kinds(items)).toEqual(["submitted", "voting-end", "settled", "failed", "retried", "retry"]);
+    });
+
+    it("an expedited early settle reads as settled early", () => {
+        const items = buildTimeline({...base, status: "EXECUTED", expedited: true, outcome: outcome({settledHeight: 1500, expeditedEarly: true, settles: [attempt({height: 1500, expeditedEarly: true})]})}, null, NOW);
+        expect(kinds(items)).toEqual(["submitted", "voting-end", "settled", "executed"]);
+        expect(items[1].label).toBe("Planned voting end (not reached)");
+        expect(items[2]).toMatchObject({label: "Settled early", height: 1500, time: "2026-10-31T10:05:00Z"});
+    });
+
+    it("the chain says executed while Scan has only indexed the failed settle: the retry is said, without a block", () => {
+        const settles = [attempt({status: "EXECUTION_FAILED", executed: false, executionError: "message failed"})];
+        const items = buildTimeline({...ended, status: "EXECUTED", outcome: outcome({settledHeight: 4555797, settles})}, params, NOW);
+        expect(kinds(items)).toEqual(["submitted", "voting-end", "settled", "failed", "retried"]);
+        expect(items.at(-1)).toMatchObject({label: "Retried: actions executed", height: null, time: null});
+        const expired = buildTimeline({...ended, status: "EXPIRED", outcome: outcome({settledHeight: 4555797, settles})}, params, NOW);
+        expect(expired.at(-1)).toMatchObject({kind: "expired", label: "Expired", height: null});
+    });
+
+    it("a rejected settle says nothing ran; a retry of a status this app does not know is a plain settle", () => {
+        const rejected = buildTimeline({...ended, status: "REJECTED", outcome: outcome({settledHeight: 4555797, settles: [attempt({status: "REJECTED", executed: null})]})}, params, NOW);
+        expect(kinds(rejected)).toEqual(["submitted", "voting-end", "settled"]);
+        expect(rejected[2].detail).toBe("Rejected: nothing ran.");
+        const unknown = buildTimeline({...ended, status: "EXECUTION_FAILED", outcome: outcome({settles: [attempt({status: "EXECUTION_FAILED"}), attempt({height: 4555821, status: null})]})}, params, NOW);
+        expect(unknown.at(-1)).toMatchObject({kind: "retried", label: "Settled", height: 4555821});
+    });
+
+    it("a Scan answer without settles, or with none, gives today's timeline", () => {
+        const failed = {...ended, status: "EXECUTION_FAILED" as const, retryDeadline: "2026-11-16T10:00:00.000Z"};
+        const old = buildTimeline({...failed, outcome: outcome({settledHeight: 2000, executionError: "message failed"})}, params, NOW);
+        expect(kinds(old)).toEqual(["submitted", "voting-end", "settled", "failed", "retry"]);
+        expect(old[2]).toMatchObject({label: "Settled", height: 2000, time: null});
+        expect(old[3]).toMatchObject({label: "Execution failed", height: 2000, time: null});
+        expect(buildTimeline({...failed, outcome: outcome({settledHeight: 2000, executionError: "message failed", settles: []})}, params, NOW)).toEqual(old);
     });
 });
 

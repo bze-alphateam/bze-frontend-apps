@@ -1,5 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {configFromScan, modelFromChain, modelFromScan, rowFromChain, rowFromScan, statusFromScan} from "./proposal-model";
+import {buildTimeline} from "./proposal-timeline";
 import {CONFIG, PROPOSAL, RESPONSE, SCAN} from "@/test/proposal-fixtures";
 
 describe("statusFromScan", () => {
@@ -32,6 +33,38 @@ describe("modelFromChain", () => {
         const model = modelFromChain(RESPONSE, SCAN, null, null);
         expect(model.daoName).toBe("Stakers club");
         expect(model.outcome).toMatchObject({settledHeight: 2000, executed: true, depositRefunded: true, votesCount: 2});
+    });
+});
+
+describe("the settles Scan lists", () => {
+    const row = {height: 4555797, tx_hash: "9C8C", time: "2026-12-01T09:00:00Z", status: "execution_failed", executed: false, execution_error: "message failed", expedited_early: false};
+
+    it("reads each settle oldest first, with the chain's status names", () => {
+        const settles = [
+            row,
+            {...row, height: 4555821, tx_hash: null, time: "2026-12-01T09:02:00Z", status: "executed", executed: true, execution_error: null},
+            {...row, height: 4555900, status: "expired", executed: null, execution_error: null, expedited_early: true},
+            {...row, height: 4556000, status: "something_new"},
+        ];
+        expect(modelFromChain(RESPONSE, {...SCAN, settles}, null, null).outcome?.settles).toEqual([
+            {height: 4555797, txHash: "9C8C", time: "2026-12-01T09:00:00Z", status: "EXECUTION_FAILED", executed: false, executionError: "message failed", expeditedEarly: false},
+            {height: 4555821, txHash: null, time: "2026-12-01T09:02:00Z", status: "EXECUTED", executed: true, executionError: null, expeditedEarly: false},
+            {height: 4555900, txHash: "9C8C", time: "2026-12-01T09:00:00Z", status: "EXPIRED", executed: null, executionError: null, expeditedEarly: true},
+            {height: 4556000, txHash: "9C8C", time: "2026-12-01T09:00:00Z", status: null, executed: false, executionError: "message failed", expeditedEarly: false},
+        ]);
+    });
+
+    it("a status that only looks like an object member is unknown too, so the retry reads as a plain settle", () => {
+        const settles = [row, {...row, height: 4555821, status: "constructor"}, {...row, height: 4555822, status: "toString"}];
+        const model = modelFromChain(RESPONSE, {...SCAN, settles}, null, null);
+        expect(model.outcome?.settles?.map((s) => s.status)).toEqual(["EXECUTION_FAILED", null, null]);
+        expect(buildTimeline(model, null, Date.parse("2026-11-01T00:00:00Z")).filter((i) => i.kind === "retried").map((i) => i.label)).toEqual(["Settled", "Settled"]);
+    });
+
+    it("none when the proposal was never settled, or Scan is too old to send them", () => {
+        expect(modelFromChain(RESPONSE, {...SCAN, settles: []}, null, null).outcome?.settles).toEqual([]);
+        expect(modelFromChain(RESPONSE, SCAN, null, null).outcome?.settles).toEqual([]);
+        expect(modelFromScan({...SCAN, settles: null})!.outcome?.settles).toEqual([]);
     });
 });
 

@@ -37,6 +37,23 @@ export interface ScanProposalChecks {
     expedite: {quorum_met: boolean; yes_met: boolean; passes: boolean} | null;
 }
 
+/**
+ * One settle of a proposal (cancels are not settles). A proposal whose actions failed can be settled again
+ * (a retry), so it can have several; Scan lists them oldest first.
+ */
+export interface ScanProposalSettle {
+    height: number;
+    /** Null for a settle that governance ran at block level. */
+    tx_hash: string | null;
+    time: string;
+    /** `rejected`, `executed`, `execution_failed` or `expired`. */
+    status: string;
+    /** Null when nothing ran (rejected, expired). */
+    executed: boolean | null;
+    execution_error: string | null;
+    expedited_early: boolean;
+}
+
 export interface ScanProposalDetail extends ScanProposalSummary {
     dao: {id: number; name: string; type: string} | null;
     summary: string | null;
@@ -59,6 +76,8 @@ export interface ScanProposalDetail extends ScanProposalSummary {
     votes_count: number;
     weight_denom: ScanWeightDenom | null;
     checks: ScanProposalChecks | null;
+    /** Every settle, oldest first (`[]` before the first); an older Scan does not send it. */
+    settles?: ScanProposalSettle[] | null;
 }
 
 export interface ScanVote {

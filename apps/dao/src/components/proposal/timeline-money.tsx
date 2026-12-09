@@ -38,13 +38,14 @@ export const TimelinePanel = ({data, nowMs, proposerName}: {data: ProposalPageDa
         <Card id="timeline" title="Timeline" testId="timeline-panel">
             <chakra.ol m="0" p="0" listStyleType="none">
                 {items.map((item, i) => {
-                    const href = item.height ? (item.kind === 'submitted' && model.outcome?.submitTxHash ? getExplorerTxURL(model.outcome.submitTxHash) : getExplorerBlockURL(item.height)) : null;
+                    const tx = item.kind === 'submitted' ? model.outcome?.submitTxHash : item.txHash;
+                    const href = item.height ? (tx ? getExplorerTxURL(tx) : getExplorerBlockURL(item.height)) : null;
                     const dot: Dot = !item.upcoming ? 'done' : i === firstUpcoming ? 'next' : 'later';
                     const label = item.kind === 'submitted' ? `Submitted${model.expedited ? ' (expedited)' : ''} by ${proposer}` : item.label;
                     const line = lineOf(item, model.votingEnded, nowMs);
                     const last = i === items.length - 1;
                     return (
-                        <chakra.li key={item.kind} position="relative" display="flex" gap="14px" pb={last ? '0' : '14px'} data-testid="timeline-item" data-kind={item.kind} data-dot={dot}>
+                        <chakra.li key={`${item.kind}-${i}`} position="relative" display="flex" gap="14px" pb={last ? '0' : '14px'} data-testid="timeline-item" data-kind={item.kind} data-dot={dot}>
                             {!last && <chakra.span aria-hidden position="absolute" left="6px" top="18px" bottom="-2px" w="2px" bg="hg.divider" />}
                             <chakra.span aria-hidden position="relative" boxSize="14px" flex="none" mt="3px" borderRadius="999px" bg={DOT[dot].bg} borderWidth="2px" borderColor={DOT[dot].border} />
                             <Flex direction="column" gap="2px" minW="0">

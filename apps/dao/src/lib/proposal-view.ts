@@ -1,4 +1,4 @@
-import type {ProposalModel} from './proposal-model';
+import type {ProposalModel, SettleAttempt} from './proposal-model';
 import {settleKind} from './proposal-actions';
 import {describeExecutionError} from './proposal-timeline';
 import type {TallyView} from './proposal-tally';
@@ -122,6 +122,20 @@ const FINISHED_WORD: Record<ProposalModel['status'], string> = {
     VOTING: 'voting', EXECUTED: 'executed', EXECUTION_FAILED: 'execution failed', REJECTED: 'rejected', EXPIRED: 'expired', CANCELLED: 'cancelled',
 };
 
+const blockOf = (height: number) => height.toLocaleString('en-US');
+
+/** How the last of several settles ended, after the first counted the votes: "actions ran on retry at 4,555,821". */
+function endingOf(last: SettleAttempt): string {
+    switch (last.status) {
+        case 'EXECUTED':
+            return `actions ran on retry at ${blockOf(last.height)}`;
+        case 'EXPIRED':
+            return `expired at block ${blockOf(last.height)}`;
+        default:
+            return `last settled at block ${blockOf(last.height)}`;
+    }
+}
+
 const actionsCount = (n: number) => `${n} ${n === 1 ? 'action' : 'actions'}`;
 
 /** "41 % turnout, 64 % yes" from the bars; empty without them. */
@@ -189,13 +203,17 @@ export function stateCard(
     if (p.status === 'VOTING') return null;
 
     const parts: string[] = [];
-    const settled = p.outcome?.settledHeight;
-    const at = settled ? `Settled at block ${settled.toLocaleString('en-US')}` : 'Settled';
+    // the votes were counted at the first settle; Scan's `settledHeight` is the latest one
+    const settles = p.outcome?.settles ?? [];
+    const settled = settles[0]?.height ?? p.outcome?.settledHeight;
+    const at = settled ? `Settled at block ${blockOf(settled)}` : 'Settled';
+    const ending = settles.length > 1 ? endingOf(settles[settles.length - 1]) : '';
     const quorum = view?.bars.find((b) => b.id === 'quorum');
     const yes = view?.bars.find((b) => b.id === 'threshold');
     if (p.status === 'EXECUTED' || p.status === 'EXPIRED') {
         const numbers = turnoutAndYes(view);
-        if (p.status === 'EXECUTED') parts.push(`${[at, numbers.replace(', ', ' · ')].filter(Boolean).join(' · ')}.`);
+        if (p.status === 'EXECUTED') parts.push(`${[at, ending, numbers.replace(', ', ' · ')].filter(Boolean).join(' · ')}.`);
+        if (p.status === 'EXPIRED' && settles.length > 0) parts.push(`${[at, ending].filter(Boolean).join(' · ')}.`);
         parts.push(p.status === 'EXPIRED'
             ? `It passed, but ${n === 1 ? 'its action' : 'its actions'} kept failing until the retry deadline. Nothing ran.`
             : n === 0 ? 'It passed; it had no actions to run.' : n === 1 ? 'Its action ran.' : 'Its actions ran.');

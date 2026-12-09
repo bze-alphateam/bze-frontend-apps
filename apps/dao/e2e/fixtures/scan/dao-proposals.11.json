@@ -85,6 +85,17 @@
       "symbol": "BZE",
       "exponent": 6
     },
-    "checks": null
+    "checks": null,
+    "settles": [
+      {
+        "height": 1500,
+        "tx_hash": "EF56",
+        "time": "2026-10-30T11:22:00Z",
+        "status": "rejected",
+        "executed": null,
+        "execution_error": null,
+        "expedited_early": false
+      }
+    ]
   }
 }

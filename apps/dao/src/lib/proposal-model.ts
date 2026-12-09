@@ -1,6 +1,6 @@
 import type {DaoCoin, DaoConfig, DaoDepositRefundPolicy, DaoFundsDestination, DaoProposalMessage, DaoProposalResponse, DaoProposalStatus, DaoStakeElectorate} from '@bze/bze-ui-kit';
 import {isoFromUnix} from './format';
-import type {ScanProposalDetail, ScanProposalSummary, ScanWeightDenom} from './proposal-types';
+import type {ScanProposalDetail, ScanProposalSettle, ScanProposalSummary, ScanWeightDenom} from './proposal-types';
 
 // One proposal for the pages, whichever side it was read from. While the proposal is on chain the chain is
 // the truth (status, tally, pinned rules, the settle flags) and Scan only adds what the chain does not keep
@@ -33,6 +33,20 @@ export interface ProposalTally {
     abstain: string;
 }
 
+/** How one settle ended; null for a status this app does not know. */
+export type SettleStatus = 'REJECTED' | 'EXECUTED' | 'EXECUTION_FAILED' | 'EXPIRED';
+
+/** One settle of a proposal, as Scan saw it. */
+export interface SettleAttempt {
+    height: number;
+    txHash: string | null;
+    time: string | null;
+    status: SettleStatus | null;
+    executed: boolean | null;
+    executionError: string | null;
+    expeditedEarly: boolean;
+}
+
 /** What only Scan knows about a proposal. */
 export interface ScanOutcome {
     settledHeight: number | null;
@@ -47,6 +61,11 @@ export interface ScanOutcome {
     votesCount: number;
     weightDenom: ScanWeightDenom | null;
     submitTxHash: string | null;
+    /**
+     * Every settle, oldest first: the first counted the votes, the later ones retried the actions. Empty when
+     * there was none or Scan is too old to list them (then `settledHeight` is the latest settle and all there is).
+     */
+    settles?: SettleAttempt[];
 }
 
 export interface ProposalModel {
@@ -127,6 +146,24 @@ const tallyOf = (denominator: string | null, yes: string | null, no: string | nu
         ? {denominator, yes, no, abstain}
         : null;
 
+const SETTLE_STATUSES: ReadonlyMap<string, SettleStatus> = new Map<string, SettleStatus>([
+    ['rejected', 'REJECTED'], ['executed', 'EXECUTED'], ['execution_failed', 'EXECUTION_FAILED'], ['expired', 'EXPIRED'],
+]);
+
+/** Scan's settles as attempts, oldest first; rows without a block height are skipped. */
+const settlesOf = (raw: ScanProposalSettle[] | null | undefined): SettleAttempt[] =>
+    (Array.isArray(raw) ? raw : [])
+        .filter((s) => isObject(s) && typeof s.height === 'number' && s.height > 0)
+        .map((s) => ({
+            height: s.height,
+            txHash: typeof s.tx_hash === 'string' && s.tx_hash ? s.tx_hash : null,
+            time: typeof s.time === 'string' && s.time ? s.time : null,
+            status: SETTLE_STATUSES.get(String(s.status ?? '').toLowerCase()) ?? null,
+            executed: typeof s.executed === 'boolean' ? s.executed : null,
+            executionError: typeof s.execution_error === 'string' && s.execution_error ? s.execution_error : null,
+            expeditedEarly: s.expedited_early === true,
+        }));
+
 /** What Scan adds to a proposal that is still on chain. */
 export const outcomeOf = (d: ScanProposalDetail): ScanOutcome => ({
     settledHeight: d.settled_height ?? null,
@@ -141,6 +178,7 @@ export const outcomeOf = (d: ScanProposalDetail): ScanOutcome => ({
     votesCount: d.votes_count ?? 0,
     weightDenom: d.weight_denom ?? null,
     submitTxHash: d.submit_tx_hash ?? null,
+    settles: settlesOf(d.settles),
 });
 
 /** The proposal as the chain answers it, with Scan's extras when Scan answered. */
