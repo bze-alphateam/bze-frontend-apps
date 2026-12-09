@@ -1,6 +1,6 @@
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
-import {expect, test, type MockNetwork} from "./support/mock-network";
+import {expect, SPENDABLE_BALANCES_QUERY, test, type MockNetwork} from "./support/mock-network";
 import {connectWallet as connect, installFakeKeplr} from "./support/fake-keplr";
 import type {Page} from "@playwright/test";
 
@@ -34,6 +34,7 @@ async function connectWallet(page: Page) {
 function fundWallet(network: MockNetwork) {
     network.use("lcd", {
         path: `/cosmos/bank/v1beta1/spendable_balances/${WALLET}`,
+        query: SPENDABLE_BALANCES_QUERY,
         status: 200,
         body: {balances: [{denom: "ubze", amount: "5000000"}], pagination: {next_key: null, total: "1"}},
     });

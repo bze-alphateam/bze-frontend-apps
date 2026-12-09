@@ -1,4 +1,4 @@
-import {expect, test} from "./support/mock-network";
+import {expect, SPENDABLE_BALANCES_QUERY, test} from "./support/mock-network";
 import {connectWallet as connect, installFakeKeplr} from "./support/fake-keplr";
 import type {Page} from "@playwright/test";
 import {bzeWallets} from "./support/wallets";
@@ -289,6 +289,7 @@ test.describe("a stake DAO that charges for proposals", () => {
     test("shows the cost, the deposit and what the wallet has, and the expedited rules", async ({page, network}) => {
         network.use("lcd", {
             path: `/cosmos/bank/v1beta1/spendable_balances/${WALLET}`,
+            query: SPENDABLE_BALANCES_QUERY,
             status: 200,
             body: {balances: [{denom: "ubze", amount: "12000000"}], pagination: {next_key: null, total: "1"}},
         });
@@ -314,6 +315,7 @@ test.describe("a stake DAO that charges for proposals", () => {
     test("enough balance enables the button", async ({page, network}) => {
         network.use("lcd", {
             path: `/cosmos/bank/v1beta1/spendable_balances/${WALLET}`,
+            query: SPENDABLE_BALANCES_QUERY,
             status: 200,
             body: {balances: [{denom: "ubze", amount: "14000000"}], pagination: {next_key: null, total: "1"}},
         });
