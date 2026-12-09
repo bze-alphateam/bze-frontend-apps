@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest";
 import {countdown, headerClock, membersCount, pagePill, shortStampOf, spaced, stampOf, stateCard, tallyWithYes} from "./proposal-view";
 import {tallyView} from "./proposal-tally";
 import {CONFIG} from "@/test/proposal-fixtures";
-import type {ScanOutcome} from "./proposal-model";
+import type {ScanOutcome, SettleAttempt} from "./proposal-model";
 
 const NOW = Date.parse("2026-11-19T08:59:00Z");
 const END = "2026-11-22T13:00:00.000Z";
@@ -119,6 +119,48 @@ describe("stateCard", () => {
         expect(stateCard({...base, status: "CANCELLED", outcome: outcome({cancelledHeight: 300})}, passing, NOW, false)!.text)
             .toBe("Cancelled by its proposer at block 300, before the end of voting. Nothing ran.");
         expect(stateCard({...base, status: "CANCELLED"}, passing, NOW, false)!.text).toBe("Cancelled by its proposer, before the end of voting. Nothing ran.");
+    });
+
+    describe("with every settle from Scan: the block where the votes were counted, and how it ended", () => {
+        const attempt = (over: Partial<SettleAttempt>): SettleAttempt => ({
+            height: 4555797, txHash: "9C8C", time: "2026-11-15T10:00:00Z", status: "EXECUTED", executed: true, executionError: null, expeditedEarly: false, ...over,
+        });
+        const failed = attempt({status: "EXECUTION_FAILED", executed: false, executionError: "message failed"});
+
+        it("a single settle that executed", () => {
+            expect(stateCard({...base, status: "EXECUTED", outcome: outcome({settledHeight: 4555797, settles: [attempt({})]})}, passing, NOW, false)!.text)
+                .toBe("Settled at block 4,555,797 · 64 % turnout · 100 % yes. Its action ran.");
+        });
+
+        it("a failed settle then a successful retry", () => {
+            const settles = [failed, attempt({height: 4555821})];
+            expect(stateCard({...base, status: "EXECUTED", outcome: outcome({settledHeight: 4555821, settles})}, passing, NOW, false)!.text)
+                .toBe("Settled at block 4,555,797 · actions ran on retry at 4,555,821 · 64 % turnout · 100 % yes. Its action ran.");
+        });
+
+        it("a failed settle, a failed retry, then an expiry", () => {
+            const settles = [failed, {...failed, height: 4555821}, attempt({height: 4600000, status: "EXPIRED", executed: null})];
+            expect(stateCard({...base, status: "EXPIRED", outcome: outcome({settledHeight: 4600000, settles})}, passing, NOW, false)!.text)
+                .toBe("Settled at block 4,555,797 · expired at block 4,600,000. It passed, but its action kept failing until the retry deadline. Nothing ran.");
+        });
+
+        it("an expedited early settle", () => {
+            expect(stateCard({...base, status: "EXECUTED", outcome: outcome({settledHeight: 1500, expeditedEarly: true, settles: [attempt({height: 1500, expeditedEarly: true})]})}, passing, NOW, false)!.text)
+                .toBe("Settled at block 1,500 · 64 % turnout · 100 % yes. Its action ran.");
+        });
+
+        it("a rejected one counts at its only settle", () => {
+            expect(stateCard({...base, status: "REJECTED", outcome: outcome({settledHeight: 1500, settles: [attempt({height: 1500, status: "REJECTED", executed: null})]})}, null, NOW, false)!.text)
+                .toBe("Settled at block 1,500. Nothing ran.");
+        });
+
+        it("a Scan answer without settles, or with none, reads as before", () => {
+            const old = stateCard({...base, status: "EXECUTED", outcome: outcome({settledHeight: 4555821})}, passing, NOW, false)!.text;
+            expect(old).toBe("Settled at block 4,555,821 · 64 % turnout · 100 % yes. Its action ran.");
+            expect(stateCard({...base, status: "EXECUTED", outcome: outcome({settledHeight: 4555821, settles: []})}, passing, NOW, false)!.text).toBe(old);
+            expect(stateCard({...base, status: "EXPIRED", outcome: outcome({settledHeight: 4600000, settles: []})}, passing, NOW, false)!.text)
+                .toBe("It passed, but its action kept failing until the retry deadline. Nothing ran.");
+        });
     });
 
     it("archived: Scan's record, how it ended, at which block, and its votes", () => {

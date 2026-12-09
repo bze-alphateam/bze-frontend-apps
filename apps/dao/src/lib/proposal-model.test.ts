@@ -35,6 +35,31 @@ describe("modelFromChain", () => {
     });
 });
 
+describe("the settles Scan lists", () => {
+    const row = {height: 4555797, tx_hash: "9C8C", time: "2026-12-01T09:00:00Z", status: "execution_failed", executed: false, execution_error: "message failed", expedited_early: false};
+
+    it("reads each settle oldest first, with the chain's status names", () => {
+        const settles = [
+            row,
+            {...row, height: 4555821, tx_hash: null, time: "2026-12-01T09:02:00Z", status: "executed", executed: true, execution_error: null},
+            {...row, height: 4555900, status: "expired", executed: null, execution_error: null, expedited_early: true},
+            {...row, height: 4556000, status: "something_new"},
+        ];
+        expect(modelFromChain(RESPONSE, {...SCAN, settles}, null, null).outcome?.settles).toEqual([
+            {height: 4555797, txHash: "9C8C", time: "2026-12-01T09:00:00Z", status: "EXECUTION_FAILED", executed: false, executionError: "message failed", expeditedEarly: false},
+            {height: 4555821, txHash: null, time: "2026-12-01T09:02:00Z", status: "EXECUTED", executed: true, executionError: null, expeditedEarly: false},
+            {height: 4555900, txHash: "9C8C", time: "2026-12-01T09:00:00Z", status: "EXPIRED", executed: null, executionError: null, expeditedEarly: true},
+            {height: 4556000, txHash: "9C8C", time: "2026-12-01T09:00:00Z", status: null, executed: false, executionError: "message failed", expeditedEarly: false},
+        ]);
+    });
+
+    it("none when the proposal was never settled, or Scan is too old to send them", () => {
+        expect(modelFromChain(RESPONSE, {...SCAN, settles: []}, null, null).outcome?.settles).toEqual([]);
+        expect(modelFromChain(RESPONSE, SCAN, null, null).outcome?.settles).toEqual([]);
+        expect(modelFromScan({...SCAN, settles: null})!.outcome?.settles).toEqual([]);
+    });
+});
+
 describe("modelFromScan (the archived proposal)", () => {
     it("is marked archived and carries the pinned rules, tally and deposit Scan kept", () => {
         const model = modelFromScan({...SCAN, msgs: [{"@type": "/cosmos.bank.v1beta1.MsgSend"}, "junk", {no: "type"}], cleaned_height: 9000})!;

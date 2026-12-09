@@ -1,8 +1,8 @@
 import type {DaoParams} from '@bze/bze-ui-kit';
-import type {ProposalModel} from './proposal-model';
+import type {ProposalModel, SettleAttempt} from './proposal-model';
 import {secondsOf} from './dao-rules';
 
-export type TimelineKind = 'submitted' | 'early' | 'settle-next' | 'voting-end' | 'retry-until' | 'settled' | 'executed' | 'failed' | 'retry' | 'cancelled' | 'cleaned';
+export type TimelineKind = 'submitted' | 'early' | 'settle-next' | 'voting-end' | 'retry-until' | 'settled' | 'executed' | 'failed' | 'retried' | 'expired' | 'retry' | 'cancelled' | 'cleaned';
 
 export interface TimelineItem {
     kind: TimelineKind;
@@ -10,6 +10,8 @@ export interface TimelineItem {
     /** ISO time; null when only a block height is known. */
     time: string | null;
     height: number | null;
+    /** The transaction of the step, when one sent it. */
+    txHash?: string | null;
     /** Extra words under the label. */
     detail: string;
     /** In the future, or an open possibility: drawn dimmed. */
@@ -50,10 +52,41 @@ export function retryUntil(
     return new Date(end + window * 1000).toISOString();
 }
 
+const reasonOf = (error: string | null | undefined): string => {
+    const why = describeExecutionError(error);
+    return why ? `Reason: ${why}.` : '';
+};
+
 /**
- * The life of a proposal in order. Times come from the chain's proposal; the settle, the execution result
- * and the cleanup come from Scan (heights only, Scan keeps no block times for them), so a proposal read
- * without Scan shows the first kinds only. While it votes, a proposal with actions also says until when
+ * The steps of one settle. The first one counted the votes: "Settled" with what it did. A later one is a
+ * retry of the failed actions: it ran them, failed again, or (after the retry deadline) expired the proposal.
+ */
+function settleSteps(s: SettleAttempt, first: boolean): TimelineItem[] {
+    const at = {time: s.time, height: s.height, txHash: s.txHash, upcoming: false};
+    if (first) {
+        const detail = s.status === 'REJECTED' ? 'Rejected: nothing ran.' : s.status === 'EXPIRED' ? 'Expired: nothing ran.' : '';
+        const steps: TimelineItem[] = [{kind: 'settled', label: s.expeditedEarly ? 'Settled early' : 'Settled', detail, ...at}];
+        if (s.status === 'EXECUTED') steps.push({kind: 'executed', label: 'Actions executed', detail: '', ...at});
+        if (s.status === 'EXECUTION_FAILED') steps.push({kind: 'failed', label: 'Execution failed', detail: reasonOf(s.executionError), ...at});
+        return steps;
+    }
+    switch (s.status) {
+        case 'EXECUTED':
+            return [{kind: 'retried', label: 'Retried: actions executed', detail: '', ...at}];
+        case 'EXECUTION_FAILED':
+            return [{kind: 'retried', label: 'Retried: failed again', detail: reasonOf(s.executionError), ...at}];
+        case 'EXPIRED':
+            return [{kind: 'expired', label: 'Expired', detail: 'Settled after the retry deadline: nothing ran.', ...at}];
+        default:
+            return [{kind: 'retried', label: 'Settled', detail: '', ...at}];
+    }
+}
+
+/**
+ * The life of a proposal in order. Times come from the chain's proposal; the settles, the execution results
+ * and the cleanup come from Scan, so a proposal read without Scan shows the first kinds only. A Scan that
+ * lists every settle gives each its own step with its block and time; an older one gives only the latest
+ * settle's block, so the settle and its result share it. While it votes, a proposal with actions also says until when
  * a failed execution could be retried; once it has failed, the chain's `retry_deadline` says it.
  */
 export function buildTimeline(
@@ -115,18 +148,22 @@ export function buildTimeline(
     if (scan?.cancelledHeight || p.status === 'CANCELLED') {
         items.push({kind: 'cancelled', label: 'Cancelled', time: null, height: scan?.cancelledHeight ?? null, detail: '', upcoming: false});
     }
-    if (scan?.settledHeight) {
-        items.push({
-            kind: 'settled', label: scan.expeditedEarly ? 'Settled early' : 'Settled', time: null, height: scan.settledHeight,
-            detail: '', upcoming: false,
-        });
-    }
-    if (scan && p.status === 'EXECUTED') {
-        items.push({kind: 'executed', label: 'Actions executed', time: null, height: scan.settledHeight, detail: '', upcoming: false});
-    }
-    if (p.status === 'EXECUTION_FAILED' || (p.status === 'EXPIRED' && scan?.executionError)) {
-        const why = describeExecutionError(scan?.executionError);
-        items.push({kind: 'failed', label: 'Execution failed', time: null, height: scan?.settledHeight ?? null, detail: why ? `Reason: ${why}.` : '', upcoming: false});
+    const settles = scan?.settles ?? [];
+    if (settles.length > 0) {
+        settles.forEach((s, i) => items.push(...settleSteps(s, i === 0)));
+    } else {
+        if (scan?.settledHeight) {
+            items.push({
+                kind: 'settled', label: scan.expeditedEarly ? 'Settled early' : 'Settled', time: null, height: scan.settledHeight,
+                detail: '', upcoming: false,
+            });
+        }
+        if (scan && p.status === 'EXECUTED') {
+            items.push({kind: 'executed', label: 'Actions executed', time: null, height: scan.settledHeight, detail: '', upcoming: false});
+        }
+        if (p.status === 'EXECUTION_FAILED' || (p.status === 'EXPIRED' && scan?.executionError)) {
+            items.push({kind: 'failed', label: 'Execution failed', time: null, height: scan?.settledHeight ?? null, detail: reasonOf(scan?.executionError), upcoming: false});
+        }
     }
     if (p.retryDeadline) {
         items.push({

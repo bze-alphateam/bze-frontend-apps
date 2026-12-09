@@ -164,6 +164,10 @@ test.describe("settle, retry and mark expired", () => {
         await connectWallet(page);
 
         await expect(page.getByTestId("status-note")).toContainText("Too late to retry");
+        // every settle Scan lists has its own step: the first settle failed, and so did the retry
+        await expect(page.locator('[data-testid="timeline-item"][data-kind="settled"]')).toContainText("block 1,980");
+        await expect(page.locator('[data-testid="timeline-item"][data-kind="retried"]')).toContainText("Retried: failed again");
+        await expect(page.locator('[data-testid="timeline-item"][data-kind="retried"]')).toContainText("block 2,000");
         await expect(page.getByTestId("settle-button")).toHaveText("Mark expired");
         await page.getByTestId("settle-button").click();
         await expect(page.getByTestId("dialog-settle")).toContainText("Mark #10 expired");
