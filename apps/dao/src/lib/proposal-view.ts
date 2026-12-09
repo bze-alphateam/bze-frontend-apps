@@ -129,8 +129,6 @@ function endingOf(last: SettleAttempt): string {
     switch (last.status) {
         case 'EXECUTED':
             return `actions ran on retry at ${blockOf(last.height)}`;
-        case 'EXECUTION_FAILED':
-            return `retried, failed again at ${blockOf(last.height)}`;
         case 'EXPIRED':
             return `expired at block ${blockOf(last.height)}`;
         default:

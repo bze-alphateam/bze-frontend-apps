@@ -146,9 +146,9 @@ const tallyOf = (denominator: string | null, yes: string | null, no: string | nu
         ? {denominator, yes, no, abstain}
         : null;
 
-const SETTLE_STATUSES: Record<string, SettleStatus> = {
-    rejected: 'REJECTED', executed: 'EXECUTED', execution_failed: 'EXECUTION_FAILED', expired: 'EXPIRED',
-};
+const SETTLE_STATUSES: ReadonlyMap<string, SettleStatus> = new Map<string, SettleStatus>([
+    ['rejected', 'REJECTED'], ['executed', 'EXECUTED'], ['execution_failed', 'EXECUTION_FAILED'], ['expired', 'EXPIRED'],
+]);
 
 /** Scan's settles as attempts, oldest first; rows without a block height are skipped. */
 const settlesOf = (raw: ScanProposalSettle[] | null | undefined): SettleAttempt[] =>
@@ -158,7 +158,7 @@ const settlesOf = (raw: ScanProposalSettle[] | null | undefined): SettleAttempt[
             height: s.height,
             txHash: typeof s.tx_hash === 'string' && s.tx_hash ? s.tx_hash : null,
             time: typeof s.time === 'string' && s.time ? s.time : null,
-            status: SETTLE_STATUSES[String(s.status ?? '').toLowerCase()] ?? null,
+            status: SETTLE_STATUSES.get(String(s.status ?? '').toLowerCase()) ?? null,
             executed: typeof s.executed === 'boolean' ? s.executed : null,
             executionError: typeof s.execution_error === 'string' && s.execution_error ? s.execution_error : null,
             expeditedEarly: s.expedited_early === true,

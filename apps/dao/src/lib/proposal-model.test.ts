@@ -1,5 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {configFromScan, modelFromChain, modelFromScan, rowFromChain, rowFromScan, statusFromScan} from "./proposal-model";
+import {buildTimeline} from "./proposal-timeline";
 import {CONFIG, PROPOSAL, RESPONSE, SCAN} from "@/test/proposal-fixtures";
 
 describe("statusFromScan", () => {
@@ -51,6 +52,13 @@ describe("the settles Scan lists", () => {
             {height: 4555900, txHash: "9C8C", time: "2026-12-01T09:00:00Z", status: "EXPIRED", executed: null, executionError: null, expeditedEarly: true},
             {height: 4556000, txHash: "9C8C", time: "2026-12-01T09:00:00Z", status: null, executed: false, executionError: "message failed", expeditedEarly: false},
         ]);
+    });
+
+    it("a status that only looks like an object member is unknown too, so the retry reads as a plain settle", () => {
+        const settles = [row, {...row, height: 4555821, status: "constructor"}, {...row, height: 4555822, status: "toString"}];
+        const model = modelFromChain(RESPONSE, {...SCAN, settles}, null, null);
+        expect(model.outcome?.settles?.map((s) => s.status)).toEqual(["EXECUTION_FAILED", null, null]);
+        expect(buildTimeline(model, null, Date.parse("2026-11-01T00:00:00Z")).filter((i) => i.kind === "retried").map((i) => i.label)).toEqual(["Settled", "Settled"]);
     });
 
     it("none when the proposal was never settled, or Scan is too old to send them", () => {
