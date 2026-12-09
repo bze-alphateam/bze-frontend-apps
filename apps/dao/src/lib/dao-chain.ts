@@ -149,9 +149,9 @@ export const liveProposalDeps: ProposalDeps = {
     subDaos: liveSubDaoLookup,
     async treasury(address) {
         // read here, not through ui-kit's getAddressBalances, which answers an empty list on a failure:
-        // an unread treasury must stay unknown, never look empty
+        // an unread treasury must stay unknown, never look empty. One page of 500 denoms, as ui-kit asks.
         const client = await getRestClient();
-        const {balances, pagination} = await client.cosmos.bank.v1beta1.spendableBalances({address});
+        const {balances, pagination} = await client.cosmos.bank.v1beta1.spendableBalances({address, pagination: PageRequest.fromPartial({limit: BigInt(500)})});
         const next = pagination?.next_key;
         if (next && next.length > 0) throw new Error('the treasury holds more tokens than one page');
         return balances.map((c) => ({denom: c.denom, amount: c.amount}));
