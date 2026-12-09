@@ -1,6 +1,6 @@
 import {useMemo} from "react";
 import {Box, Flex, HStack, Link, SimpleGrid, Text} from "@chakra-ui/react";
-import {LuArrowUpRight, LuBadgeCheck} from "react-icons/lu";
+import {LuArrowUpRight} from "react-icons/lu";
 import BigNumber from "bignumber.js";
 import {
     type Asset,
@@ -10,6 +10,7 @@ import {
     formatUsdAmount,
     shortNumberFormat,
     uAmountToBigNumberAmount,
+    VerifiedBadge,
 } from "@bze/bze-ui-kit";
 
 import {BrandedTokenLogo} from "@/components/branded-token-logo";
@@ -122,9 +123,7 @@ export function DirectoryCard({asset, kit, price, change, holdersPool, rewardPro
                             <HStack gap="6px" minW={0}>
                                 <Text fontSize="16px" fontWeight="700" truncate>{asset.name}</Text>
                                 {asset.verified && (
-                                    <Box color="hg.accent" flexShrink={0} role="img" aria-label="Verified">
-                                        <LuBadgeCheck size={16}/>
-                                    </Box>
+                                    <VerifiedBadge variant="icon" info={false} iconSize={16}/>
                                 )}
                             </HStack>
                             <Text fontFamily="mono" fontSize="12px" color="hg.text.faint">{asset.ticker}</Text>

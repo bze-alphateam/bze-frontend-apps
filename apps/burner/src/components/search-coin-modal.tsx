@@ -9,9 +9,9 @@ import {
     VisuallyHidden,
 } from "@chakra-ui/react";
 import { useState, useMemo } from "react";
-import { LuBadgeCheck, LuSearch } from "react-icons/lu";
+import { LuSearch } from "react-icons/lu";
 import { useRouter } from "next/navigation";
-import { useAssets, truncateDenom, PageState } from "@bze/bze-ui-kit";
+import { useAssets, truncateDenom, PageState, VerifiedBadge } from "@bze/bze-ui-kit";
 import {AssetLogo} from "@/components/ui/asset_logo";
 import {BurnerDialog} from "@/components/ui/burner/dialog";
 
@@ -111,9 +111,7 @@ export const SearchCoinModal = ({ isOpen, onClose, onCoinSelect }: SearchCoinMod
                                         <Flex align="center" gap="6px">
                                             <chakra.strong fontSize="15px">{coin.ticker}</chakra.strong>
                                             {coin.verified && (
-                                                <chakra.span role="img" aria-label="Verified" color="hg.success" display="inline-flex">
-                                                    <LuBadgeCheck size={14} aria-hidden />
-                                                </chakra.span>
+                                                <VerifiedBadge variant="icon" info={false}/>
                                             )}
                                         </Flex>
                                         <chakra.span fontSize="13px" color="hg.text.secondary" truncate>{coin.name}</chakra.span>
