@@ -10,9 +10,7 @@ import {
     Box,
     Flex,
     Input,
-    createListCollection,
 } from '@chakra-ui/react'
-import { Select, Portal } from '@chakra-ui/react'
 import { useTheme } from "next-themes"
 import {useState, useEffect, useMemo, useCallback, useId} from 'react'
 import { useSettings } from '../../hooks/useSettings'
@@ -32,6 +30,8 @@ import {getChainNativeAssetDenom} from "../../constants/assets"
 import {Notice, StatusPill, type NoticeStatus} from "../hive-glow/status"
 import {hgVariant} from "../../theme/variants"
 import {DrawerHelper, DrawerSectionTitle} from "./drawer-kit"
+import {CoinPicker} from "../coin-picker"
+import {coinOptionFromAsset} from "../../utils/coin-options"
 
 export const SettingsSidebarContent = () => {
     const { setTheme, resolvedTheme} = useTheme()
@@ -138,15 +138,11 @@ export const SettingsSidebarContent = () => {
     // v8.3.0 factory token settings (gas surcharge, transfer fee) shown before the user picks the token
     const feeTokenConfigs = useDenomConfigs(useMemo(() => feeTokens.map(token => token.denom), [feeTokens]))
 
-    // Create fee tokens collection for select
-    const feeTokensCollection = useMemo(() => createListCollection({
-        items: feeTokens.map(token => ({
-            label: token.ticker || token.name,
-            value: token.denom,
-            name: token.ticker || token.name,
-            note: feeTokenOptionNote(feeTokenConfigs.get(token.denom)),
-        }))
-    }), [feeTokens, feeTokenConfigs])
+    // The picker's options: the fee tokens in their order (BZE first), each with its fee note
+    const feeTokenOptions = useMemo(() => feeTokens.map(token => coinOptionFromAsset(token, {
+        ticker: token.ticker || token.name,
+        note: feeTokenOptionNote(feeTokenConfigs.get(token.denom)),
+    })), [feeTokens, feeTokenConfigs])
 
     const selectedFeeToken = feeTokens.find(token => token.denom === preferredFeeDenom)
     const feeTokenExplanationText = selectedFeeToken
@@ -202,37 +198,19 @@ export const SettingsSidebarContent = () => {
             {/* Fee Token Preference Section */}
             <VStack as="section" gap="8px" align="stretch">
                 <DrawerSectionTitle>Fee Token Preference</DrawerSectionTitle>
-                <Select.Root
-                    collection={feeTokensCollection}
+                {fieldLabel('Preferred Fee Token')}
+                <CoinPicker
+                    value={feeTokensLoading ? '' : preferredFeeDenom ?? ''}
+                    onChange={handleFeeTokenChange}
+                    options={feeTokenOptions}
+                    compare={null}
+                    ariaLabel="Preferred fee token"
+                    placeholder="Native Token (default)"
+                    showType={false}
                     size="sm"
-                    value={preferredFeeDenom ? [preferredFeeDenom] : ['']}
-                    onValueChange={(details) => handleFeeTokenChange(details.value[0] || '')}
                     disabled={feeTokensLoading}
-                >
-                    <Select.Label fontSize="13px" fontWeight="600" color="hg.text.secondary">Preferred Fee Token</Select.Label>
-                    <Select.HiddenSelect />
-                    <Select.Control>
-                        <Select.Trigger>
-                            <Select.ValueText placeholder="Native Token (default)" />
-                        </Select.Trigger>
-                        <Select.IndicatorGroup>
-                            <Select.Indicator />
-                        </Select.IndicatorGroup>
-                    </Select.Control>
-                    <Portal>
-                        <Select.Positioner>
-                            <Select.Content>
-                                {feeTokensCollection.items.map((item) => (
-                                    <Select.Item key={item.value} item={item}>
-                                        <Text>{item.label}</Text>
-                                        {item.note && <Text fontSize="12px" color="fg.muted">{item.note}</Text>}
-                                        <Select.ItemIndicator />
-                                    </Select.Item>
-                                ))}
-                            </Select.Content>
-                        </Select.Positioner>
-                    </Portal>
-                </Select.Root>
+                    testId="fee-token-picker"
+                />
                 {feeTokenExplanationText && <DrawerHelper>{feeTokenExplanationText}</DrawerHelper>}
                 <DrawerHelper>
                     Select your preferred token for paying transaction fees. Only tokens with liquidity pools paired with the native token are available.

@@ -160,6 +160,11 @@ export const CoinPicker = ({
         close();
     };
 
+    // Without a search box nothing in the popover takes focus: move it to the list so the arrows, Enter and Escape work
+    useEffect(() => {
+        if (open && mode === 'popover' && !searchOn) list.current?.focus();
+    }, [open, mode, searchOn]);
+
     // a click anywhere else closes the popover (the sheet has its own backdrop)
     useEffect(() => {
         if (!open || mode !== 'popover') return;
@@ -280,6 +285,8 @@ export const CoinPicker = ({
                 p="6px"
                 maxH={mode === 'sheet' ? '60vh' : '360px'}
                 overflowY="auto"
+                // at the end of the list, the wheel / swipe stops here instead of scrolling the page or drawer behind
+                overscrollBehavior="contain"
                 outline="none"
                 data-testid={testId ? `${testId}-list` : undefined}
             >

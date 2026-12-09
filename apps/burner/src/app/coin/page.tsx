@@ -8,11 +8,11 @@ import {
     Grid,
     Table,
 } from "@chakra-ui/react";
-import {LuArrowLeft, LuBadgeCheck, LuClock, LuFlame, LuInfo, LuLock, LuTicket} from "react-icons/lu";
+import {LuArrowLeft, LuClock, LuFlame, LuInfo, LuLock, LuTicket} from "react-icons/lu";
 import { useRouter, useSearchParams } from "next/navigation";
 import {useCallback, useMemo, useState, Suspense, type ReactNode} from "react";
 import { useChain } from "@interchain-kit/react";
-import { getChainName, prettyAmount, uAmountToBigNumberAmount, toBigNumber, truncateDenom, isLpDenom, isIbcDenom, formatTimeRemainingFromEpochs, truncateAddress, useAssetsValue, useEpochs, useAssets, FeaturedCard, HeroGlow, Notice, PageContainer, PageState, Shimmer, hgVariant } from "@bze/bze-ui-kit";
+import { getChainName, prettyAmount, uAmountToBigNumberAmount, toBigNumber, truncateDenom, isLpDenom, isIbcDenom, formatTimeRemainingFromEpochs, truncateAddress, useAssetsValue, useEpochs, useAssets, FeaturedCard, HeroGlow, Notice, PageContainer, PageState, Shimmer, hgVariant, VerifiedBadge } from "@bze/bze-ui-kit";
 import { useBurnerContext } from "@/hooks/useBurnerContext";
 import { BurnModal } from "@/components/burn-modal";
 import { RaffleModal } from "@/components/raffle-modal";
@@ -353,9 +353,7 @@ function CoinDetailContent() {
                         <Flex align="center" gap="10px" wrap="wrap">
                             <chakra.h1 m="0" textStyle="pageTitle" fontSize={{base: '28px', md: '36px'}} overflowWrap="anywhere">{asset.ticker}</chakra.h1>
                             {asset.verified && (
-                                <chakra.span display="inline-flex" alignItems="center" gap="4px" fontSize="12px" fontWeight="600" px="10px" py="3px" borderRadius="hg.pill" color="hg.success.text" bg="hg.success/12" borderWidth="1px" borderColor="hg.success/30">
-                                    <LuBadgeCheck size={12} aria-hidden/> Verified
-                                </chakra.span>
+                                <VerifiedBadge asset={asset}/>
                             )}
                         </Flex>
                         <chakra.span fontSize="15px" color="hg.text.secondary">{asset.name}</chakra.span>
