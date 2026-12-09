@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { createRequire } from "module";
 import path from "path";
+import { fileURLToPath } from "url";
 import { SHARE_IMAGE_PATH, SHARE_IMAGE_VERSION_ENV, shareImageVersion } from "@bze/bze-ui-kit/server";
 
 const nodeRequire = createRequire(import.meta.url);
@@ -43,7 +44,7 @@ const singletonAlias: Record<string, string> = Object.fromEntries(
     })
 );
 
-const appDir = path.dirname(new URL(import.meta.url).pathname);
+const appDir = path.dirname(fileURLToPath(import.meta.url));
 
 // Link previews (Discord, X, Telegram…) cache the share image by URL: the layout serves it as
 // /images/og-image.png?v=<hash of the file>, so replacing the image changes its URL by itself.
