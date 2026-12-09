@@ -104,3 +104,25 @@ describe("assets page — explorer links", () => {
         expect(screen.getByText("asset details")).toBeInTheDocument();
     });
 });
+
+describe("assets page — what Verified means", () => {
+    beforeEach(() => {
+        useAssetsMock.mockReturnValue({ isLoading: false, assetsLpExcluded: [BZE, HONEY] });
+    });
+
+    it("explains the badge in a note above the list", () => {
+        renderPage();
+        expect(screen.getByText("What does Verified mean?")).toBeInTheDocument();
+        expect(screen.getByText(/minting power has been permanently given up/)).toBeInTheDocument();
+    });
+
+    it("marks only verified assets, and tapping the mark doesn't open the row", async () => {
+        const user = userEvent.setup();
+        renderPage();
+
+        const badges = screen.getAllByRole("button", { name: "Verified" });
+        expect(badges).toHaveLength(1);
+        await user.click(badges[0]);
+        expect(screen.queryByText("asset details")).not.toBeInTheDocument();
+    });
+});

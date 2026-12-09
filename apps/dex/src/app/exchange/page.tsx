@@ -8,10 +8,10 @@ import {
     useAsset, useAssets, createMarketId, useAssetPrice, prettyAmount, formatUsdAmount, HighlightText, MarketData,
     useAssetsValue, useMarkets, HaltedBadge, useHaltedDenoms,
     PageContainer, HeroGlow, PageHero, Eyebrow, HgCard,
+    VerifiedBadge,
 } from "@bze/bze-ui-kit";
 import {MarketSDKType} from "@bze/bzejs/bze/tradebin/store";
 import BigNumber from "bignumber.js";
-import {VerifiedBadge} from "@/components/ui/badge/verified";
 import {marketPagePath} from "@/hooks/useNavigation";
 import {VenueTag, VENUE_SUBTITLE} from "@/components/ui/trading/venue";
 import {ChangePill} from "@/components/ui/trading/badges";
@@ -49,7 +49,7 @@ const MarketRow = ({ market, marketData }: MarketRowProps) => {
 
     const badges = (
         <>
-            {isVerifiedMarket && (<VerifiedBadge />)}
+            {isVerifiedMarket && (<VerifiedBadge info={false}/>)}
             {isHaltedMarket && (<HaltedBadge />)}
         </>
     )

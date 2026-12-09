@@ -18,9 +18,9 @@ import {
     LegacyAssetNoticeBox,
     HaltedBadge, HaltedNotice,
     hgVariant, FeaturedCard, HgCard, HeroGlow, IconTile, PageContainer, Shimmer,
+    VerifiedBadge,
 } from "@bze/bze-ui-kit";
 import {useNavigationWithParams, assetPagePath} from "@/hooks/useNavigation";
-import {VerifiedBadge} from "@/components/ui/badge/verified";
 import {AssetDetails} from "@/components/ui/assets/asset-details";
 import {PriceChange} from "@/components/ui/assets/price-change";
 import {KindTag} from "@/components/ui/staking/staking-card-parts";
@@ -64,7 +64,7 @@ const AssetHeader = ({ asset }: { asset: Asset }) => {
                         <Flex align="center" gap="8px" wrap="wrap">
                             <chakra.h1 m="0" fontSize="26px" fontWeight="800" letterSpacing="-0.01em">{asset.name}</chakra.h1>
                             <KindTag>{asset.type.toUpperCase()}</KindTag>
-                            {asset.verified && (<VerifiedBadge/>)}
+                            {asset.verified && (<VerifiedBadge asset={asset}/>)}
                             {asset.halted && (<HaltedBadge/>)}
                         </Flex>
                         <chakra.span color="hg.text.faint" fontSize="14px">{asset.ticker}</chakra.span>

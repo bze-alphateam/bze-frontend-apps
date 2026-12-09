@@ -84,6 +84,25 @@ describe('CoinPicker', () => {
         expect(lp.getAttribute('aria-selected')).toBe('true')
     })
 
+    it('without a search box, opening moves focus to the list, so the arrows, Enter and Escape work', () => {
+        const {onChange} = renderPicker({search: false})
+        open()
+        const list = screen.getByTestId('coin-list')
+        expect(document.activeElement).toBe(list)
+        fireEvent.keyDown(document.activeElement as Element, {key: 'ArrowDown'})
+        fireEvent.keyDown(document.activeElement as Element, {key: 'Enter'})
+        expect(onChange).toHaveBeenCalledTimes(1)
+        open()
+        fireEvent.keyDown(document.activeElement as Element, {key: 'Escape'})
+        expect(screen.queryByTestId('coin-list')).toBeNull()
+    })
+
+    it('keeps the scroll of a long list inside it (no scrolling the page or drawer behind)', () => {
+        renderPicker()
+        open()
+        expect(getComputedStyle(screen.getByTestId('coin-list')).overscrollBehavior).toBe('contain')
+    })
+
     it('searches ticker, name and denom', () => {
         renderPicker({search: true})
         open()
