@@ -187,7 +187,7 @@ describe("buildTimeline with every settle from Scan", () => {
         const rejected = buildTimeline({...ended, status: "REJECTED", outcome: outcome({settledHeight: 4555797, settles: [attempt({status: "REJECTED", executed: null})]})}, params, NOW);
         expect(kinds(rejected)).toEqual(["submitted", "voting-end", "settled"]);
         expect(rejected[2].detail).toBe("Rejected: nothing ran.");
-        const unknown = buildTimeline({...ended, status: "EXECUTED", outcome: outcome({settles: [attempt({status: "EXECUTION_FAILED"}), attempt({height: 4555821, status: null})]})}, params, NOW);
+        const unknown = buildTimeline({...ended, status: "EXECUTION_FAILED", outcome: outcome({settles: [attempt({status: "EXECUTION_FAILED"}), attempt({height: 4555821, status: null})]})}, params, NOW);
         expect(unknown.at(-1)).toMatchObject({kind: "retried", label: "Settled", height: 4555821});
     });
 
