@@ -4,7 +4,7 @@ import {ScanUnavailableError} from "./dao-scan";
 import type {DaoProposalScan} from "./dao-proposal-scan";
 import {DaoModuleUnsupported} from "./dao-view-loader";
 import {
-    loadDaoRefs, loadMyVote, loadProposal, loadVotesPage, notCountedLine, noWeightView, refreshProposal,
+    loadDaoRefs, loadMyVote, loadProposal, loadVotesPage, notCountedLine, noWeightView, refreshProposal, reloadProposalAfterTx,
     type ProposalChain, type ProposalDeps,
 } from "./proposal-loader";
 import {CONFIG, PROPOSAL, RESPONSE, SCAN} from "@/test/proposal-fixtures";
@@ -132,6 +132,25 @@ describe("refreshProposal", () => {
         const d = deps();
         expect(await refreshProposal(d, archived)).toBe(archived);
         expect(d.chain.getProposal).not.toHaveBeenCalled();
+    });
+});
+
+describe("reloadProposalAfterTx", () => {
+    it("reads Scan again even when the status is the same, so a retry that failed again shows its settle and reason", async () => {
+        const failed = {...RESPONSE, proposal: {...PROPOSAL, status: "EXECUTION_FAILED" as const}, retry_deadline: "1794000000"};
+        const first = {height: 2000, tx_hash: "AB", time: "2026-11-01T00:00:00Z", status: "execution_failed", executed: false, execution_error: "message failed", expedited_early: false};
+        const retry = {...first, height: 2100, execution_error: "message panicked"};
+        const detail = vi.fn(async () => (detail.mock.calls.length === 1
+            ? {...SCAN, status: "execution_failed", settles: [first]}
+            : {...SCAN, status: "execution_failed", execution_error: "message panicked", settles: [first, retry]}));
+        const loaded = await loadProposal(deps({getProposal: async () => failed}, {detail}), "7");
+        if (loaded.state !== "ok") throw new Error("not ok");
+
+        const next = await reloadProposalAfterTx(deps({getProposal: async () => failed}, {detail}), loaded.data);
+        expect(detail).toHaveBeenCalledTimes(2);
+        expect(next?.model.status).toBe("EXECUTION_FAILED");
+        expect(next?.model.outcome?.settles?.map((s) => s.height)).toEqual([2000, 2100]);
+        expect(next?.model.outcome?.executionError).toBe("message panicked");
     });
 });
 

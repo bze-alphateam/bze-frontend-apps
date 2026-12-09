@@ -151,6 +151,14 @@ export function buildTimeline(
     const settles = scan?.settles ?? [];
     if (settles.length > 0) {
         settles.forEach((s, i) => items.push(...settleSteps(s, i === 0)));
+        // the chain already has the outcome of a settle Scan has not indexed yet: say it, without a block
+        const last = settles[settles.length - 1];
+        if (p.status === 'EXECUTED' && last.status !== 'EXECUTED') {
+            items.push({kind: 'retried', label: 'Retried: actions executed', time: null, height: null, detail: '', upcoming: false});
+        }
+        if (p.status === 'EXPIRED' && last.status !== 'EXPIRED') {
+            items.push({kind: 'expired', label: 'Expired', time: null, height: null, detail: 'Settled after the retry deadline: nothing ran.', upcoming: false});
+        }
     } else {
         if (scan?.settledHeight) {
             items.push({

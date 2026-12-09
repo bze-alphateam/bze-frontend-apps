@@ -174,6 +174,15 @@ describe("buildTimeline with every settle from Scan", () => {
         expect(items[2]).toMatchObject({label: "Settled early", height: 1500, time: "2026-10-31T10:05:00Z"});
     });
 
+    it("the chain says executed while Scan has only indexed the failed settle: the retry is said, without a block", () => {
+        const settles = [attempt({status: "EXECUTION_FAILED", executed: false, executionError: "message failed"})];
+        const items = buildTimeline({...ended, status: "EXECUTED", outcome: outcome({settledHeight: 4555797, settles})}, params, NOW);
+        expect(kinds(items)).toEqual(["submitted", "voting-end", "settled", "failed", "retried"]);
+        expect(items.at(-1)).toMatchObject({label: "Retried: actions executed", height: null, time: null});
+        const expired = buildTimeline({...ended, status: "EXPIRED", outcome: outcome({settledHeight: 4555797, settles})}, params, NOW);
+        expect(expired.at(-1)).toMatchObject({kind: "expired", label: "Expired", height: null});
+    });
+
     it("a rejected settle says nothing ran; a retry of a status this app does not know is a plain settle", () => {
         const rejected = buildTimeline({...ended, status: "REJECTED", outcome: outcome({settledHeight: 4555797, settles: [attempt({status: "REJECTED", executed: null})]})}, params, NOW);
         expect(kinds(rejected)).toEqual(["submitted", "voting-end", "settled"]);
