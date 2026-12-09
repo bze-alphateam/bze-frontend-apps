@@ -3,11 +3,12 @@
 import type {ReactNode} from 'react';
 import {Button, chakra, Flex} from '@chakra-ui/react';
 import {LuTrash2} from 'react-icons/lu';
-import {hgVariant, type DaoCoin} from '@bze/bze-ui-kit';
+import {hgVariant, Notice, type DaoCoin} from '@bze/bze-ui-kit';
 import {depositSentence} from '@/lib/proposal-money';
 import type {ProposalModel} from '@/lib/proposal-model';
 import {tallyView} from '@/lib/proposal-tally';
 import {stateCard} from '@/lib/proposal-view';
+import type {TreasuryWarnings} from '@/lib/treasury-check';
 import type {ProposalActions} from './actions-slot';
 import {TxPanel} from './tx-panel';
 import {Note, Small} from './ui';
@@ -38,6 +39,8 @@ interface Props {
     formatCoin: (coin: DaoCoin) => string;
     /** The failed card's text when a retry cannot help (`staleRetryText`). */
     noRetry?: string;
+    /** What a short treasury means for a settle (`treasuryWarnings`); none when unknown or covered. */
+    treasuryWarnings?: TreasuryWarnings;
 }
 
 /**
@@ -45,14 +48,14 @@ interface Props {
  * note with its button, or how a finished proposal ended with the clean-up; and, while no dialog is open, the
  * transaction panel of the last action (it stays while the actions are locked).
  */
-export const StateArea = ({actions, model, nowMs, formatCoin, noRetry = ''}: Props) => {
+export const StateArea = ({actions, model, nowMs, formatCoin, noRetry = '', treasuryWarnings}: Props) => {
     const view = tallyView(model.config, model.tally, model.expedited);
     const card = stateCard(model, view, nowMs, model.daoType === 'DAO_TYPE_STATIC_LIST', depositSentence(model, formatCoin), noRetry);
     const settle = actions?.view.settle ?? null;
     const cleanup = actions?.view.cleanup ?? null;
     const locked = actions?.flow.locked ?? false;
     const tx = actions && !actions.dialog && actions.flow.state.phase !== 'idle'
-        ? <TxPanel state={actions.flow.state} progress={actions.progress} status={model.status} onRecheck={() => void actions.flow.recheck()} />
+        ? <TxPanel state={actions.flow.state} progress={actions.progress} status={model.status} executionError={model.outcome?.executionError} onRecheck={() => void actions.flow.recheck()} />
         : null;
     if (!card && !tx) return null;
 
@@ -67,6 +70,11 @@ export const StateArea = ({actions, model, nowMs, formatCoin, noRetry = ''}: Pro
                 : <SettleButton disabled={disabled} onClick={openSettle} data-testid="settle-button">Settle now</SettleButton>;
     }
     const blocked = settle && !settle.enabled && settle.reason ? <Small testId="settle-blocked">{settle.reason}</Small> : null;
+    // a settle that passes runs the actions: warn (never block) when the treasury cannot pay them
+    const passes = card?.kind === 'early' || (card?.kind === 'settle' && !!view?.passesRegular);
+    const short = passes && treasuryWarnings?.settle
+        ? <div data-testid="treasury-short"><Notice status="warning">{treasuryWarnings.settle}</Notice></div>
+        : null;
 
     return (
         <Flex direction="column" gap="12px" data-testid="state-area">
@@ -74,6 +82,7 @@ export const StateArea = ({actions, model, nowMs, formatCoin, noRetry = ''}: Pro
             {card && (card.kind === 'settle' || card.kind === 'early') && (
                 <Flex direction="column" gap="6px" data-testid="settle-banner">
                     <Note tone={card.tone} title={card.title} action={action}>{card.text}</Note>
+                    {short}
                     {blocked}
                 </Flex>
             )}

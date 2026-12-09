@@ -1,6 +1,6 @@
 import type {NominationChain} from './admin/nomination';
 import type {
-    Dao, DaoBallot, DaoPage, DaoPageRequest, DaoParams, DaoProposal, DaoProposalResponse, DaoProposalStatus,
+    Dao, DaoBallot, DaoCoin, DaoPage, DaoPageRequest, DaoParams, DaoProposal, DaoProposalResponse, DaoProposalStatus,
     DaoStakeElectorate, DaoVoteOption, DaoVotingPowerResponse,
 } from '@bze/bze-ui-kit';
 import {ScanUnavailableError} from './dao-scan';
@@ -36,6 +36,8 @@ export interface ProposalDeps {
     nominations?: NominationChain;
     /** Finds the DAOs a proposal created once it ran (the "Created SubDAO" link); without it the name is not linked. */
     subDaos?: Pick<SubDaoLookup, 'txEvents' | 'daosByAdmin'>;
+    /** The spendable balances of an account (the DAO's treasury); throws when they cannot be read. Without it the treasury is not checked. */
+    treasury?: (address: string) => Promise<DaoCoin[]>;
 }
 
 const settle = <T,>(read: () => Promise<T>): Promise<Part<T>> =>

@@ -145,7 +145,10 @@ const isSend = (msg: EncodeObject): msg is EncodeObject & {value: {fromAddress?:
  * What a list of built messages takes from the DAO's treasury: its own payments, plus the creation fee of every
  * SubDAO it creates. The SubDAO wizard adds its own fee to this to warn about a short treasury.
  */
-export function treasurySpend(msgs: readonly EncodeObject[], ctx: Pick<ActionContext, 'dao' | 'params'>): DaoCoin[] {
+export function treasurySpend(
+    msgs: readonly EncodeObject[],
+    ctx: {dao: Pick<ActionContext['dao'], 'address'>; params: Pick<ActionContext['params'], 'dao_creation_fee'>},
+): DaoCoin[] {
     const totals = new Map<string, BigNumber>();
     const add = (denom: string, amount: BigNumber.Value) => totals.set(denom, (totals.get(denom) ?? new BigNumber(0)).plus(amount));
     for (const msg of msgs) {

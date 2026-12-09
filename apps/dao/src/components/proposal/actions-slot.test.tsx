@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
-import {render, screen, waitFor} from "@testing-library/react";
+import {render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
@@ -21,6 +21,7 @@ import {StateArea} from "./state-card";
 import {YourVoteCard} from "./your-vote";
 import {modelFromChain} from "@/lib/proposal-model";
 import type {ProposalDeps, ProposalPageData} from "@/lib/proposal-loader";
+import type {TreasuryWarnings} from "@/lib/treasury-check";
 import {PROPOSAL, RESPONSE, SCAN} from "@/test/proposal-fixtures";
 
 const ME = "bze1me";
@@ -39,19 +40,19 @@ const finished = dataOf({...RESPONSE, proposal: {...PROPOSAL, status: "REJECTED"
 const formatWeight = (a: string) => `${a} votes`;
 
 /** The page's three action parts on one flow, as the page wires them. */
-function Harness({input, onConnect, effects}: {input: ProposalActionsInput; onConnect: () => void; effects: string[]}) {
+function Harness({input, onConnect, effects, warnings}: {input: ProposalActionsInput; onConnect: () => void; effects: string[]; warnings?: TreasuryWarnings}) {
     const actions = useProposalActions(input);
     const {model} = input.data;
     return (
         <>
-            <StateArea actions={actions} model={model} nowMs={input.nowMs} formatCoin={(c) => `${c.amount} ${c.denom}`} />
+            <StateArea actions={actions} model={model} nowMs={input.nowMs} formatCoin={(c) => `${c.amount} ${c.denom}`} treasuryWarnings={warnings} />
             <YourVoteCard actions={actions} model={model} mine={input.mine} formatWeight={formatWeight} onConnect={onConnect} />
-            <ProposalDialogs actions={actions} model={model} effects={effects} mine={input.mine} formatWeight={formatWeight} formatCoin={(c) => `${c.amount} ${c.denom}`} />
+            <ProposalDialogs actions={actions} model={model} effects={effects} mine={input.mine} formatWeight={formatWeight} formatCoin={(c) => `${c.amount} ${c.denom}`} treasuryWarnings={warnings} />
         </>
     );
 }
 
-function renderActions(data: ProposalPageData, over: {wallet?: string | null; ballot?: DaoBallot | null; weight?: string | null; current?: string | null; refresh?: () => Promise<"ok" | "gone" | "failed">; getProposal?: () => Promise<unknown>; effects?: string[]} = {}) {
+function renderActions(data: ProposalPageData, over: {wallet?: string | null; ballot?: DaoBallot | null; weight?: string | null; current?: string | null; refresh?: () => Promise<"ok" | "gone" | "failed">; getProposal?: () => Promise<unknown>; effects?: string[]; warnings?: TreasuryWarnings} = {}) {
     const refresh = over.refresh ?? vi.fn(async () => "ok" as const);
     const onConnect = vi.fn();
     const deps = {chain: {getProposal: over.getProposal ?? (async () => RESPONSE)}} as unknown as ProposalDeps;
@@ -67,7 +68,7 @@ function renderActions(data: ProposalPageData, over: {wallet?: string | null; ba
     };
     render(
         <ChakraProvider value={defaultSystem}>
-            <Harness input={input} onConnect={onConnect} effects={over.effects ?? []} />
+            <Harness input={input} onConnect={onConnect} effects={over.effects ?? []} warnings={over.warnings} />
         </ChakraProvider>,
     );
     return {refresh, onConnect};
@@ -190,6 +191,72 @@ describe("the proposal's actions", () => {
         expect(screen.getByTestId("execution-error")).toHaveAttribute("data-tone", "info");
         expect(screen.getByTestId("execution-error")).toHaveTextContent("Last time: message failed.");
         expect(screen.getByTestId("settle-confirm")).toHaveTextContent("Retry now");
+    });
+
+    describe("a treasury that cannot pay the actions (warnings, never blocks)", () => {
+        const SHORT: TreasuryWarnings = {
+            settle: "The treasury holds 47.5 BZE and this proposal pays 80 BZE. Settling now records the result, but the payment fails. It can be retried until 6 Dec 2026, 13:00 UTC once the treasury has the funds.",
+            retry: "The treasury still holds only 47.5 BZE of the 80 BZE this pays, so a retry now fails again and you pay the fee for nothing.",
+        };
+        const PAY = {"@type": "/cosmos.bank.v1beta1.MsgSend", from_address: "bze1dao", to_address: "bze1desk", amount: [{denom: "ubze", amount: "80000000"}]};
+        const endedWithPay = dataOf({...RESPONSE, voting_ended: true, proposal: {...PROPOSAL, msgs: [PAY]}});
+        const failedWithPay: ProposalPageData = {
+            ...voting,
+            model: modelFromChain(
+                {...RESPONSE, retry_deadline: "1830000000", proposal: {...PROPOSAL, status: "EXECUTION_FAILED", msgs: [PAY]}},
+                {...SCAN, status: "execution_failed", executed: false, execution_error: "message failed"},
+                "Club",
+                "DAO_TYPE_STATIC_LIST",
+            ),
+        };
+
+        it("the settle banner and the Settle dialog warn with the shared warning notice, and the settle stays enabled", async () => {
+            txMock.mockResolvedValue(false);
+            renderActions(endedWithPay, {weight: "0", warnings: SHORT});
+            const banner = screen.getByTestId("settle-banner");
+            expect(within(banner).getByTestId("treasury-short")).toHaveTextContent(SHORT.settle);
+            expect(within(within(banner).getByTestId("treasury-short")).getByTestId("notice")).toHaveAttribute("data-status", "warning");
+            expect(screen.getByTestId("settle-button")).toBeEnabled();
+            await userEvent.click(screen.getByTestId("settle-button"));
+            const dialog = screen.getByTestId("dialog-settle");
+            expect(within(dialog).getByTestId("treasury-short")).toHaveTextContent(SHORT.settle);
+            expect(screen.getByTestId("settle-confirm")).toBeEnabled();
+            await userEvent.click(screen.getByTestId("settle-confirm"));
+            expect(txMock.mock.calls[0][0][0].typeUrl).toBe("/bze.dao.MsgSettleProposal");
+        });
+
+        it("covered or unknown: the banner and the dialog stay as they are", async () => {
+            renderActions(endedWithPay, {weight: "0", warnings: {settle: "", retry: ""}});
+            expect(screen.queryByTestId("treasury-short")).toBeNull();
+            await userEvent.click(screen.getByTestId("settle-button"));
+            expect(screen.queryByTestId("treasury-short")).toBeNull();
+            expect(screen.getByTestId("settle-note")).toHaveTextContent("because it passes, runs its 1 action in this same transaction");
+        });
+
+        it("a settle that rejects runs nothing, so it never warns", async () => {
+            const rejecting = dataOf({...RESPONSE, voting_ended: true, proposal: {...PROPOSAL, msgs: [PAY], yes: "100", no: "300"}});
+            renderActions(rejecting, {weight: "0", warnings: SHORT});
+            expect(screen.queryByTestId("treasury-short")).toBeNull();
+            await userEvent.click(screen.getByTestId("settle-button"));
+            expect(screen.getByTestId("settle-outcome")).toHaveAttribute("data-outcome", "reject");
+            expect(screen.queryByTestId("treasury-short")).toBeNull();
+        });
+
+        it("the retry dialog warns when the treasury is still short, and Retry now stays enabled", async () => {
+            renderActions(failedWithPay, {weight: "0", warnings: SHORT});
+            await userEvent.click(screen.getByTestId("settle-button"));
+            const dialog = screen.getByTestId("dialog-settle");
+            expect(within(dialog).getByTestId("treasury-short")).toHaveTextContent(SHORT.retry);
+            expect(screen.getByTestId("settle-note")).not.toHaveTextContent("succeeds once the funds are there");
+            expect(screen.getByTestId("settle-confirm")).toBeEnabled();
+        });
+
+        it("the retry dialog keeps today's text when the funds are there", async () => {
+            renderActions(failedWithPay, {weight: "0", warnings: {settle: "", retry: ""}});
+            await userEvent.click(screen.getByTestId("settle-button"));
+            expect(screen.queryByTestId("treasury-short")).toBeNull();
+            expect(screen.getByTestId("settle-note")).toHaveTextContent("a payment that failed on an empty treasury succeeds once the funds are there.");
+        });
     });
 
     it("shows the reason a failed simulation gave, and after the dialog closes the action is offered again", async () => {

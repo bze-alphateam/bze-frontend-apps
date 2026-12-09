@@ -2,14 +2,15 @@ import {describe, expect, it, vi} from "vitest";
 import {render, screen} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
+import type {DaoProposalStatus} from "@bze/bze-ui-kit";
 import type {FlowState} from "@/hooks/useActionFlow";
 import {TxPanel} from "./tx-panel";
 
-const renderPanel = (state: FlowState) => {
+const renderPanel = (state: FlowState, status: DaoProposalStatus = "VOTING", executionError: string | null = null) => {
     const onRecheck = vi.fn();
     render(
         <ChakraProvider value={defaultSystem}>
-            <TxPanel state={state} progress="" status="VOTING" onRecheck={onRecheck} />
+            <TxPanel state={state} progress="" status={status} executionError={executionError} onRecheck={onRecheck} />
         </ChakraProvider>,
     );
     return {onRecheck};
@@ -48,5 +49,47 @@ describe("TxPanel (the transaction states)", () => {
         expect(screen.getByTestId("action-sent")).toHaveTextContent("could not be read again");
         await userEvent.click(screen.getByTestId("action-recheck"));
         expect(onRecheck).toHaveBeenCalledTimes(1);
+    });
+
+    describe("a settle whose actions failed is not a green Confirmed", () => {
+        for (const kind of ["settle", "vote-settle"] as const) {
+            it(`${kind} leaving the proposal EXECUTION_FAILED: the warning tone, Settled / The actions failed, the reason in words, the tx link`, () => {
+                renderPanel({phase: "sent", kind, txHash: "7A13D72A00B8A4", reread: "ok", batches: 0}, "EXECUTION_FAILED", "message failed: insufficient funds");
+                const panel = screen.getByTestId("action-sent");
+                expect(panel).toHaveAttribute("data-tone", "warning");
+                expect(panel).toHaveTextContent("Settled");
+                expect(panel).toHaveTextContent("The actions failed");
+                expect(panel).not.toHaveTextContent("Confirmed");
+                expect(panel).toHaveTextContent("it passed, but its actions failed. They can be retried.");
+                expect(screen.getByTestId("execution-failed-reason")).toHaveTextContent("Last recorded reason: a message failed (for example a spend from an empty treasury) (message failed).");
+                expect(screen.getByTestId("tx-hash")).toHaveTextContent("7A13D72A00B8A4");
+            });
+        }
+
+        it("without a known reason it says none", () => {
+            renderPanel({phase: "sent", kind: "settle", txHash: "H1", reread: "ok", batches: 0}, "EXECUTION_FAILED");
+            expect(screen.getByTestId("action-sent")).toHaveAttribute("data-tone", "warning");
+            expect(screen.queryByTestId("execution-failed-reason")).toBeNull();
+        });
+
+        it("an executed settle stays the green Confirmed", () => {
+            renderPanel({phase: "sent", kind: "settle", txHash: "H1", reread: "ok", batches: 0}, "EXECUTED");
+            const panel = screen.getByTestId("action-sent");
+            expect(panel).toHaveAttribute("data-tone", "success");
+            expect(panel).toHaveTextContent("Confirmed");
+            expect(panel).toHaveTextContent("Settled: the proposal passed and its actions ran.");
+        });
+
+        it("rejected and expired settles, a vote and a cancel stay as they are", () => {
+            for (const [kind, status] of [["settle", "REJECTED"], ["settle", "EXPIRED"], ["vote", "EXECUTION_FAILED"], ["cancel", "CANCELLED"]] as const) {
+                const {unmount} = render(
+                    <ChakraProvider value={defaultSystem}>
+                        <TxPanel state={{phase: "sent", kind, txHash: "H1", reread: "ok", batches: 0}} progress="" status={status} onRecheck={vi.fn()} />
+                    </ChakraProvider>,
+                );
+                expect(screen.getByTestId("action-sent")).toHaveAttribute("data-tone", "success");
+                unmount();
+            }
+        });
     });
 });
