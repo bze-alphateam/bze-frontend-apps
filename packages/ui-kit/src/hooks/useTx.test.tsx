@@ -88,11 +88,12 @@ import { AuthInfo, TxBody, TxRaw } from '@bze/bzejs/cosmos/tx/v1beta1/tx'
 const FEE = { amount: [{ denom: 'ubze', amount: '1000' }], gas: '200000' }
 const MSG = { typeUrl: '/cosmos.bank.v1beta1.MsgSend', value: {} }
 
-// Only the sign mode tests connect a wallet; every fee token is valid unless a test says otherwise.
+// Only the sign mode tests connect a wallet; every fee token is valid and has no gas surcharge unless a test says otherwise.
 beforeEach(() => {
     connected.wallet = undefined
     disabledMock.mockReset().mockResolvedValue([])
     isValidFeeDenomMock.mockReset().mockReturnValue(true)
+    denomConfigMock.mockReset().mockResolvedValue({ gasSurcharge: new BigNumber(0), transferFee: new BigNumber(0) })
 })
 
 describe('useTx success toast', () => {
