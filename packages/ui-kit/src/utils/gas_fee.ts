@@ -20,7 +20,9 @@ import {FeeCoin} from "../types/fees";
  *   native:  fee >= ceil(gasLimit × minGasPrice)
  *   foreign: fee >= ceil(gasLimit × minGasPrice / spot),  spot = nativeReserve / foreignReserve
  * so
- *   gas        = ceil(gasUsed × gasMultiplier)                         (the same limit in every fee token)
+ *   gas        = ceil(gasUsed × gasMultiplier)                         (the same limit in every fee token,
+ *                                                                       plus SURCHARGE_SPLIT_GAS before the margin
+ *                                                                       in a token with a gas surcharge)
  *   nativeFee  = ceil(gas × gasPrice)                                   (paying in the native denom)
  *   foreignFee = ceil(spot⁻¹(ceil(gas × gasPrice)) × (1 + gasSurcharge) × foreignFeeSlippage) (paying in another token)
  * Every rounding is up: a fee one micro-unit short is rejected with "insufficient fees".
@@ -106,6 +108,36 @@ export interface GasProfile {
  * rounded up for headroom.
  */
 export const FEE_SWAP_GAS = 100_000;
+
+/**
+ * Extra gas a transaction needs when its fee is paid in a token with a gas surcharge
+ * (v8.3.0 `DenomConfig.gas_surcharge` > 0).
+ *
+ * When the fee is deducted, the chain moves `floor(fee × s / (1 + s))` of it to the token's
+ * community pool collector or to the burner: one more DenomConfig read and a module-to-module
+ * bank send, about 25.3k gas whatever the size of the transaction. `useTx` simulates with a
+ * 1-unit fee (`utils/simulation.ts`), which the chain never splits, so the simulation misses
+ * that work and the gas margin alone does not cover it for small transactions (measured on
+ * v8.3.0: a bank send with s = 0.5 simulated 82,773, got a 99.3k limit and used 108,090).
+ * A fixed amount, not a bigger margin, because the missing work does not grow with the
+ * transaction; 30k covers the measured 25.3k with headroom.
+ */
+export const SURCHARGE_SPLIT_GAS = 30_000;
+
+/**
+ * The gas a transaction uses before the margin, with {@link SURCHARGE_SPLIT_GAS} added when the
+ * fee token carries a gas surcharge (> 0). `gasUsed` is returned unchanged for a surcharge of 0,
+ * a missing one or one that is not a finite number. Only call it for a fee really paid in that
+ * token: a fee paid in the native denom is never split.
+ */
+export function addSurchargeSplitGas(
+    gasUsed: BigNumber | string | number,
+    gasSurcharge?: BigNumber.Value,
+): BigNumber {
+    const gas = toBigNumber(gasUsed);
+    const surcharge = new BigNumber(gasSurcharge ?? 0);
+    return surcharge.isFinite() && surcharge.gt(0) ? gas.plus(SURCHARGE_SPLIT_GAS) : gas;
+}
 
 /**
  * `gas_used` per message kind, rounded UP with headroom from real transactions (2026-09-09):
@@ -276,7 +308,10 @@ export function computeNativeGasFee(
 
 /** Gas limit and fee of a transaction paid in a non-native token. */
 export interface ForeignGasFee {
-    /** Gas limit the transaction is sent with: the native gas limit, unchanged. */
+    /**
+     * Gas limit the transaction is sent with: `nativeGas` as passed in (the caller adds
+     * {@link SURCHARGE_SPLIT_GAS} before the margin when the token has a gas surcharge).
+     */
     gas: BigNumber;
     /** Fee in micro-units of the foreign denom, slippage buffer included. */
     amount: BigNumber;
@@ -363,7 +398,8 @@ export interface GasFeeEstimate {
 /**
  * Pre-submit gas fee estimate. Follows `useTx.simulateFee`, with the measured gas table instead
  * of a simulation (see module doc). In another token the table gets {@link FEE_SWAP_GAS} per
- * captured module fee, which the simulation measures and the native-paid samples lack.
+ * captured module fee, which the simulation measures and the native-paid samples lack, and
+ * {@link SURCHARGE_SPLIT_GAS} when that token has a gas surcharge, as `simulateFee` adds it.
  */
 export function estimateGasFee(input: GasFeeEstimateInput): GasFeeEstimate {
     const {spec, nativeDenom, txFeeDenom, gasPrice, gasMultiplier, foreignFeeSlippage, pool, minNativeLiquidity, gasSurcharge} = input;
@@ -375,7 +411,9 @@ export function estimateGasFee(input: GasFeeEstimateInput): GasFeeEstimate {
         return native;
     }
 
-    const foreignGas = computeNativeGasFee(estimateGasUsed(spec, {foreignFee: true}), gasPrice, gasMultiplier).gas;
+    // Same as useTx.simulateFee: a token with a gas surcharge gets SURCHARGE_SPLIT_GAS before the margin.
+    const foreignGasUsed = addSurchargeSplitGas(estimateGasUsed(spec, {foreignFee: true}), gasSurcharge);
+    const foreignGas = computeNativeGasFee(foreignGasUsed, gasPrice, gasMultiplier).gas;
     const foreign = computeForeignGasFee(foreignGas, gasPrice, foreignFeeSlippage, pool, nativeDenom, gasSurcharge);
     if (!foreign) {
         return native;

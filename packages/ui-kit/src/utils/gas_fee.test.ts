@@ -4,7 +4,9 @@ import { LiquidityPoolSDKType } from '@bze/bzejs/bze/tradebin/store'
 import {
     FEE_SWAP_GAS,
     GAS_ESTIMATES,
+    SURCHARGE_SPLIT_GAS,
     TxKind,
+    addSurchargeSplitGas,
     canAffordTx,
     computeForeignGasFee,
     computeNativeGasFee,
@@ -149,6 +151,33 @@ describe('estimateGasUsed', () => {
             'create-dao', 'create-denom', 'create-denom-reward', 'create-denom-reward-schedule', 'create-market', 'create-order',
             'create-pool', 'create-staking-reward', 'create-trading-reward', 'distribute-denom-rewards', 'fill-orders', 'swap',
         ])
+    })
+})
+
+describe('addSurchargeSplitGas', () => {
+    it('is 30,000 gas', () => {
+        expect(SURCHARGE_SPLIT_GAS).toBe(30_000)
+    })
+
+    it.each([0.5, '0.5', new BigNumber('0.000001'), 2])('adds it for a gas surcharge of %s', (surcharge) => {
+        expect(addSurchargeSplitGas(82_773, surcharge).toNumber()).toBe(112_773)
+    })
+
+    it.each([0, '0', new BigNumber(0), undefined, -1, NaN, Infinity, 'abc'])('adds nothing for a gas surcharge of %s', (surcharge) => {
+        expect(addSurchargeSplitGas(82_773, surcharge).toNumber()).toBe(82_773)
+    })
+
+    it('accepts the gas as a BigNumber or a string', () => {
+        expect(addSurchargeSplitGas(new BigNumber(100), 1).toNumber()).toBe(30_100)
+        expect(addSurchargeSplitGas('100', 1).toNumber()).toBe(30_100)
+    })
+
+    // The measured v8.3.0 bank send in a token with s = 0.5: simulated 82,773, used 108,090.
+    it('lifts a small tx above what the chain uses once the margin is applied', () => {
+        const gasLimit = computeNativeGasFee(addSurchargeSplitGas(82_773, 0.5), CHAIN_GAS_PRICE, 1.2).gas
+        expect(gasLimit.toNumber()).toBe(Math.ceil((82_773 + 30_000) * 1.2))
+        expect(gasLimit.gt(108_090)).toBe(true)
+        expect(computeNativeGasFee(82_773, CHAIN_GAS_PRICE, 1.2).gas.lt(108_090)).toBe(true)
     })
 })
 
@@ -309,17 +338,46 @@ describe('estimateGasFee', () => {
     })
 
     it.each([0, 0.5, 2])('covers the chain fee with a gas surcharge of %s', (surcharge) => {
-        const native = estimateGasFee({ ...env, spec: 'send', txFeeDenom: NATIVE })
         const result = estimateGasFee({ ...env, spec: 'send', txFeeDenom: USDC, pool, gasSurcharge: surcharge })
-        // 1920 ubze → 19.2 uusdc at spot; the chain needs ceil(19.2 × (1 + s))
-        expect(result.gas.eq(native.gas)).toBe(true)
-        expect(result.amount.toNumber()).toBeGreaterThanOrEqual(Math.ceil(19.2 * (1 + surcharge)))
+        expect(result.amount.gte(chainForeignRequirement(result.gas, CHAIN_GAS_PRICE * (1 + surcharge), pool))).toBe(true)
+    })
+
+    it('adds 30,000 gas before the margin in a token with a gas surcharge, and prices the fee on that limit', () => {
+        const result = estimateGasFee({ ...env, spec: 'send', txFeeDenom: USDC, pool, gasSurcharge: 0.5 })
+        expect(result.gas.toNumber()).toBe(228_000)               // ceil((160000 + 30000) × 1.2)
+        expect(result.nativeAmount.toNumber()).toBe(2280)
+        expect(result.amount.toNumber()).toBe(38)                 // 22.8 uusdc × 1.5 × 1.1 = 37.62 → 38
+        expect(result.isNative).toBe(false)
+    })
+
+    it('adds the surcharge gas on top of the module fee swap, with one margin', () => {
+        const result = estimateGasFee({ ...env, spec: 'create-order', txFeeDenom: USDC, pool, gasSurcharge: new BigNumber(2) })
+        // ceil((220000 + 100000 + 30000) × 1.2)
+        expect(result.gas.toNumber()).toBe(420_000)
+    })
+
+    it('adds no gas in a token without a gas surcharge', () => {
+        const native = estimateGasFee({ ...env, spec: 'send', txFeeDenom: NATIVE })
+        for (const gasSurcharge of [undefined, 0, '0', new BigNumber(0)]) {
+            const result = estimateGasFee({ ...env, spec: 'send', txFeeDenom: USDC, pool, gasSurcharge })
+            expect(result.gas.eq(native.gas)).toBe(true)
+        }
+    })
+
+    it('adds no surcharge gas when the fee falls back to the native denom', () => {
+        const noPool = estimateGasFee({ ...env, spec: 'send', txFeeDenom: USDC, gasSurcharge: 0.5 })
+        const shallow = estimateGasFee({ ...env, spec: 'send', txFeeDenom: USDC, pool, minNativeLiquidity: pool.reserve_base, gasSurcharge: 0.5 })
+        for (const result of [noPool, shallow]) {
+            expect(result.isNative).toBe(true)
+            expect(result.gas.toNumber()).toBe(192_000)            // ceil(160000 × 1.2)
+        }
     })
 
     it('leaves a native fee alone whatever the surcharge', () => {
         const plain = estimateGasFee({ ...env, spec: 'send', txFeeDenom: NATIVE })
         const result = estimateGasFee({ ...env, spec: 'send', txFeeDenom: NATIVE, gasSurcharge: 2 })
         expect(result.amount.eq(plain.amount)).toBe(true)
+        expect(result.gas.eq(plain.gas)).toBe(true)
     })
 
     it('adds the module fee swap to the gas limit in another token, with one margin', () => {

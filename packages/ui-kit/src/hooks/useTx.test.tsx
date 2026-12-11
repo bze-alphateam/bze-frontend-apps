@@ -6,7 +6,7 @@ import BigNumber from 'bignumber.js'
 // The wallet, signing client and toasts are fed directly. Most tests pass a fixed fee, which
 // skips simulation, so a tx only signs, broadcasts and reports the result; the simulateFee
 // tests leave the fee out and feed the simulate query and the chain params instead.
-const { disabledMock, toastMock, signAndBroadcastMock, simulateMock, txFeeParamsMock, denomConfigMock, settings, getDenomsPoolMock, connected, queryClient, simulationNode } = vi.hoisted(() => ({
+const { disabledMock, toastMock, signAndBroadcastMock, simulateMock, txFeeParamsMock, denomConfigMock, settings, getDenomsPoolMock, isValidFeeDenomMock, connected, queryClient, simulationNode } = vi.hoisted(() => ({
     // What the x/circuit disable list reader answers; [] unless a test sets it.
     disabledMock: vi.fn(),
     toastMock: {
@@ -22,6 +22,8 @@ const { disabledMock, toastMock, signAndBroadcastMock, simulateMock, txFeeParams
     denomConfigMock: vi.fn(),
     settings: { feeDenom: 'ubze' },
     getDenomsPoolMock: vi.fn(),
+    // Whether the fee token still has enough liquidity; true unless a test says otherwise.
+    isValidFeeDenomMock: vi.fn(() => true),
     // The useChain() wallet (a ChainWalletStore); undefined unless a test connects one.
     connected: { wallet: undefined as unknown },
     // The node the signing client sends the simulate query to.
@@ -64,7 +66,7 @@ vi.mock('./useSigningClient', () => ({
 vi.mock('./useToast', () => ({ useToast: () => ({ toast: toastMock }) }))
 vi.mock('./useLiquidityPools', () => ({ useLiquidityPools: () => ({ getDenomsPool: getDenomsPoolMock }) }))
 vi.mock('./useSettings', () => ({ useSettings: () => settings }))
-vi.mock('./useFeeTokens', () => ({ useFeeTokens: () => ({ isValidFeeDenom: () => true }) }))
+vi.mock('./useFeeTokens', () => ({ useFeeTokens: () => ({ isValidFeeDenom: isValidFeeDenomMock }) }))
 vi.mock('@bze/bzejs/cosmos/tx/v1beta1/service.rpc.func', () => ({ getSimulate: simulateMock }))
 vi.mock('../query/circuit', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../query/circuit')>()),
@@ -86,10 +88,11 @@ import { AuthInfo, TxBody, TxRaw } from '@bze/bzejs/cosmos/tx/v1beta1/tx'
 const FEE = { amount: [{ denom: 'ubze', amount: '1000' }], gas: '200000' }
 const MSG = { typeUrl: '/cosmos.bank.v1beta1.MsgSend', value: {} }
 
-// Only the sign mode tests connect a wallet.
+// Only the sign mode tests connect a wallet; every fee token is valid unless a test says otherwise.
 beforeEach(() => {
     connected.wallet = undefined
     disabledMock.mockReset().mockResolvedValue([])
+    isValidFeeDenomMock.mockReset().mockReturnValue(true)
 })
 
 describe('useTx success toast', () => {
@@ -281,23 +284,82 @@ describe('useTx simulateFee', () => {
         expect(Number(fee.amount[0].amount)).toBeGreaterThanOrEqual(required)
     })
 
-    // v8.3.0: the chain multiplies the token's gas price by 1 + gas_surcharge.
-    it('prices a foreign fee with the fee token gas surcharge', async () => {
+    // v8.3.0: the chain multiplies the token's gas price by 1 + gas_surcharge, and splits the fee when it
+    // deducts it. The 1-unit simulation fee is never split, so 30,000 gas is added before the margin.
+    it('adds 30,000 gas before the margin for a fee token with a gas surcharge, and prices the fee on that limit', async () => {
         settings.feeDenom = 'uusdc'
         getDenomsPoolMock.mockReturnValue(pool)
         denomConfigMock.mockResolvedValue({ gasSurcharge: new BigNumber(0.5), transferFee: new BigNumber(0) })
 
         const fee = await sentFee()
 
-        expect(denomConfigMock).toHaveBeenCalledWith('uusdc')
-        expect(fee.gas).toBe('148092')
-        expect(fee.amount).toEqual([{ denom: 'uusdc', amount: '25' }])   // ceil(14.81 × 1.5 × 1.1 = 24.4365)
+        expect(fee.gas).toBe('184092')                                   // ceil((123410 + 30000) × 1.2)
+        expect(fee.amount).toEqual([{ denom: 'uusdc', amount: '31' }])   // ceil(ceil(184092 × 0.01) / 100 × 1.5 × 1.1 = 30.3765)
         const required = Math.ceil(Number(fee.gas) * CHAIN_GAS_PRICE / 100 * 1.5)
         expect(Number(fee.amount[0].amount)).toBeGreaterThanOrEqual(required)
     })
 
+    it('reads the fee token config once per simulation', async () => {
+        settings.feeDenom = 'uusdc'
+        getDenomsPoolMock.mockReturnValue(pool)
+        denomConfigMock.mockResolvedValue({ gasSurcharge: new BigNumber(0.5), transferFee: new BigNumber(0) })
+
+        const fee = await sentFee()
+
+        expect(denomConfigMock).toHaveBeenCalledTimes(1)
+        expect(denomConfigMock).toHaveBeenCalledWith('uusdc')
+        expect(fee.gas).toBe('184092')
+    })
+
+    it('adds no gas for a fee token without a gas surcharge', async () => {
+        settings.feeDenom = 'uusdc'
+        getDenomsPoolMock.mockReturnValue(pool)
+
+        const fee = await sentFee()
+
+        expect(denomConfigMock).toHaveBeenCalledTimes(1)
+        expect(fee.gas).toBe('148092')                                   // ceil(123410 × 1.2), as today
+        expect(fee.amount).toEqual([{ denom: 'uusdc', amount: '17' }])
+    })
+
+    it('never reads a token config and adds no gas for a fee in ubze', async () => {
+        denomConfigMock.mockResolvedValue({ gasSurcharge: new BigNumber(0.5), transferFee: new BigNumber(0) })
+
+        const fee = await sentFee()
+
+        expect(denomConfigMock).not.toHaveBeenCalled()
+        expect(fee.gas).toBe('148092')
+        expect(fee.amount).toEqual([{ denom: 'ubze', amount: '1481' }])
+    })
+
     it('falls back to the native fee when the fee token has no pool', async () => {
         settings.feeDenom = 'uusdc'
+        denomConfigMock.mockResolvedValue({ gasSurcharge: new BigNumber(0.5), transferFee: new BigNumber(0) })
+
+        const fee = await sentFee()
+
+        expect(fee.gas).toBe('148092')                                   // no extra gas: the fee is not paid in the token
+        expect(fee.amount).toEqual([{ denom: 'ubze', amount: '1481' }])
+        expect(denomConfigMock).not.toHaveBeenCalled()
+    })
+
+    it('falls back to the native fee without extra gas when the fee token lost its liquidity', async () => {
+        settings.feeDenom = 'uusdc'
+        getDenomsPoolMock.mockReturnValue(pool)
+        isValidFeeDenomMock.mockReturnValue(false)
+        denomConfigMock.mockResolvedValue({ gasSurcharge: new BigNumber(0.5), transferFee: new BigNumber(0) })
+
+        const fee = await sentFee()
+
+        expect(fee.gas).toBe('148092')
+        expect(fee.amount).toEqual([{ denom: 'ubze', amount: '1481' }])
+        expect(denomConfigMock).not.toHaveBeenCalled()
+    })
+
+    it('falls back to the native fee without extra gas when the pool cannot price the fee', async () => {
+        settings.feeDenom = 'uusdc'
+        getDenomsPoolMock.mockReturnValue({ ...pool, reserve_base: '0', reserve_quote: '0' })
+        denomConfigMock.mockResolvedValue({ gasSurcharge: new BigNumber(0.5), transferFee: new BigNumber(0) })
 
         const fee = await sentFee()
 
@@ -378,7 +440,7 @@ describe('useTx simulateFee', () => {
     // Forms reserve the pre-submit estimate on MAX and warn with it, so for the same gas it must
     // be exactly the fee the tx is sent with, in either denom.
     describe('matches the pre-submit estimate', () => {
-        const estimateFor = (txFeeDenom: string) => estimateGasFee({
+        const estimateFor = (txFeeDenom: string, gasSurcharge?: number) => estimateGasFee({
             spec: 'send',
             nativeDenom: 'ubze',
             txFeeDenom,
@@ -387,6 +449,7 @@ describe('useTx simulateFee', () => {
             foreignFeeSlippage: getForeignFeeSlippage(),
             pool: txFeeDenom === 'ubze' ? undefined : pool as LiquidityPoolSDKType,
             minNativeLiquidity: 0,
+            gasSurcharge,
         })
 
         beforeEach(() => {
@@ -410,6 +473,20 @@ describe('useTx simulateFee', () => {
             const fee = await sentFee()
 
             expect(estimate.isNative).toBe(false)
+            expect(fee.gas).toBe(estimate.gas.toFixed(0))
+            expect(fee.amount).toEqual([{ denom: 'uusdc', amount: estimate.amount.toFixed(0) }])
+        })
+
+        it('in another token with a gas surcharge (both add the same 30,000 gas)', async () => {
+            settings.feeDenom = 'uusdc'
+            getDenomsPoolMock.mockReturnValue(pool)
+            denomConfigMock.mockResolvedValue({ gasSurcharge: new BigNumber(0.5), transferFee: new BigNumber(0) })
+            const estimate = estimateFor('uusdc', 0.5)
+
+            const fee = await sentFee()
+
+            expect(estimate.isNative).toBe(false)
+            expect(estimate.gas.toNumber()).toBe(228_000)                 // ceil((160000 + 30000) × 1.2)
             expect(fee.gas).toBe(estimate.gas.toFixed(0))
             expect(fee.amount).toEqual([{ denom: 'uusdc', amount: estimate.amount.toFixed(0) }])
         })
