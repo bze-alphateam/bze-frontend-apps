@@ -64,9 +64,9 @@ env:
   # add its dir here.
   DEPLOYABLE_APPS: '["dex","burner","staking","factory","communities","dao"]'
   # Deployable apps that go to testnet only: a main push still builds and pushes their
-  # mainnet image but does not dispatch it. `dao` stays here until mainnet runs chain
-  # v8.3.0 (x/dao); remove it then and the next main push deploys dao.getbze.com.
-  TESTNET_ONLY_APPS: '["dao"]'
+  # mainnet image but does not dispatch it. Empty: dao.getbze.com is live on mainnet (a
+  # Coming soon page until the develop -> main promotion brings the real app).
+  TESTNET_ONLY_APPS: '[]'
 
 jobs:
   changes:
