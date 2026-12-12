@@ -97,6 +97,7 @@ jobs:
             staking:bze-staking
             factory:bze-factory
             communities:bze-communities
+            dao:bze-dao
           FLAVOR: ${{ github.ref_name == 'develop' && 'testnet' || 'mainnet' }}
           ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.apps || '' }}
           GH_TOKEN: ${{ secrets.DEPLOY_REPO_TOKEN }}
