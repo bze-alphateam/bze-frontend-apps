@@ -20,8 +20,10 @@ import {useSettings} from "./useSettings";
 import {useFeeTokens} from "./useFeeTokens";
 import {coins} from "../utils/coins";
 import {registerBzeEncoders} from "../utils/signing_client_setup";
-import {computeForeignGasFee, computeNativeGasFee, resolveGasPrice} from "../utils/gas_fee";
-import {buildSimulationTxBytes, simulationFeeCoins} from "../utils/simulation";
+import {getDenomConfig} from "../query/denom_config";
+import {addSurchargeSplitGas, computeForeignGasFee, computeNativeGasFee, resolveGasPrice} from "../utils/gas_fee";
+import {buildSimulationTxBytes, refusalAwareRpc, simulationFeeCoins, simulationReason} from "../utils/simulation";
+import {getDisabledMessages, pausedAmong} from "../query/circuit";
 import {signModeFor, walletNameOf} from "../utils/wallet_sign_mode";
 
 import {toTxSuccessResponse, type TxSuccessResponse} from "../utils/tx_response";
@@ -95,6 +97,11 @@ export interface TxOptions {
      * toasted before the wallet opened (no wallet connected, no signing client).
      */
     toasts?: boolean;
+    /**
+     * Show the "Transaction Successful" toast (default `true`). A caller that tells the user the
+     * outcome in its own words in `onSuccess` sets `false`; progress and failure toasts stay.
+     */
+    successToast?: boolean;
 }
 
 export enum TxStatus {
@@ -234,15 +241,23 @@ const useTx = (chainName: string) => {
         // Simulate with the fee denom the tx will pay in (simulationFeeCoins explains why): the measured
         // gas then already includes what that token costs, so one margin serves every fee token. The
         // signer's own simulateByTxBody always sends an empty fee, so the simulate query is called directly.
-        const simulationDenom = feeDenom !== nativeDenom && isValidFeeDenom(feeDenom) && getDenomsPool(feeDenom, nativeDenom)
-            ? feeDenom
-            : nativeDenom;
+        // The fee is paid in the selected token only when it is not the native denom, still has enough
+        // liquidity and has a pool with the native denom; otherwise it falls back to the native fee.
+        const feePool = feeDenom !== nativeDenom && isValidFeeDenom(feeDenom)
+            ? getDenomsPool(feeDenom, nativeDenom)
+            : undefined;
+        const simulationDenom = feePool ? feeDenom : nativeDenom;
         const txBytes = buildSimulationTxBytes(txBody, [signerInfo], simulationFeeCoins(simulationDenom, nativeDenom));
-        const {gasInfo} = await getSimulate(signer.config.queryClient, SimulateRequest.fromPartial({txBytes}));
+        const {gasInfo} = await getSimulate(refusalAwareRpc(signer.config.queryClient), SimulateRequest.fromPartial({txBytes}));
         const gasEstimated = Number(gasInfo?.gasUsed ?? BigInt(0));
         if (gasEstimated === 0) {
             throw new Error("Gas simulation returned 0");
         }
+
+        // A factory token may carry a gas surcharge (v8.3.0 DenomConfig) the chain multiplies its gas
+        // price by. Read once, only when the fee is paid in that token, and used for both the gas
+        // limit and the fee below. Never read for the native denom.
+        const gasSurcharge = feePool ? (await getDenomConfig(feeDenom)).gasSurcharge : undefined;
 
         // Gas limit = ceil(gasUsed × margin), then fee = ceil(gas × price): the ante handler requires
         // fee >= ceil(gasLimit × minGasPrice) and rejects anything a micro-unit short.
@@ -252,27 +267,21 @@ const useTx = (chainName: string) => {
             gas: nativeGasFee.gas.toFixed(0)
         }
 
-        //user wants to pay in the fee in native denomination
-        if (feeDenom === nativeDenom) {
+        // The user pays in the native denom, or the selected token can't be used (no longer enough
+        // liquidity, no pool with the native denom).
+        if (!feePool) {
             return nativeFee;
         }
 
-        //validate that the selected fee denom still has enough liquidity
-        if (!isValidFeeDenom(feeDenom)) {
-            return nativeFee;
-        }
-
-        //search for the pool for the fee denom and calculate the expected amount
-        const pool = getDenomsPool(feeDenom, nativeDenom)
-        if (!pool) {
-            return nativeFee;
-        }
-
-        // Same gas limit as the native fee (the simulation already ran with this token), priced at
-        // the pool's spot ratio with the slippage buffer (default 10%) to absorb pool drift between
-        // simulation and inclusion. See computeForeignGasFee.
-        const foreignGasFee = computeForeignGasFee(nativeGasFee.gas, gasPrice, getForeignFeeSlippage(), pool, nativeDenom);
+        // The simulation already ran with this token, so one margin serves it too. A token with a gas
+        // surcharge gets SURCHARGE_SPLIT_GAS before the margin: the 1-unit simulation fee is never split,
+        // so the simulation misses that work (see addSurchargeSplitGas). The fee is priced at the pool's
+        // spot ratio with the slippage buffer (default 10%) to absorb pool drift between simulation and
+        // inclusion. See computeForeignGasFee.
+        const tokenGas = computeNativeGasFee(addSurchargeSplitGas(gasEstimated, gasSurcharge), gasPrice, getGasMultiplier()).gas;
+        const foreignGasFee = computeForeignGasFee(tokenGas, gasPrice, getForeignFeeSlippage(), feePool, nativeDenom, gasSurcharge);
         if (!foreignGasFee) {
+            // the pool can't price the fee: native fee, without the token's extra gas
             return nativeFee;
         }
 
@@ -313,6 +322,22 @@ const useTx = (chainName: string) => {
         if (!address) {
             refuse('Please connect the wallet')
             return false;
+        }
+
+        // x/circuit lives on BZE only: a tx signed on another chain (an IBC deposit) is not subject to it.
+        // The chain refuses the whole tx when any one message is paused. Fails open (empty list).
+        if (chainName === defaultChainName) {
+            let paused: string[] = [];
+            try {
+                paused = pausedAmong(await getDisabledMessages(), msgs.map(m => m.typeUrl));
+            } catch (e) {
+                // Never let a failed read stop a transaction the chain would accept.
+                console.error("could not read the paused messages:", e);
+            }
+            if (paused.length > 0) {
+                refuse(prettyError(`circuit breaker disables execution of this message: ${paused[0]}`) ?? "This action is paused on BeeZee for now.")
+                return false;
+            }
         }
 
         if (!(await canUseClient())) {
@@ -361,7 +386,7 @@ const useTx = (chainName: string) => {
                 if (resp?.code === 0) {
                     success = true;
                     setProgressTrack("Transaction sent")
-                    if (showToasts) {
+                    if (showToasts && options?.successToast !== false) {
                         // BZE Scan only knows BZE transactions: a tx signed on another
                         // chain (an IBC deposit) gets a plain toast, never a BZE Scan link.
                         if (chainName === defaultChainName) {
@@ -393,7 +418,7 @@ const useTx = (chainName: string) => {
                 if (isSimulationError(e)) {
                     // Nothing was signed or sent: report the chain's reason and stop.
                     setProgressTrack("Transaction failed")
-                    const reason = prettyError(e.message) || "Transaction simulation failed"
+                    const reason = prettyError(simulationReason(e.message)) || "Transaction simulation failed"
                     if (showToasts) {
                         toast.error(TxStatus.Failed, reason);
                     }

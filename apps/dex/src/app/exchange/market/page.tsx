@@ -14,7 +14,7 @@ import { LuTrendingUp, LuTrendingDown, LuActivity, LuArrowLeft, LuX, LuInfo } fr
 import {useNavigationWithParams} from "@/hooks/useNavigation";
 import {
     useMarket, useAsset,
-    amountToBigNumberUAmount, prettyAmount, priceToBigNumberUPrice, toBigNumber, uAmountToAmount, uAmountToBigNumberAmount, uPriceToPrice, uPriceToMsgPrice,
+    amountToBigNumberUAmount, prettyAmount, getMaxFillsPerOrder, getTxEventsByHash, getTxResponseEvents, type TxSuccessResponse, priceToBigNumberUPrice, toBigNumber, uAmountToAmount, uAmountToBigNumberAmount, uPriceToPrice, uPriceToMsgPrice,
     getAddressFullMarketOrders, getMarketBuyOrders, getMarketHistory, getMarketSellOrders,
     ActiveOrders, ORDER_TYPE_BUY, ORDER_TYPE_SELL,
     HistoryOrder,
@@ -31,7 +31,8 @@ import {
     HighlightText,
     HgCard, hgVariant,
     FeeEstimateRow, useTradingFees, useMaxSpendable, useGasFeeEstimator, useFeeEstimate, useBalances, canAffordTx,
-    HaltedBadge, HaltedNotice, useHaltedDenoms,
+    HaltedBadge, HaltedNotice, useHaltedDenoms, usePausedMessages, PausedActionNotice,
+    TxStatus, getExplorerTxURL, openExternalLink,
 } from "@bze/bze-ui-kit";
 import {useChain} from "@interchain-kit/react";
 import {AggregatedOrderSDKType, HistoryOrderSDKType, OrderSDKType} from "@bze/bzejs/bze/tradebin/store";
@@ -41,6 +42,8 @@ import {FillOrderItem} from "@bze/bzejs/bze/tradebin/tx";
 import {LightweightChart} from "@/components/ui/trading/chart";
 import {balanceToFormValue, isPositiveOrderValue, orderPriceSent} from "@/lib/trading-form";
 import {isAboveChainMinPrice} from "@/lib/order-price";
+import {buildFillEntries, hasOrderAtPrice, MERGE_HINT} from "@/lib/order-fills";
+import {describeOrderResult, summarizeOrderTx} from "@/lib/order-result";
 import {VenueTag} from "@/components/ui/trading/venue";
 import {ChangePill, SideBadge} from "@/components/ui/trading/badges";
 import {PairLogo} from "@/components/ui/trading/pair-logo";
@@ -163,6 +166,9 @@ const TradingPageContent = () => {
     const {balance: quoteBalance} = useBalance(market?.quote ?? '')
     const {totalUsdValue, hasPrice} = useAssetPrice(market?.quote ?? '')
     const {tx} = useBZETx()
+    // The one form sends a create or a fill, depending on the book: either paused stops it.
+    const {isPaused: orderPaused} = usePausedMessages(['/bze.tradebin.MsgCreateOrder', '/bze.tradebin.MsgFillOrders'])
+    const {isPaused: cancelPaused} = usePausedMessages(['/bze.tradebin.MsgCancelOrder'])
     const {fees: tradingFees, isLoading: tradingFeesLoading} = useTradingFees()
     const {toast} = useToast()
     const {connectionType} = useConnectionType()
@@ -526,19 +532,38 @@ const TradingPageContent = () => {
 
         return result;
     }, [activeOrders])
+    // v8.3.0 runs orders inside their tx, so its own events say what happened to the order: tell
+    // the user right away. A v8.2.0 node puts no order events in the tx: the generic success toast.
+    const reportOrderResult = useCallback(async (res: TxSuccessResponse) => {
+        let text: string | undefined;
+        try {
+            let events = getTxResponseEvents(res);
+            if (events.length === 0 && res.txhash) {
+                events = await getTxEventsByHash(res.txhash);
+            }
+            text = await describeOrderResult(summarizeOrderTx(events, address ?? ''), {
+                baseTicker: baseAsset?.ticker ?? '',
+                quoteTicker: quoteAsset?.ticker ?? '',
+                baseDecimals: baseAsset?.decimals ?? 0,
+                quoteDecimals: quoteAsset?.decimals ?? 0,
+                maxFills: getMaxFillsPerOrder,
+            });
+        } catch (e) {
+            console.error('Failed to read the order result from the tx events', e);
+        }
+
+        const openTx = () => openExternalLink(getExplorerTxURL(res.txhash));
+        toast.clickableSuccess(text ? 'Order result' : TxStatus.Successful, openTx, 'View on Explorer', text, text ? 12000 : undefined);
+        fetchMyOrders();
+    }, [toast, address, baseAsset, quoteAsset, fetchMyOrders])
     const submitFillOrdersMsg = useCallback(async (toFill: AggregatedOrderSDKType[]) => {
         if (!marketId || marketId === '' || !address || !tx) {
             return;
         }
 
         setSubmittingOrder(true)
-        const msgOrders: FillOrderItem[] = [];
-        for (let i = 0; i < toFill.length; i++) {
-            msgOrders.push({
-                price: toFill[i].price,
-                amount: toFill[i].amount,
-            })
-        }
+        // canonical integer amounts, normalised prices (the chain refuses anything else)
+        const msgOrders: FillOrderItem[] = buildFillEntries(toFill);
 
         const msg = fillOrders({
             creator: address,
@@ -547,10 +572,10 @@ const TradingPageContent = () => {
             orders: msgOrders,
         })
 
-        await tx([msg]);
+        await tx([msg], {onSuccess: reportOrderResult, successToast: false});
 
         setSubmittingOrder(false);
-    }, [marketId, address, tx])
+    }, [marketId, address, tx, reportOrderResult])
     const submitCreateOrderMsg = useCallback(async (orderType: string, uPrice: BigNumber, uAmount: BigNumber) => {
         if (!address || !tx || !activeOrders || !marketId || marketId === '') {
             toast.error('Please connect your wallet');
@@ -579,10 +604,10 @@ const TradingPageContent = () => {
         setSubmittingOrder(true);
         const msgs = getOrderTxMessages(activeOrders, marketId, address, isBuy, uAmount.toFixed(0), uPriceToMsgPrice(uPrice));
 
-        await tx(msgs);
+        await tx(msgs, {onSuccess: reportOrderResult, successToast: false});
 
         setSubmittingOrder(false);
-    }, [address, tx, activeOrders, toast, marketId])
+    }, [address, tx, activeOrders, toast, marketId, reportOrderResult])
     const onOrderSubmit = useCallback(async (orderType: string) => {
         if (!address || !tx) {
             toast.error('Please connect your wallet');
@@ -672,6 +697,14 @@ const TradingPageContent = () => {
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeOrders, baseAsset, quoteAsset])
+    const mergeHintFor = useCallback((orderType: string, price: string) => {
+        if (price === '' || !quoteAsset || !baseAsset) return undefined;
+        const uPrice = priceToBigNumberUPrice(price, quoteAsset.decimals, baseAsset.decimals);
+
+        return hasOrderAtPrice(myOrders, orderType, uPrice) ? MERGE_HINT : undefined;
+    }, [myOrders, quoteAsset, baseAsset])
+    const buyMergeHint = useMemo(() => mergeHintFor(ORDER_TYPE_BUY, buyPrice), [mergeHintFor, buyPrice])
+    const sellMergeHint = useMemo(() => mergeHintFor(ORDER_TYPE_SELL, sellPrice), [mergeHintFor, sellPrice])
     const buyFillMessage = useMemo(() => {
         if (buyPrice === '' || buyAmount === '') return undefined;
 
@@ -917,13 +950,15 @@ const TradingPageContent = () => {
                                 Resting orders on this market will not execute while trading is halted. Cancel them in Your Orders to get your funds back.
                             </HaltedNotice>
                         )}
+                        {!isHalted && orderPaused && <PausedActionNotice />}
                         {!isHalted && (
                         <Grid templateColumns={{ base: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }} gap="16px">
                             <OrderForm
                                 side="buy"
                                 title={`Buy ${baseAsset?.ticker ?? ''}`}
                                 fillMessage={buyFillMessage}
-                                disabled={submittingOrder}
+                                mergeHint={buyMergeHint}
+                                disabled={submittingOrder || orderPaused}
                                 onSubmit={() => onOrderSubmit(ORDER_TYPE_BUY)}
                             >
                                 <OrderField
@@ -957,7 +992,8 @@ const TradingPageContent = () => {
                                 side="sell"
                                 title={`Sell ${baseAsset?.ticker ?? ''}`}
                                 fillMessage={sellFillMessage}
-                                disabled={submittingOrder}
+                                mergeHint={sellMergeHint}
+                                disabled={submittingOrder || orderPaused}
                                 onSubmit={() => onOrderSubmit(ORDER_TYPE_SELL)}
                             >
                                 <OrderField
@@ -1064,11 +1100,14 @@ const TradingPageContent = () => {
                                         variant={hgVariant('secondary')}
                                         onClick={() => onOrderCancelClick(myOrders)}
                                         loading={submittingCancel}
+                                        disabled={cancelPaused}
                                     >
                                         Cancel All
                                     </Button>
                                 )}
                             </Flex>
+
+                            {cancelPaused && <PausedActionNotice />}
 
                             {myOrders.length === 0 ? (
                                 <EmptyState>No active orders</EmptyState>
@@ -1091,6 +1130,7 @@ const TradingPageContent = () => {
                                                         _hover={{ color: 'hg.danger.text', bg: 'hg.hoverFill' }}
                                                         onClick={() => onOrderCancelClick([order])}
                                                         loading={submittingCancel}
+                                                        disabled={cancelPaused}
                                                     >
                                                         <LuX size={14} />
                                                     </IconButton>

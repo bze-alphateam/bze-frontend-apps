@@ -6,3 +6,4 @@
  * API routes and other server contexts.
  */
 export { createSkipProxyHandler } from './utils/skip_proxy';
+export { SHARE_IMAGE_PATH, SHARE_IMAGE_VERSION_ENV, shareImageVersion, versionedShareImageUrl } from './utils/share_image';

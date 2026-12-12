@@ -1,5 +1,6 @@
 "use client"
 
+import { DaoAddressNote } from '@/components/dao-admin/dao-admin-summary'
 import React, { useCallback, useEffect, useState } from 'react'
 import { Button, chakra, Field, Grid, HStack, Input, Text, Textarea, VStack } from '@chakra-ui/react'
 import {
@@ -18,6 +19,7 @@ import { useChain } from '@interchain-kit/react'
 import {
     AnswerChip,
     AnswerChips,
+    ChoiceCard,
     FormPage,
     GuidedForm,
     Optional,
@@ -58,49 +60,6 @@ const SUPPLY_PRESETS = ['100000', '1000000', '21000000']
 
 
 type Touched = Partial<Record<'name' | 'symbol' | 'description' | 'initialSupply' | 'adminAddress', boolean>>
-
-/** One of the two Permissions choices, as a radio card. */
-function AdminOption({ selected, title, text, onSelect }: { selected: boolean; title: string; text: string; onSelect: () => void }) {
-    return (
-        <chakra.button
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            onClick={onSelect}
-            display="flex"
-            alignItems="start"
-            gap="12px"
-            w="full"
-            p="14px"
-            textAlign="left"
-            borderRadius="hg.md"
-            borderWidth="1px"
-            borderColor={selected ? 'app.solid/60' : 'hg.hairline'}
-            bg={selected ? 'app.subtle' : 'hg.inset'}
-            cursor="pointer"
-            focusVisibleRing="outside"
-        >
-            <chakra.span
-                aria-hidden
-                mt="2px"
-                boxSize="18px"
-                flexShrink={0}
-                display="inline-flex"
-                alignItems="center"
-                justifyContent="center"
-                borderRadius="full"
-                borderWidth="2px"
-                borderColor={selected ? 'app.solid' : 'hg.hairline'}
-            >
-                {selected && <chakra.span boxSize="8px" borderRadius="full" bg="app.solid" />}
-            </chakra.span>
-            <VStack as="span" align="start" gap="2px" minW={0}>
-                <chakra.span fontSize="15px" fontWeight="700">{title}</chakra.span>
-                <chakra.span fontSize="14px" lineHeight="1.5" color="fg.muted">{text}</chakra.span>
-            </VStack>
-        </chakra.button>
-    )
-}
 
 function TokenNewContent() {
     const { address } = useChain(getChainName())
@@ -306,13 +265,13 @@ function TokenNewContent() {
             >
                 <VStack align="stretch" gap="16px">
                     <Grid role="radiogroup" aria-label="Admin" templateColumns={{ base: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }} gap="12px">
-                        <AdminOption
+                        <ChoiceCard
                             selected={!handsOver}
                             title="My wallet"
                             text={ADMIN_POWERS}
                             onSelect={() => chooseAdmin('mine')}
                         />
-                        <AdminOption
+                        <ChoiceCard
                             selected={handsOver}
                             title="Another address"
                             text="A team or multisig wallet"
@@ -330,6 +289,7 @@ function TokenNewContent() {
                                 onBlur={() => touch('adminAddress')}
                             />
                             <Field.ErrorText>{errorFor('adminAddress')}</Field.ErrorText>
+                            <DaoAddressNote address={form.adminAddress} />
                         </Field.Root>
                     )}
                 </VStack>

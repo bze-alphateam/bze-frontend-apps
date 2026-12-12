@@ -1,0 +1,927 @@
+import BigNumber from "bignumber.js";
+import {EncodeObject} from "@bze/bzejs/types";
+import {
+    DaoConfig,
+    DaoCoin,
+    DaoDepositRefundPolicy,
+    DaoFundsDestination,
+    DaoParams,
+    DaoStakeElectorate,
+    DaoType,
+} from "../../types/dao";
+import {prettyAmount, uAmountToBigNumberAmount} from "../amount";
+import {
+    buildCreateDaoMsg,
+    durationSeconds,
+    durationString,
+    percentFromRatio,
+    ratioFromPercent,
+    secondsFromDaysHours,
+} from "./msgs";
+import {
+    DaoStakeSource,
+    electorateStakingDenom,
+    summarizeDaoElectorate,
+    validateDaoSources,
+} from "./create-sources";
+import {
+    canonicalAddress,
+    formatPeriod,
+    validateDaoConfig,
+    validateDaoDescription,
+    validateDaoElectorate,
+    validateDaoMembers,
+    validateDaoName,
+} from "./validate";
+
+// The model of the Create-DAO flow: the draft a user fills in, the rules presets, the
+// per-step validation and the MsgCreateDao built from it. Everything here is pure; the
+// component only draws it and the hook only signs it.
+
+export type CreateDaoStep = 'type' | 'name' | 'voters' | 'admin' | 'rules' | 'review';
+export const CREATE_DAO_STEPS: CreateDaoStep[] = ['type', 'name', 'voters', 'admin', 'rules', 'review'];
+
+export type DaoAdminChoice = 'voters' | 'me' | 'other';
+/**
+ * The rules preset a draft starts from. `custom` is no longer offered: it is what an old draft (or a config that
+ * matches no preset) carries, and it means "no preset", so nothing is marked as edited.
+ */
+export type DaoRulePresetId = 'small-council' | 'simple-majority' | 'token-community' | 'custom';
+
+/** The rules form: every field as the user types it (percentages, days, display-unit amounts). */
+export interface DaoRulesDraft {
+    quorumPct: string;
+    thresholdPct: string;
+    votingDays: string;
+    allowExpedite: boolean;
+    expeditedDays: string;
+    expediteQuorumPct: string;
+    expediteThresholdPct: string;
+    openSubmission: boolean;
+    costAmount: string;
+    costDenom: string;
+    depositAmount: string;
+    depositDenom: string;
+    refundPolicy: DaoDepositRefundPolicy;
+    costDestination: DaoFundsDestination;
+    keptDepositDestination: DaoFundsDestination;
+}
+
+export interface CreateDaoDraft {
+    type: DaoType;
+    name: string;
+    description: string;
+    /** Static list: one address per line (commas and spaces also separate). */
+    membersText: string;
+    /** Stake: the picked sources. */
+    electorate: DaoStakeElectorate;
+    adminChoice: DaoAdminChoice;
+    adminAddress: string;
+    presetId: DaoRulePresetId;
+    rules: DaoRulesDraft;
+    /** A Stakers SubDAO only: it starts with no voters, its parent DAO runs it (no electorate is sent). */
+    votersLater?: boolean;
+    /**
+     * The token the app last filled the Token community deposit with (null: it filled none). The deposit counts as
+     * the user's own once it differs from that fill. Missing on drafts saved before it existed.
+     */
+    presetDepositDenom?: string | null;
+}
+
+/** What a host (the Factory) can fill in beforehand. */
+export interface CreateDaoPreset {
+    type?: DaoType;
+    name?: string;
+    description?: string;
+    members?: string[];
+    electorate?: DaoStakeElectorate;
+    /** The token the stakers stake; fixes the picker when `locked.stakingDenom` is set. */
+    stakingDenom?: string;
+    /** `''` (or unset): the voters decide. Otherwise the admin address. */
+    admin?: string;
+    config?: DaoConfig;
+}
+
+/** What a host fixes: the type step and/or the staking token. */
+export interface CreateDaoLocked {
+    /** The type of the preset cannot be changed: the Type step is skipped. */
+    type?: boolean;
+    /** The staking token the voters must stake; only its rewards can be picked. */
+    stakingDenom?: string;
+}
+
+export interface CreateDaoContext {
+    creator: string;
+    params: DaoParams;
+    /** Loaded stake sources (only needed for stake DAOs). */
+    sources: DaoStakeSource[];
+    /** The staking token a host fixed. */
+    lockedStakingDenom?: string;
+    nativeDenom: string;
+    decimalsOf: (denom: string) => number;
+    tickerOf: (denom: string) => string;
+}
+
+// ---------------------------------------------------------------------------
+// Presets (design canvas, board H6)
+
+const BASE_RULES: DaoRulesDraft = {
+    quorumPct: '40',
+    thresholdPct: '50',
+    votingDays: '7',
+    allowExpedite: false,
+    expeditedDays: '1',
+    expediteQuorumPct: '40',
+    expediteThresholdPct: '50',
+    openSubmission: false,
+    costAmount: '',
+    costDenom: '',
+    depositAmount: '',
+    depositDenom: '',
+    refundPolicy: 'ALWAYS',
+    costDestination: 'BURN',
+    keptDepositDestination: 'TREASURY',
+};
+
+/** The presets the rules form offers (there is no Custom choice: a preset fills every field, which stays editable). */
+export const DAO_RULE_PRESETS: {id: Exclude<DaoRulePresetId, 'custom'>; name: string; forWhom: string; summary: string}[] = [
+    {
+        id: 'small-council',
+        name: 'Small council',
+        forWhom: '3–15 people who act fast',
+        summary: '3-day vote · 50 % turnout · more than half yes · expedited: more than half of all members settles it at once',
+    },
+    {
+        id: 'simple-majority',
+        name: 'Simple majority',
+        forWhom: 'Any DAO, calm and predictable',
+        summary: '7-day vote · 40 % turnout · more than half yes · no expedited votes',
+    },
+    {
+        id: 'token-community',
+        name: 'Token community',
+        forWhom: 'Stakers DAOs with many voters',
+        summary: '7-day vote · 33.4 % turnout · more than half yes · expedited after 1 day with 66.7 % of all stake · 1,000-token deposit, kept if rejected',
+    },
+];
+
+const TOKEN_COMMUNITY_DEPOSIT = '1000';
+
+/** The rules of a preset. `depositDenom` is the token a Token community deposit is paid in. */
+export const presetRules = (id: DaoRulePresetId, depositDenom?: string): DaoRulesDraft => {
+    switch (id) {
+        case 'small-council':
+            return {...BASE_RULES, quorumPct: '50', thresholdPct: '50', votingDays: '3', allowExpedite: true, expeditedDays: '1', expediteQuorumPct: '50', expediteThresholdPct: '50'};
+        case 'token-community':
+            return {
+                ...BASE_RULES,
+                quorumPct: '33.4',
+                thresholdPct: '50',
+                votingDays: '7',
+                allowExpedite: true,
+                expeditedDays: '1',
+                expediteQuorumPct: '66.7',
+                expediteThresholdPct: '66.7',
+                depositAmount: depositDenom ? TOKEN_COMMUNITY_DEPOSIT : '',
+                depositDenom: depositDenom ?? '',
+                refundPolicy: 'ONLY_PASSED',
+                keptDepositDestination: 'TREASURY',
+            };
+        case 'simple-majority':
+        case 'custom':
+        default:
+            return {...BASE_RULES};
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Addresses and members
+
+export const validateDaoAdminAddress = (address: string): string | undefined =>
+    canonicalAddress(address.trim()) ? undefined : 'Enter a valid BZE address.';
+
+/** The addresses of a pasted list or CSV: separated by lines, commas, semicolons or spaces. */
+export const parseMemberTokens = (text: string): string[] => text.split(/[\s,;]+/).filter(t => t !== '');
+
+export interface MemberRow {
+    line: number;
+    address: string;
+    error?: string;
+}
+
+/** One row per entry with its own error: not an address, or already listed above. */
+export const memberRows = (text: string): MemberRow[] => {
+    const seen = new Map<string, number>();
+    return parseMemberTokens(text).map((address, i) => {
+        const line = i + 1;
+        const key = canonicalAddress(address);
+        if (!key) return {line, address, error: 'Not a BZE address'};
+        const first = seen.get(key);
+        if (first !== undefined) return {line, address, error: `Already in the list (line ${first})`};
+        seen.set(key, line);
+        return {line, address};
+    });
+}
+
+/** The valid, distinct members of the text, lowercase, in order. */
+export const validMembers = (text: string): string[] =>
+    memberRows(text).filter(r => !r.error).map(r => r.address.toLowerCase());
+
+// ---------------------------------------------------------------------------
+// Rules <-> config
+
+const NUMBER = /^\d+(\.\d+)?$/;
+
+const toMicro = (label: string, amount: string, decimals: number): string | undefined | Error => {
+    const trimmed = amount.trim();
+    if (trimmed === '') return undefined;
+    if (!NUMBER.test(trimmed)) return new Error(`${label} must be a number.`);
+    const value = new BigNumber(trimmed);
+    if ((value.decimalPlaces() ?? 0) > decimals) return new Error(`${label} can have at most ${decimals} decimals.`);
+    const micro = value.shiftedBy(decimals);
+    return micro.isZero() ? undefined : micro.toFixed(0);
+}
+
+const percent = (label: string, value: string): string | Error => {
+    if (!NUMBER.test(value.trim())) return new Error(`${label} must be a percentage.`);
+    return ratioFromPercent(value.trim());
+}
+
+/**
+ * What the rules need to know: the params, the native coin and each coin's exponent. `decimalsOf` may answer null
+ * for a coin whose details have not loaded: an amount in it is then refused, never sent in base units.
+ */
+export interface DaoRulesContext {
+    params: DaoParams;
+    nativeDenom: string;
+    decimalsOf: (denom: string) => number | null;
+}
+
+/** The message of an amount in a coin whose exponent is not known yet. */
+export const COIN_NOT_LOADED = "This coin's details haven't loaded yet.";
+
+/** The config a rules form describes, or the first reason it cannot be one. */
+export const rulesToConfig = (
+    rules: DaoRulesDraft,
+    ctx: DaoRulesContext,
+): {config: DaoConfig} | {error: string} => {
+    // with expedite off its three fields are hidden: one that isn't a number follows the visible one
+    const hidden = !rules.allowExpedite;
+    const follow = (value: string, visible: string) => (hidden && !NUMBER.test(value.trim()) ? visible : value);
+    const expediteQuorumPct = follow(rules.expediteQuorumPct, rules.quorumPct);
+    const expediteThresholdPct = follow(rules.expediteThresholdPct, rules.thresholdPct);
+    const expeditedDays = follow(rules.expeditedDays, rules.votingDays);
+    const fields = [
+        percent('The quorum', rules.quorumPct),
+        percent('The threshold', rules.thresholdPct),
+        percent('The expedite quorum', expediteQuorumPct),
+        percent('The expedite threshold', expediteThresholdPct),
+    ];
+    for (const f of fields) if (f instanceof Error) return {error: f.message};
+    const [min_quorum, threshold, expedite_quorum, expedite_threshold] = fields as string[];
+
+    for (const [label, days] of [['The voting period', rules.votingDays], ['The expedited period', expeditedDays]] as const) {
+        if (!NUMBER.test(days.trim())) return {error: `${label} must be a number of days.`};
+    }
+
+    const coin = (label: string, amount: string, denom: string): DaoCoin | null | Error => {
+        const d = denom || ctx.nativeDenom;
+        const decimals = ctx.decimalsOf(d);
+        if (decimals === null || decimals === undefined) return amount.trim() === '' ? null : new Error(COIN_NOT_LOADED);
+        const micro = toMicro(label, amount, decimals);
+        if (micro instanceof Error) return micro;
+        return micro === undefined ? null : {denom: d, amount: micro};
+    }
+    const cost = coin('The proposal cost', rules.costAmount, rules.costDenom);
+    if (cost instanceof Error) return {error: cost.message};
+    const deposit = coin('The proposal deposit', rules.depositAmount, rules.depositDenom);
+    if (deposit instanceof Error) return {error: deposit.message};
+
+    const config: DaoConfig = alignHiddenRules({
+        min_quorum,
+        threshold,
+        voting_period: durationString(secondsFromDaysHours({days: Number(rules.votingDays)})),
+        allow_expedite: rules.allowExpedite,
+        expedited_period: durationString(secondsFromDaysHours({days: Number(expeditedDays)})),
+        expedite_quorum,
+        expedite_threshold,
+        open_submission: rules.openSubmission,
+        proposal_cost: cost,
+        proposal_deposit: deposit,
+        deposit_refund_policy: rules.refundPolicy,
+        cost_destination: rules.costDestination,
+        kept_deposit_destination: rules.keptDepositDestination,
+    }, ctx.params);
+    const error = validateDaoConfig(config, ctx.params);
+    return error ? {error} : {config};
+}
+
+const validRatio = (value: string, isThreshold: boolean): boolean => {
+    const v = new BigNumber(value);
+    return v.isFinite() && v.isGreaterThan(0) && (isThreshold ? v.isLessThan(1) : v.isLessThanOrEqualTo(1));
+};
+
+/**
+ * The chain checks the expedite settings even when expedite is off, but the form hides them then. So with expedite
+ * off they follow the visible ones: the expedite quorum and threshold are never below (or outside the range of) the
+ * quorum and threshold, and the expedited period lies between the shortest period allowed and the voting period.
+ * Nothing changes with expedite on, or where the hidden values already pass.
+ */
+export const alignHiddenRules = (config: DaoConfig, params: Pick<DaoParams, 'min_voting_period'>): DaoConfig => {
+    if (config.allow_expedite) return config;
+    const atLeast = (hidden: string, visible: string, isThreshold: boolean) =>
+        validRatio(hidden, isThreshold) && !new BigNumber(hidden).isLessThan(visible) ? hidden : visible;
+    let expedited = config.expedited_period;
+    try {
+        const voting = durationSeconds(config.voting_period);
+        let min = 0;
+        try { min = durationSeconds(params.min_voting_period); } catch { /* unknown bound: only the voting period caps it */ }
+        let current: number;
+        try { current = durationSeconds(config.expedited_period); } catch { current = voting; }
+        const aligned = Math.min(voting, Math.max(current, min));
+        if (aligned !== current) expedited = durationString(aligned);
+    } catch {
+        // the voting period itself cannot be read: its own error says so
+    }
+    return {
+        ...config,
+        expedite_quorum: atLeast(config.expedite_quorum, config.min_quorum, false),
+        expedite_threshold: atLeast(config.expedite_threshold, config.threshold, true),
+        expedited_period: expedited,
+    };
+}
+
+const trimNumber = (n: number): string => new BigNumber(n).decimalPlaces(8).toFixed();
+
+/** The rules form of an existing config (a preset a host brings). */
+export const rulesFromConfig = (config: DaoConfig, decimalsOf: (denom: string) => number): DaoRulesDraft => {
+    const amount = (c?: DaoCoin | null) => (c ? uAmountToBigNumberAmount(c.amount, decimalsOf(c.denom)).toFixed() : '');
+    return {
+        quorumPct: trimNumber(percentFromRatio(config.min_quorum)),
+        thresholdPct: trimNumber(percentFromRatio(config.threshold)),
+        votingDays: trimNumber(durationSeconds(config.voting_period) / 86_400),
+        allowExpedite: config.allow_expedite,
+        expeditedDays: trimNumber(durationSeconds(config.expedited_period) / 86_400),
+        expediteQuorumPct: trimNumber(percentFromRatio(config.expedite_quorum)),
+        expediteThresholdPct: trimNumber(percentFromRatio(config.expedite_threshold)),
+        openSubmission: config.open_submission,
+        costAmount: amount(config.proposal_cost),
+        costDenom: config.proposal_cost?.denom ?? '',
+        depositAmount: amount(config.proposal_deposit),
+        depositDenom: config.proposal_deposit?.denom ?? '',
+        refundPolicy: config.deposit_refund_policy,
+        costDestination: config.cost_destination,
+        keptDepositDestination: config.kept_deposit_destination,
+    };
+}
+
+const isSet = (c?: DaoCoin | null): boolean => !!c && /[1-9]/.test(c.amount);
+
+/**
+ * The chain doc's warning: with no cost and no deposit (or a deposit that is always refunded)
+ * a proposal is free, so anyone who may submit can keep every open-proposal slot busy.
+ */
+export const freeProposalsWarning = (config: DaoConfig, maxOpen?: string): string | null => {
+    const free = !isSet(config.proposal_cost) && (!isSet(config.proposal_deposit) || config.deposit_refund_policy === 'ALWAYS');
+    if (!free) return null;
+    const slots = maxOpen ? `all ${maxOpen} open-proposal slots` : 'every open-proposal slot';
+    return `Proposals are free here, so anyone allowed to submit can keep ${slots} busy. Fine for a council you trust; for open DAOs add a cost or a deposit that isn't always refunded. A self-owned DAO can only fix this by a proposal.`;
+}
+
+// ---------------------------------------------------------------------------
+// The draft
+
+export const initialDraft = (input: {creator: string; preset?: CreateDaoPreset; locked?: CreateDaoLocked; ctx?: Pick<CreateDaoContext, 'decimalsOf' | 'nativeDenom'>}): CreateDaoDraft => {
+    const {creator, preset} = input;
+    const depositDenom = input.locked?.stakingDenom ?? preset?.stakingDenom;
+    const decimalsOf = input.ctx?.decimalsOf ?? (() => 6);
+    const type = preset?.type ?? 'DAO_TYPE_STATIC_LIST';
+    const admin = preset?.admin ?? '';
+    const adminChoice: DaoAdminChoice = admin === '' ? 'voters' : admin.toLowerCase() === creator.toLowerCase() ? 'me' : 'other';
+    const hasConfig = !!preset?.config;
+    return {
+        type,
+        name: preset?.name ?? '',
+        description: preset?.description ?? '',
+        membersText: (preset?.members ?? (creator ? [creator] : [])).join('\n'),
+        electorate: preset?.electorate ? {sr_ids: [...preset.electorate.sr_ids], dr_denom: preset.electorate.dr_denom} : {sr_ids: [], dr_denom: ''},
+        adminChoice,
+        adminAddress: adminChoice === 'other' ? admin : '',
+        ...(hasConfig
+            ? hostRules(rulesFromConfig(preset!.config!, decimalsOf), type === 'DAO_TYPE_STAKE' ? depositDenom : undefined, input.ctx?.nativeDenom ?? '')
+            : {
+                presetId: type === 'DAO_TYPE_STAKE' ? 'token-community' : 'simple-majority',
+                rules: presetRules(type === 'DAO_TYPE_STAKE' ? 'token-community' : 'simple-majority', type === 'DAO_TYPE_STAKE' ? depositDenom : undefined),
+                presetDepositDenom: type === 'DAO_TYPE_STAKE' ? depositDenom ?? null : null,
+            }),
+    };
+}
+
+/** Rules a host brings: they show as the preset they match exactly, else with no preset picked. */
+const hostRules = (rules: DaoRulesDraft, depositDenom: string | undefined, nativeDenom: string): Pick<CreateDaoDraft, 'presetId' | 'rules' | 'presetDepositDenom'> => {
+    const presetId = matchingRulesPreset(rules, {depositDenom, nativeDenom}) ?? 'custom';
+    return {presetId, rules, presetDepositDenom: presetId === 'token-community' ? depositDenom ?? null : null};
+};
+
+/**
+ * A draft restored from storage with what the host gave laid over it: every field the preset
+ * fills in, and a locked type or staking token, beats whatever was saved. The rest of the saved
+ * draft is kept.
+ */
+export const restoreDraft = (
+    saved: CreateDaoDraft | undefined,
+    base: CreateDaoDraft,
+    locked?: CreateDaoLocked,
+    preset?: CreateDaoPreset,
+): CreateDaoDraft => {
+    if (!saved) return base;
+    const win: Partial<CreateDaoDraft> = {};
+    if (preset?.type !== undefined || locked?.type) win.type = base.type;
+    if (preset?.name !== undefined) win.name = base.name;
+    if (preset?.description !== undefined) win.description = base.description;
+    if (preset?.members !== undefined) win.membersText = base.membersText;
+    if (preset?.electorate !== undefined || locked?.stakingDenom) win.electorate = base.electorate;
+    if (preset?.admin !== undefined) { win.adminChoice = base.adminChoice; win.adminAddress = base.adminAddress; }
+    if (preset?.config !== undefined) { win.presetId = base.presetId; win.rules = base.rules; }
+    return {...base, ...saved, ...win};
+}
+
+/**
+ * Whether the Token community rules of a draft are still the preset's own: every field as the preset has it, with
+ * no deposit or the preset's deposit in whatever token it was filled in with. Only then may the app fill or drop
+ * that deposit; rules the user edited are left alone.
+ */
+const uneditedTokenCommunity = (draft: CreateDaoDraft): boolean => {
+    if (draft.presetId !== 'token-community') return false;
+    // the token the app filled the deposit with; when it remembers none (an older draft, or one that never had a
+    // fill) the draft's own deposit coin stands in, so the preset's own 1,000-token deposit still counts as unedited
+    const filled = draft.presetDepositDenom || draft.rules.depositDenom || undefined;
+    return rulesEdits(draft.rules, presetRules('token-community', filled), '').length === 0;
+};
+
+/** The draft with the rules a preset card (or the app) just filled: it remembers which token the deposit is in. */
+export const withFilledRules = (draft: CreateDaoDraft, presetId: DaoRulePresetId, rules: DaoRulesDraft, depositDenom: string | undefined): CreateDaoDraft => {
+    const filled = presetId !== 'custom' && rulesEdits(rules, presetRules(presetId, depositDenom), '').length === 0;
+    return {...draft, presetId, rules, ...(filled ? {presetDepositDenom: presetId === 'token-community' ? depositDenom ?? null : null} : {})};
+};
+
+/**
+ * The Token community preset pays its deposit in the staking token, which a DAO app only knows
+ * once the voters are picked. Once it is known (and again if the voters change token), an
+ * unedited Token community preset gets its deposit; edited rules are left alone.
+ */
+export const withPresetDeposit = (draft: CreateDaoDraft, stakingDenom: string | undefined): CreateDaoDraft => {
+    if (draft.type !== 'DAO_TYPE_STAKE' || draft.presetId !== 'token-community' || !stakingDenom) return draft;
+    if (draft.rules.depositDenom === stakingDenom && draft.rules.depositAmount !== '') return draft;
+    if (!uneditedTokenCommunity(draft)) return draft;
+    const {depositAmount, depositDenom} = presetRules('token-community', stakingDenom);
+    return {...draft, rules: {...draft.rules, depositAmount, depositDenom}, presetDepositDenom: stakingDenom};
+}
+
+// ---------------------------------------------------------------------------
+// Validation
+
+/** The staking token the rules' deposit and cost options revolve around (stake DAOs). */
+export const stakingDenomOf = (draft: CreateDaoDraft, ctx: Pick<CreateDaoContext, 'sources' | 'lockedStakingDenom'>): string | undefined =>
+    draft.type === 'DAO_TYPE_STAKE' ? electorateStakingDenom(draft.electorate, ctx.sources, ctx.lockedStakingDenom) : undefined;
+
+/**
+ * Self-owned (no admin) DAOs must be able to vote at creation (chain: "a self-owned dao needs
+ * a live electorate"). Returns the reason it cannot, or undefined.
+ */
+export const liveElectorateError = (draft: CreateDaoDraft, ctx: Pick<CreateDaoContext, 'sources' | 'lockedStakingDenom'>): string | undefined => {
+    if (draft.adminChoice !== 'voters') return undefined;
+    if (draft.type === 'DAO_TYPE_STATIC_LIST') {
+        return validMembers(draft.membersText).length > 0 ? undefined : 'With nobody as admin the DAO needs at least one member who can vote.';
+    }
+    return summarizeDaoElectorate(draft.electorate, ctx.sources, ctx.lockedStakingDenom).live
+        ? undefined
+        : 'With nobody as admin the voters must be able to vote from day one: pick a reward that has something staked, or choose an admin who sets it up later.';
+}
+
+export const validateCreateDaoStep = (step: CreateDaoStep, draft: CreateDaoDraft, ctx: CreateDaoContext): string | undefined => {
+    switch (step) {
+        case 'type':
+            return undefined;
+        case 'name':
+            return validateDaoName(draft.name) ?? validateDaoDescription(draft.description);
+        case 'voters': {
+            if (draft.type === 'DAO_TYPE_STATIC_LIST') {
+                const rows = memberRows(draft.membersText);
+                const bad = rows.find(r => r.error);
+                if (bad) return `Line ${bad.line}: ${bad.error}.`;
+                return validateDaoMembers(rows.map(r => r.address), ctx.params);
+            }
+            return validateDaoElectorate(draft.electorate, ctx.params)
+                ?? validateDaoSources({sources: ctx.sources, electorate: draft.electorate, params: ctx.params, lockedDenom: ctx.lockedStakingDenom, tickerOf: ctx.tickerOf});
+        }
+        case 'admin':
+            if (draft.adminChoice === 'other') {
+                const bad = validateDaoAdminAddress(draft.adminAddress);
+                if (bad) return bad;
+            }
+            return liveElectorateError(draft, ctx);
+        case 'rules': {
+            const r = rulesToConfig(draft.rules, ctx);
+            return 'error' in r ? r.error : undefined;
+        }
+        case 'review':
+            return CREATE_DAO_STEPS.slice(0, -1).map(s => validateCreateDaoStep(s, draft, ctx)).find(Boolean);
+    }
+}
+
+/** The first step whose input is not valid, or undefined. */
+export const firstInvalidStep = (draft: CreateDaoDraft, ctx: CreateDaoContext): CreateDaoStep | undefined =>
+    CREATE_DAO_STEPS.slice(0, -1).find(s => validateCreateDaoStep(s, draft, ctx) !== undefined);
+
+/** The signed address of the admin field: empty when the DAO governs itself. */
+export const adminOf = (draft: CreateDaoDraft, creator: string): string =>
+    draft.adminChoice === 'voters' ? '' : draft.adminChoice === 'me' ? creator : draft.adminAddress.trim();
+
+/** The MsgCreateDao of a valid draft, or the first problem. */
+export const buildCreateDaoFromDraft = (draft: CreateDaoDraft, ctx: CreateDaoContext): {msg: EncodeObject} | {error: string} => {
+    const error = validateCreateDaoStep('review', draft, ctx);
+    if (error) return {error};
+    const rules = rulesToConfig(draft.rules, ctx);
+    if ('error' in rules) return {error: rules.error};
+    const stake = draft.type === 'DAO_TYPE_STAKE';
+    return {
+        msg: buildCreateDaoMsg({
+            creator: ctx.creator,
+            admin: adminOf(draft, ctx.creator),
+            type: draft.type,
+            name: draft.name,
+            description: draft.description,
+            config: rules.config,
+            members: stake ? [] : validMembers(draft.membersText),
+            electorate: stake ? {sr_ids: [...draft.electorate.sr_ids], dr_denom: draft.electorate.dr_denom} : null,
+        }),
+    };
+}
+
+// ---------------------------------------------------------------------------
+// Plain words for the review
+
+export const daoFeeDestinationText = (destination: string): string =>
+    destination === 'community_pool' ? 'goes to the community pool' : 'is burned';
+
+/** Where the fee goes as the tail of "<amount>, <tail>": a clause that reads after a comma. */
+export const daoFeeDestinationTail = (destination: string): string =>
+    destination === 'community_pool' ? 'sent to the community pool' : 'burned';
+
+/**
+ * The creation fee in words: the amount, where it goes, and what it is paid in. The chain takes it
+ * in the transaction fee token when that can be swapped to the fee denom (BZE), otherwise in BZE;
+ * a factory token charging a transfer fee adds that on top.
+ */
+export const daoCreationFeeText = (input: {
+    fee: DaoCoin;
+    destination: string;
+    txFeeDenom: string;
+    decimalsOf: (denom: string) => number;
+    tickerOf: (denom: string) => string;
+}): {amount: string; destination: string; paidIn: string; transferFeeNote?: string} => {
+    const {fee, txFeeDenom, decimalsOf, tickerOf} = input;
+    const ticker = tickerOf(fee.denom);
+    const amount = `${prettyAmount(uAmountToBigNumberAmount(fee.amount, decimalsOf(fee.denom)))} ${ticker}`;
+    const same = txFeeDenom === fee.denom;
+    return {
+        amount,
+        destination: daoFeeDestinationText(input.destination),
+        paidIn: same
+            ? ticker
+            : `Your fee token (${tickerOf(txFeeDenom)}) if it can be swapped to ${ticker}, otherwise ${ticker}.`,
+        transferFeeNote: !same && txFeeDenom.startsWith('factory/')
+            ? `If ${tickerOf(txFeeDenom)} charges a transfer fee, it is added on top.`
+            : undefined,
+    };
+}
+
+/** The sentence under the rules form, rebuilt from the numbers. */
+export const rulesSentence = (config: DaoConfig, voters: string): string => {
+    const days = durationSeconds(config.voting_period) / 86_400;
+    const period = days >= 1 ? `${trimNumber(days)} day${days === 1 ? '' : 's'}` : `${trimNumber(days * 24)} hours`;
+    const q = trimNumber(percentFromRatio(config.min_quorum));
+    const t = trimNumber(percentFromRatio(config.threshold));
+    const base = `A proposal passes when at least ${q} % of all ${voters} vote and more than ${t} % of the yes and no votes are yes, after ${period}.`;
+    if (!config.allow_expedite) return `${base} No expedited voting.`;
+    return `${base} With expedite, more than ${trimNumber(percentFromRatio(config.expedite_threshold))} % of ALL ${voters} voting yes settles it right away.`;
+}
+
+/** What a proposal costs and what must be put down with it, in words, from the config that is signed. */
+export const describeProposalMoney = (
+    config: DaoConfig,
+    fmt: {decimalsOf: (denom: string) => number; tickerOf: (denom: string) => string},
+): {cost: string; deposit: string} => {
+    const coin = (c: DaoCoin) => `${prettyAmount(uAmountToBigNumberAmount(c.amount, fmt.decimalsOf(c.denom)))} ${fmt.tickerOf(c.denom)}`;
+    const dest = (d: DaoFundsDestination) => (d === 'BURN' ? 'burned' : "sent to the DAO's treasury");
+    const refund: Record<DaoDepositRefundPolicy, string> = {
+        ALWAYS: 'returned whatever the result',
+        ONLY_PASSED: 'returned only when the proposal passes',
+        NEVER: 'never returned',
+    };
+    return {
+        cost: isSet(config.proposal_cost) ? `${coin(config.proposal_cost!)}, paid on submit and ${dest(config.cost_destination)}` : 'None',
+        deposit: isSet(config.proposal_deposit)
+            ? `${coin(config.proposal_deposit!)}, ${refund[config.deposit_refund_policy]}${config.deposit_refund_policy === 'ALWAYS' ? '' : `; a kept deposit is ${dest(config.kept_deposit_destination)}`}`
+            : 'None',
+    };
+}
+
+// ---------------------------------------------------------------------------
+// A SubDAO: a DAO created by another DAO, by proposal or from the admin console
+
+/** A SubDAO's admin is the parent DAO, fixed, so its flow has no Admin step. */
+export const CREATE_SUBDAO_STEPS: CreateDaoStep[] = ['type', 'name', 'voters', 'rules', 'review'];
+
+/** The fields of a MsgCreateDao, plain JSON (what `buildCreateDaoMsg` takes), so a host can store them. */
+export type CreateDaoArgs = Parameters<typeof buildCreateDaoMsg>[0];
+
+/**
+ * The first draft of a SubDAO of `parent` (the parent DAO's address): the parent is creator and admin, the
+ * member list starts empty (the parent is not a member of its SubDAO) and a Stakers SubDAO starts with no voters.
+ */
+export const initialSubDaoDraft = (input: {parent: string; ctx?: Pick<CreateDaoContext, 'decimalsOf' | 'nativeDenom'>}): CreateDaoDraft => ({
+    ...initialDraft({creator: input.parent, preset: {admin: input.parent, members: []}, ctx: input.ctx}),
+    votersLater: true,
+});
+
+/** A Stakers SubDAO that waits for its voters: the chain accepts an empty electorate when another DAO is the admin. */
+export const subDaoHasNoVoters = (draft: CreateDaoDraft): boolean => draft.type === 'DAO_TYPE_STAKE' && draft.votersLater === true;
+
+/**
+ * Decision of the SubDAO design: with no voters yet the rules preset asks no deposit (there is no staking token
+ * to take it in). An unedited Token community preset loses the deposit it got from rewards picked before.
+ */
+export const withoutVotersDeposit = (draft: CreateDaoDraft): CreateDaoDraft => {
+    if (!subDaoHasNoVoters(draft) || draft.presetId !== 'token-community' || draft.rules.depositAmount === '') return draft;
+    if (!uneditedTokenCommunity(draft)) return draft;
+    return {...draft, rules: {...draft.rules, depositAmount: '', depositDenom: ''}, presetDepositDenom: null};
+}
+
+const NO_ELECTORATE: DaoStakeElectorate = {sr_ids: [], dr_denom: ''};
+
+/** The draft as it is sent: a SubDAO with no voters yet carries no electorate, whatever was picked before. */
+const subDaoSent = (draft: CreateDaoDraft): CreateDaoDraft => (subDaoHasNoVoters(draft) ? {...draft, electorate: NO_ELECTORATE} : draft);
+
+/** The checks of one step of a SubDAO's flow (`ctx.creator` is the parent DAO). */
+export const validateSubDaoStep = (step: CreateDaoStep, draft: CreateDaoDraft, ctx: CreateDaoContext): string | undefined => {
+    switch (step) {
+        case 'admin':
+            return undefined;
+        case 'voters':
+            if (subDaoHasNoVoters(draft)) return undefined;
+            if (draft.type === 'DAO_TYPE_STAKE' && draft.electorate.sr_ids.length === 0 && draft.electorate.dr_denom === '') {
+                return 'Pick at least one staking reward, or choose "None yet".';
+            }
+            return validateCreateDaoStep('voters', draft, ctx);
+        case 'review':
+            return CREATE_SUBDAO_STEPS.slice(0, -1).map(s => validateSubDaoStep(s, draft, ctx)).find(Boolean);
+        default:
+            return validateCreateDaoStep(step, draft, ctx);
+    }
+}
+
+/** The MsgCreateDao fields of a valid SubDAO draft (creator = admin = the parent DAO), or the first problem. */
+export const subDaoArgsFromDraft = (draft: CreateDaoDraft, ctx: CreateDaoContext): {args: CreateDaoArgs} | {error: string} => {
+    const error = validateSubDaoStep('review', draft, ctx);
+    if (error) return {error};
+    const sent = subDaoSent(draft);
+    const rules = rulesToConfig(sent.rules, ctx);
+    if ('error' in rules) return {error: rules.error};
+    const stake = sent.type === 'DAO_TYPE_STAKE';
+    return {
+        args: {
+            creator: ctx.creator,
+            admin: ctx.creator,
+            type: sent.type,
+            name: sent.name,
+            description: sent.description,
+            config: rules.config,
+            members: stake ? [] : validMembers(sent.membersText),
+            electorate: stake ? {sr_ids: [...sent.electorate.sr_ids], dr_denom: sent.electorate.dr_denom} : null,
+        },
+    };
+}
+
+/** The name of the rules preset a config matches (the deposit and cost aside), else "Custom rules". */
+export const rulesPresetName = (config: Pick<DaoConfig, 'min_quorum' | 'threshold' | 'voting_period' | 'allow_expedite' | 'expedite_quorum' | 'expedite_threshold'>): string => {
+    const same = (a: string, b: string) => new BigNumber(a).isEqualTo(b);
+    let days: number;
+    try {
+        days = durationSeconds(config.voting_period) / 86_400;
+    } catch {
+        return 'Custom rules';
+    }
+    for (const id of ['small-council', 'simple-majority', 'token-community'] as const) {
+        const r = presetRules(id);
+        const match = same(percentFromRatio(config.min_quorum).toString(), r.quorumPct)
+            && same(percentFromRatio(config.threshold).toString(), r.thresholdPct)
+            && same(String(days), r.votingDays)
+            && config.allow_expedite === r.allowExpedite
+            && (!r.allowExpedite || (same(percentFromRatio(config.expedite_quorum).toString(), r.expediteQuorumPct)
+                && same(percentFromRatio(config.expedite_threshold).toString(), r.expediteThresholdPct)));
+        if (match) return DAO_RULE_PRESETS.find(p => p.id === id)!.name;
+    }
+    return 'Custom rules';
+}
+
+// ---------------------------------------------------------------------------
+// The rules form: presets, what was edited, which fields show, and the error of each field
+
+/** A preset of the rules form: a card that fills every field. */
+export interface DaoRulesPreset {
+    id: string;
+    name: string;
+    /** The short line under the name. */
+    line: string;
+    /** The ⓘ text of the card. */
+    tip?: string;
+    rules: DaoRulesDraft;
+    /** The edited bar's words when the fields differ from this preset (default "Edited from <name>"). */
+    editedFrom?: string;
+    /** The bar's button (default "Reset to <name>"). */
+    resetLabel?: string;
+}
+
+/** The three presets of the rules form, the Token community deposit in `depositDenom` (none without it). */
+export const daoRulesPresets = (depositDenom?: string): DaoRulesPreset[] =>
+    DAO_RULE_PRESETS.map((p) => ({id: p.id, name: p.name, line: p.forWhom, tip: p.summary, rules: presetRules(p.id, depositDenom)}));
+
+/** A field of the rules form as the user sees it (an amount and its coin are one field). */
+export type DaoRulesField =
+    | 'quorumPct' | 'thresholdPct' | 'votingDays'
+    | 'allowExpedite' | 'expeditedDays' | 'expediteQuorumPct' | 'expediteThresholdPct'
+    | 'openSubmission'
+    | 'cost' | 'costDestination'
+    | 'deposit' | 'refundPolicy' | 'keptDepositDestination';
+
+/** The form's fields in their order (Voting, Expedited, Who can propose, Proposal cost, Deposit). */
+export const DAO_RULES_FIELDS: DaoRulesField[] = [
+    'quorumPct', 'thresholdPct', 'votingDays',
+    'allowExpedite', 'expeditedDays', 'expediteQuorumPct', 'expediteThresholdPct',
+    'openSubmission',
+    'cost', 'costDestination',
+    'deposit', 'refundPolicy', 'keptDepositDestination',
+];
+
+/** Whether an amount asks for something: a number above zero ("0" and "" mean none). */
+export const rulesAmountSet = (amount: string): boolean => NUMBER.test(amount.trim()) && new BigNumber(amount.trim()).isGreaterThan(0);
+
+/**
+ * The fields the form shows for these rules. Expedite off hides its three fields; no cost hides where it goes; no
+ * deposit hides when it comes back and where a kept one goes, and a deposit that is always returned is never kept.
+ */
+export const visibleRulesFields = (rules: DaoRulesDraft): DaoRulesField[] => {
+    const cost = rulesAmountSet(rules.costAmount);
+    const deposit = rulesAmountSet(rules.depositAmount);
+    return DAO_RULES_FIELDS.filter((f) => {
+        switch (f) {
+            case 'expeditedDays':
+            case 'expediteQuorumPct':
+            case 'expediteThresholdPct':
+                return rules.allowExpedite;
+            case 'costDestination':
+                return cost;
+            case 'refundPolicy':
+                return deposit;
+            case 'keptDepositDestination':
+                return deposit && rules.refundPolicy !== 'ALWAYS';
+            default:
+                return true;
+        }
+    });
+};
+
+const sameNumber = (a: string, b: string): boolean => {
+    const x = a.trim();
+    const y = b.trim();
+    if (NUMBER.test(x) && NUMBER.test(y)) return new BigNumber(x).isEqualTo(y);
+    return x === y;
+};
+
+const sameCoin = (amountA: string, denomA: string, amountB: string, denomB: string, nativeDenom: string): boolean => {
+    const setA = rulesAmountSet(amountA);
+    const setB = rulesAmountSet(amountB);
+    if (!setA && !setB) return true;
+    if (setA !== setB) return false;
+    return sameNumber(amountA, amountB) && (denomA || nativeDenom) === (denomB || nativeDenom);
+};
+
+/** Whether one field says the same in both rules (numbers compared as numbers, no coin = no coin, '' = the native coin). */
+export const sameRulesField = (field: DaoRulesField, a: DaoRulesDraft, b: DaoRulesDraft, nativeDenom: string): boolean => {
+    switch (field) {
+        case 'cost':
+            return sameCoin(a.costAmount, a.costDenom, b.costAmount, b.costDenom, nativeDenom);
+        case 'deposit':
+            return sameCoin(a.depositAmount, a.depositDenom, b.depositAmount, b.depositDenom, nativeDenom);
+        case 'allowExpedite':
+        case 'openSubmission':
+        case 'refundPolicy':
+        case 'costDestination':
+        case 'keptDepositDestination':
+            return a[field] === b[field];
+        default:
+            return sameNumber(a[field], b[field]);
+    }
+};
+
+/** The fields shown for `rules` that differ from `base`, in form order. Hidden fields never count. */
+export const rulesEdits = (rules: DaoRulesDraft, base: DaoRulesDraft, nativeDenom: string): DaoRulesField[] =>
+    visibleRulesFields(rules).filter((f) => !sameRulesField(f, rules, base, nativeDenom));
+
+/** The preset whose fields the rules match exactly, if one does. */
+export const matchingRulesPreset = (
+    rules: DaoRulesDraft,
+    ctx: {depositDenom?: string; nativeDenom: string},
+): Exclude<DaoRulePresetId, 'custom'> | undefined =>
+    DAO_RULE_PRESETS.find((p) => rulesEdits(rules, presetRules(p.id, ctx.depositDenom), ctx.nativeDenom).length === 0)?.id;
+
+/** Whether the rules differ from the preset they started from (rules with no preset count as the user's own). */
+export const isRulesEdited = (presetId: DaoRulePresetId, rules: DaoRulesDraft, ctx: {depositDenom?: string; nativeDenom: string}): boolean =>
+    presetId === 'custom' || rulesEdits(rules, presetRules(presetId, ctx.depositDenom), ctx.nativeDenom).length > 0;
+
+/** The rules' short name for summaries: "<preset>", "<preset>, edited", or "Custom rules" when no preset fits. */
+export const rulesPresetLabel = (presetId: DaoRulePresetId, rules: DaoRulesDraft, ctx: {depositDenom?: string; nativeDenom: string}): string => {
+    const id = presetId === 'custom' ? matchingRulesPreset(rules, ctx) : presetId;
+    const name = DAO_RULE_PRESETS.find((p) => p.id === id)?.name;
+    if (!id || !name) return 'Custom rules';
+    return isRulesEdited(id, rules, ctx) ? `${name}, edited` : name;
+};
+
+/** A number of days as the form's messages write it: "7 days", "1 day". */
+const daysText = (days: string): string => `${days.trim()} day${new BigNumber(days.trim()).isEqualTo(1) ? '' : 's'}`;
+
+/**
+ * The problem of each field the form shows, in field words, so the message can sit under its field. A hidden field
+ * never has one: it follows the visible ones (see `alignHiddenRules`).
+ */
+export const rulesFieldErrors = (
+    rules: DaoRulesDraft,
+    ctx: DaoRulesContext & {tickerOf?: (denom: string) => string},
+): Partial<Record<DaoRulesField, string>> => {
+    const errors: Partial<Record<DaoRulesField, string>> = {};
+    const pct = (value: string): BigNumber | undefined => (NUMBER.test(value.trim()) ? new BigNumber(value.trim()) : undefined);
+    const seconds = (days: string): number | undefined => (NUMBER.test(days.trim()) ? secondsFromDaysHours({days: Number(days.trim())}) : undefined);
+    let min: number | undefined;
+    let max: number | undefined;
+    try {
+        min = durationSeconds(ctx.params.min_voting_period);
+        max = durationSeconds(ctx.params.max_voting_period);
+    } catch {
+        min = max = undefined;
+    }
+
+    const quorum = pct(rules.quorumPct);
+    if (!quorum) errors.quorumPct = 'Enter a percentage.';
+    else if (!quorum.isGreaterThan(0) || quorum.isGreaterThan(100)) errors.quorumPct = 'Above 0 % and at most 100 %.';
+    const threshold = pct(rules.thresholdPct);
+    if (!threshold) errors.thresholdPct = 'Enter a percentage.';
+    else if (!threshold.isGreaterThan(0) || !threshold.isLessThan(100)) errors.thresholdPct = 'Above 0 % and below 100 %.';
+    const voting = seconds(rules.votingDays);
+    if (voting === undefined) errors.votingDays = 'Enter a number of days.';
+    else if (min !== undefined && max !== undefined && (voting < min || voting > max)) errors.votingDays = `Between ${formatPeriod(min)} and ${formatPeriod(max)}.`;
+
+    if (rules.allowExpedite) {
+        const expedited = seconds(rules.expeditedDays);
+        if (expedited === undefined) errors.expeditedDays = 'Enter a number of days.';
+        else if (voting !== undefined && expedited > voting) errors.expeditedDays = `At most the voting duration (${daysText(rules.votingDays)}).`;
+        else if (min !== undefined && expedited < min) errors.expeditedDays = `At least ${formatPeriod(min)}.`;
+        const eq = pct(rules.expediteQuorumPct);
+        if (!eq) errors.expediteQuorumPct = 'Enter a percentage.';
+        else if (!eq.isGreaterThan(0) || eq.isGreaterThan(100)) errors.expediteQuorumPct = 'Above 0 % and at most 100 %.';
+        else if (quorum && eq.isLessThan(quorum)) errors.expediteQuorumPct = `At least the turnout for a normal vote (${rules.quorumPct.trim()} %).`;
+        const et = pct(rules.expediteThresholdPct);
+        if (!et) errors.expediteThresholdPct = 'Enter a percentage.';
+        else if (!et.isGreaterThan(0) || !et.isLessThan(100)) errors.expediteThresholdPct = 'Above 0 % and below 100 %.';
+        else if (threshold && et.isLessThan(threshold)) errors.expediteThresholdPct = `At least the yes share for a normal vote (${rules.thresholdPct.trim()} %).`;
+    }
+
+    const coin = (amount: string, denom: string): string | undefined => {
+        const trimmed = amount.trim();
+        if (trimmed === '') return undefined;
+        if (!NUMBER.test(trimmed)) return 'Enter an amount (0 = none).';
+        const d = denom || ctx.nativeDenom;
+        const decimals = ctx.decimalsOf(d);
+        if (decimals === null || decimals === undefined) return COIN_NOT_LOADED;
+        if ((new BigNumber(trimmed).decimalPlaces() ?? 0) > decimals) {
+            const ticker = ctx.tickerOf?.(d) ?? 'This coin';
+            return decimals === 0 ? `${ticker} has no decimals.` : `${ticker} has at most ${decimals} decimals.`;
+        }
+        return undefined;
+    };
+    const cost = coin(rules.costAmount, rules.costDenom);
+    if (cost) errors.cost = cost;
+    const deposit = coin(rules.depositAmount, rules.depositDenom);
+    if (deposit) errors.deposit = deposit;
+    return errors;
+};
+
+/** How many shown fields of these rules have a problem (the Continue line: "Fix n fields to continue."). */
+export const rulesFieldErrorCount = (
+    rules: DaoRulesDraft,
+    ctx: DaoRulesContext,
+): number => {
+    const errors = rulesFieldErrors(rules, ctx);
+    return visibleRulesFields(rules).filter((f) => errors[f]).length;
+};
