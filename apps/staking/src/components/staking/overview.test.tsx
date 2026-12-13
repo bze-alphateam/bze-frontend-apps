@@ -78,6 +78,13 @@ describe("StakingOverview", () => {
         expect(screen.queryByText(/Unbonding period:/)).not.toBeInTheDocument();
     });
 
+    it("shows a dash on the Unbonding Period card when the chain's value is unreadable", () => {
+        renderOverview(stakingData(false, undefined));
+
+        expect(screen.getByText("Unbonding Period")).toBeInTheDocument();
+        expect(screen.getByText("—")).toBeInTheDocument();
+    });
+
     it("renders the hero with the APR, then the callout beside it, above the stat cards", () => {
         renderOverview(stakingData(false), { callout: <div data-testid="callout" /> });
 

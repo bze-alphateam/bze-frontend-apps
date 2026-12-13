@@ -73,7 +73,7 @@ describe("UndelegateModal", () => {
         expect(
             await screen.findByText("Unstaked tokens will be locked for the unbonding period before becoming available."),
         ).toBeInTheDocument();
-        expect(screen.queryByText(/locked for \d/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/are locked for/)).not.toBeInTheDocument();
     });
 
     // sanitizeNumberInput lets a lone "." through; BigNumber reads it as NaN, which is not
