@@ -207,7 +207,7 @@ describe("run actions as the DAO", () => {
 
         expect(await screen.findByTestId("action-card-title")).toHaveTextContent("Pay from the treasury");
         // the review is read back from the message that would be signed
-        expect(screen.getByTestId("execute-review")).toHaveTextContent(/^Founders will: 1\. pay 12\.5 TBZE to bze1.{3}….{4}\. If it fails, nothing happens\.$/);
+        expect(screen.getByTestId("execute-review")).toHaveTextContent(/^Founders will: 1\. pay 12\.5 TBZE to bze1.{2}….{5}\. If it fails, nothing happens\.$/);
         // a small batch shows no size line (the same SizeMeter as the composer)
         expect(screen.queryByTestId("size-meter")).toBeNull();
         expect(screen.getByTestId("execute-panel")).toHaveTextContent("MsgAdminExecute · all or nothing");
