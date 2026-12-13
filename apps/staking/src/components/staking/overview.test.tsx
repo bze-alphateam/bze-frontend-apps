@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import type { ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type { NativeStakingData } from "@bze/bze-ui-kit";
@@ -20,10 +20,10 @@ function coin(amount: string) {
     return { amount: new BigNumber(amount), denom: "ubze" };
 }
 
-function stakingData(connected: boolean): NativeStakingData {
+function stakingData(connected: boolean, unlockSeconds: number | undefined = 14 * 86400): NativeStakingData {
     return {
         averageApr: "10",
-        unlockDuration: "14",
+        unlockSeconds,
         totalStaked: coin("100000000"),
         minAmount: coin("0"),
         averageDailyDistribution: coin("1000000"),
@@ -61,6 +61,21 @@ describe("StakingOverview", () => {
 
         expect(screen.getByText("Unbonding Period")).toBeInTheDocument();
         expect(screen.getByText("14 days")).toBeInTheDocument();
+    });
+
+    // a testnet's unbonding can be an hour: it used to read "0 days"
+    it("states an unbonding period under a day in hours", () => {
+        renderOverview(stakingData(true, 3600));
+        expect(screen.getByText("Unbonding period: 1 hour")).toBeInTheDocument();
+
+        cleanup();
+        renderOverview(stakingData(false, 3600));
+        expect(screen.getByText("1 hour")).toBeInTheDocument();
+    });
+
+    it("leaves the unbonding period out when the chain's value is unreadable", () => {
+        renderOverview(stakingData(true, undefined));
+        expect(screen.queryByText(/Unbonding period:/)).not.toBeInTheDocument();
     });
 
     it("renders the hero with the APR, then the callout beside it, above the stat cards", () => {
