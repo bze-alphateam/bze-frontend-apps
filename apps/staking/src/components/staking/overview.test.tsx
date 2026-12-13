@@ -20,10 +20,11 @@ function coin(amount: string) {
     return { amount: new BigNumber(amount), denom: "ubze" };
 }
 
-function stakingData(connected: boolean, unlockSeconds: number | undefined = 14 * 86400): NativeStakingData {
+// null: the chain's unbonding period was unreadable
+function stakingData(connected: boolean, unlockSeconds: number | null = 14 * 86400): NativeStakingData {
     return {
         averageApr: "10",
-        unlockSeconds,
+        unlockSeconds: unlockSeconds ?? undefined,
         totalStaked: coin("100000000"),
         minAmount: coin("0"),
         averageDailyDistribution: coin("1000000"),
@@ -74,12 +75,12 @@ describe("StakingOverview", () => {
     });
 
     it("leaves the unbonding period out when the chain's value is unreadable", () => {
-        renderOverview(stakingData(true, undefined));
+        renderOverview(stakingData(true, null));
         expect(screen.queryByText(/Unbonding period:/)).not.toBeInTheDocument();
     });
 
     it("shows a dash on the Unbonding Period card when the chain's value is unreadable", () => {
-        renderOverview(stakingData(false, undefined));
+        renderOverview(stakingData(false, null));
 
         expect(screen.getByText("Unbonding Period")).toBeInTheDocument();
         expect(screen.getByText("—")).toBeInTheDocument();
