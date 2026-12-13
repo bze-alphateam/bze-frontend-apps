@@ -24,7 +24,7 @@ import {DaoCreated, FetchTxEvents} from '../../utils/dao/created';
 import {plural} from '../../utils/plural';
 import {truncateAddress} from '../../utils/address';
 import {textCount} from '../../utils/text-count';
-import {DAO_MAX_DESCRIPTION_BYTES, DAO_MAX_NAME_BYTES} from '../../utils/dao/validate';
+import {canonicalAddress, DAO_MAX_DESCRIPTION_BYTES, DAO_MAX_NAME_BYTES} from '../../utils/dao/validate';
 import BigNumber from 'bignumber.js';
 import {buildCreateDaoMsg} from '../../utils/dao/msgs';
 import {
@@ -709,7 +709,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                                         {members.filter(r => !r.error).length} valid · {members.filter(r => r.error).length} to fix · up to {params.max_static_members} members
                                     </chakra.span>
                                     {members.filter(r => r.error).map((r, i) => (
-                                        <chakra.span key={`${r.line}-${i}`} fontSize="12px" color="hg.danger" data-testid="member-error">Line {r.line}: {truncateAddress(r.address)}: {r.error}</chakra.span>
+                                        <chakra.span key={`${r.line}-${i}`} fontSize="12px" color="hg.danger" data-testid="member-error">Line {r.line}: {canonicalAddress(r.address) ? truncateAddress(r.address) : r.address}: {r.error}</chakra.span>
                                     ))}
                                 </>
                             )}

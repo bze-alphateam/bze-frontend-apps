@@ -211,7 +211,7 @@ export const MembersForm = ({fields, onChange, ctx, error}: ActionFormProps) => 
                 />
                 {addErrors.map((row, i) => (
                     <chakra.span key={`${row.line}-${i}`} fontSize="12px" fontWeight="500" color="hg.danger.text" role="alert" data-testid="members-add-error">
-                        {`Line ${row.line}: ${truncateAddress(row.address)}: ${row.error}`}
+                        {`Line ${row.line}: ${canonicalAddress(row.address) ? truncateAddress(row.address) : row.address}: ${row.error}`}
                     </chakra.span>
                 ))}
             </Flex>
