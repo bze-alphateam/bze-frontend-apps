@@ -48,7 +48,7 @@ export const electorateVoterStake = (electorate: DaoStakeElectorate, options: El
 };
 
 /**
- * Why a DAO cannot be handed to its own voters (the chain's live-electorate check), or undefined
+ * Why a DAO cannot be handed to its own voters (the chain's live-electorate check, error 1113), or undefined
  * when it can: a member list needs a member; a stake DAO needs voting stake in its sources, without its own.
  * `sources` are the staking sources with the DAO's own stake in each; null when they could not be read, which
  * is never read as "no voters".

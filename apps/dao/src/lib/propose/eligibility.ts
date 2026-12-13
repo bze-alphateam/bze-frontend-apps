@@ -17,7 +17,7 @@ export type ProposerStatus =
 
 /** Why a wallet is not a voter: not on a member list, or no stake in a stakers' DAO. */
 export type NotAVoterCause = 'not-member' | 'no-stake';
-/** Why nobody can propose: no voters, or every proposal slot in use. */
+/** Why nobody can propose: no voters (1119), or every proposal slot in use (1120). */
 export type BlockedCause = 'no-voters' | 'full';
 
 export interface EligibilityInput {
@@ -45,8 +45,8 @@ const voterStake = (sources: StakeSource[]): BigNumber =>
 /**
  * Whether this wallet can submit a proposal to this DAO, from what the chain exposes. The chain stays
  * the judge (its `checkProposer` runs at the simulation, error 1118): the only things decided here are
- * the ones that are certain: a DAO without voters or with `max_open_proposals` already in voting
- *, and a wallet that is clearly not a voter of a DAO that is not open.
+ * the ones that are certain: a DAO without voters (1119) or with `max_open_proposals` already in voting
+ * (1120), and a wallet that is clearly not a voter of a DAO that is not open.
  *
  * `VotingPower.current` ignores join records, so for a stake DAO it can only say "no stake at all"
  * (blocked) or "some stake" (maybe: stake counts only when joined in an earlier block than the proposal).

@@ -3,7 +3,7 @@ import {msgValueToJson} from '@bze/bze-ui-kit';
 import {signersOf} from './signers';
 
 /**
- * What the chain refuses when a DAO's admin makes it run messages (`MsgAdminExecute`): grants
+ * What the chain refuses when a DAO's admin makes it run messages (`MsgAdminExecute`, error 1133): grants
  * would outlive the admin, and an authz exec dispatches a message signed by its own grantee without any grant.
  */
 export const ADMIN_REFUSED_TYPES: readonly string[] = [
@@ -17,7 +17,7 @@ export const SETTLE_TYPE = '/bze.dao.MsgSettleProposal';
 
 export const ADMIN_EXECUTE_TYPE = '/bze.dao.MsgAdminExecute';
 
-/** The most DAO executions that can run inside each other (the chain's `MaxDaoExecutionDepth`). */
+/** The most DAO executions that can run inside each other (the chain's `MaxDaoExecutionDepth`, error 1134). */
 export const MAX_EXECUTION_DEPTH = 5;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
