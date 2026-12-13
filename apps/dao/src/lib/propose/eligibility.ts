@@ -17,7 +17,7 @@ export type ProposerStatus =
 
 /** Why a wallet is not a voter: not on a member list, or no stake in a stakers' DAO. */
 export type NotAVoterCause = 'not-member' | 'no-stake';
-/** Why nobody can propose: no voters (1119), or every proposal slot in use (1120). */
+/** Why nobody can propose: no voters, or every proposal slot in use. */
 export type BlockedCause = 'no-voters' | 'full';
 
 export interface EligibilityInput {
@@ -45,8 +45,8 @@ const voterStake = (sources: StakeSource[]): BigNumber =>
 /**
  * Whether this wallet can submit a proposal to this DAO, from what the chain exposes. The chain stays
  * the judge (its `checkProposer` runs at the simulation, error 1118): the only things decided here are
- * the ones that are certain: a DAO without voters (1119) or with `max_open_proposals` already in voting
- * (1120), and a wallet that is clearly not a voter of a DAO that is not open.
+ * the ones that are certain: a DAO without voters or with `max_open_proposals` already in voting
+ *, and a wallet that is clearly not a voter of a DAO that is not open.
  *
  * `VotingPower.current` ignores join records, so for a stake DAO it can only say "no stake at all"
  * (blocked) or "some stake" (maybe: stake counts only when joined in an earlier block than the proposal).
@@ -55,12 +55,12 @@ export function proposerStatus(input: EligibilityInput): ProposerStatus {
     const {dao, params, wallet, power, openCount, sources} = input;
 
     if (dao.type === 'DAO_TYPE_STATIC_LIST' ? dao.members.length === 0 : !dao.electorate || (sources.ok && !voterStake(sources.value).gt(0))) {
-        return {kind: 'blocked', cause: 'no-voters', message: "This DAO has nobody who can vote yet (1119), so it can't take proposals. Its admin has to set up its voters first."};
+        return {kind: 'blocked', cause: 'no-voters', message: "This DAO has nobody who can vote yet, so it can't take proposals. Its admin has to set up its voters first."};
     }
 
     const max = Number(params.max_open_proposals);
     if (openCount !== null && openCount >= max) {
-        return {kind: 'blocked', cause: 'full', message: `${openCount} of ${max} proposal slots ${plural(openCount, 'is', 'are')} in use. Wait for one to be settled (1120).`};
+        return {kind: 'blocked', cause: 'full', message: `${openCount} of ${max} proposal slots ${plural(openCount, 'is', 'are')} in use. Wait for one to be settled.`};
     }
 
     if (dao.config.open_submission) return {kind: 'allowed', reason: 'You can propose: anyone can submit proposals to this DAO.'};
