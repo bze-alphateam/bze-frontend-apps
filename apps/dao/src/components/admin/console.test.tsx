@@ -357,7 +357,7 @@ describe("nominate, withdraw, hand over", () => {
         renderConsole(full({admin: WALLET, pending_admin: OTHER, pending_admin_seq: "2"}));
         expect(screen.getByTestId("nominate-pending")).toHaveTextContent("already pending");
         expect(screen.getByTestId("withdraw-panel")).toHaveTextContent("Pending");
-        expect(screen.getByTestId("withdraw-nominee")).toHaveTextContent(`${OTHER.slice(0, 7)}…${OTHER.slice(-4)} was nominated. They haven't accepted yet.`);
+        expect(screen.getByTestId("withdraw-nominee")).toHaveTextContent(`${OTHER.slice(0, 6)}…${OTHER.slice(-5)} was nominated. They haven't accepted yet.`);
         expect(screen.getByTestId("withdraw-submit")).toHaveTextContent(/^Withdraw the pending admin nomination$/);
         expect(screen.getByTestId("withdraw-submit")).toHaveTextContent(withdrawEntry.label);
         expect(screen.queryByTestId("nominee")).toBeNull();

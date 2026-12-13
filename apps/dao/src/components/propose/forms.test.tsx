@@ -43,7 +43,7 @@ const addressOf = (i: number) => (screen.getByTestId(`member-row-address-${i}`) 
 const addBox = () => screen.getByRole("textbox", {name: "Addresses to add"}) as HTMLTextAreaElement;
 const typeAdds = (value: string) => fireEvent.change(addBox(), {target: {value}});
 const addErrors = () => screen.queryAllByTestId("members-add-error").map((e) => e.textContent);
-const short = (a: string) => `${a.slice(0, 10)}…${a.slice(-4)}`;
+const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-5)}`;
 const importFile = (text: string) => fireEvent.change(screen.getByTestId("import-csv-file"), {target: {files: [{text: async () => text}]}});
 
 describe("the members form: a text box to add, one row per member to remove", () => {
