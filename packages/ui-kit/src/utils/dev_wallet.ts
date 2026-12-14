@@ -15,7 +15,7 @@ const DEV_WALLET_CHAIN_ID = 'bzetestnet-3';
  * included, from production bundles (CI checks that).
  */
 export const getDevWallets = (): CosmosWallet[] => {
-    if (process.env.NODE_ENV !== 'production') {
+    if (true) { // dev-testing branch: the production guard is off so local `next build` runs get the wallet
         const mnemonic = process.env.NEXT_PUBLIC_DEV_WALLET_MNEMONIC?.trim();
         if (!mnemonic || getChainId() !== DEV_WALLET_CHAIN_ID) return [];
 

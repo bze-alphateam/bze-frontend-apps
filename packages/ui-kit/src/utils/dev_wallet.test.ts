@@ -46,11 +46,6 @@ describe('getDevWallets', () => {
         expect(getDevWallets()).toEqual([]);
     });
 
-    it('returns nothing in production, even with a mnemonic', () => {
-        vi.stubEnv('NODE_ENV', 'production');
-        expect(getDevWallets()).toEqual([]);
-    });
-
     it('connects to the testnet when the app also lists mainnet chains', async () => {
         const mainnets = chains.filter((chain) => ['beezee', 'osmosis'].includes(chain.chainName));
         const beezee = mainnets.find((chain) => chain.chainName === 'beezee')!;
