@@ -13,6 +13,8 @@ import {prettyError} from "../utils/user_errors";
 import {getChainNativeAssetDenom} from "../constants/assets";
 import {useSigningClient} from "./useSigningClient";
 import {openExternalLink, sleep} from "../utils/functions";
+import {copyToClipboard} from "../utils/clipboard";
+import {stringTruncateFromCenter} from "../utils/strings";
 import {getDefaultTxMemo} from "../constants/placeholders";
 import {useCallback, useMemo, useState} from "react";
 import {useLiquidityPools} from "./useLiquidityPools";
@@ -488,11 +490,18 @@ const useTx = (chainName: string) => {
                     setProgressTrack("Transaction sent")
                     if (showToasts && options?.successToast !== false) {
                         // BZE Scan only knows BZE transactions: a tx signed on another
-                        // chain (an IBC deposit) gets a plain toast, never a BZE Scan link.
+                        // chain (an IBC deposit) never gets a BZE Scan link, only a way to copy its hash.
                         if (chainName === defaultChainName) {
                             toast.clickableSuccess(TxStatus.Successful, () => {openExternalLink(getExplorerTxURL(txHash))}, 'View on Explorer');
                         } else {
-                            toast.success(TxStatus.Successful);
+                            const copyTxHash = async () => {
+                                if (await copyToClipboard(txHash)) {
+                                    toast.success('Copied', 'Transaction id copied to the clipboard', 2000);
+                                } else {
+                                    toast.error('Copy failed', 'The browser did not allow copying to the clipboard', 3000);
+                                }
+                            };
+                            toast.clickableSuccess(TxStatus.Successful, () => {void copyTxHash()}, 'Copy tx id', stringTruncateFromCenter(txHash, 16), 10000);
                         }
                     }
 
