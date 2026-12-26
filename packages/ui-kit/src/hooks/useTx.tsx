@@ -493,6 +493,9 @@ const useTx = (chainName: string) => {
                         // chain (an IBC deposit) never gets a BZE Scan link, only a way to copy its hash.
                         if (chainName === defaultChainName) {
                             toast.clickableSuccess(TxStatus.Successful, () => {openExternalLink(getExplorerTxURL(txHash))}, 'View on Explorer');
+                        } else if (!txHash) {
+                            // Nothing to copy: a plain toast, so a confirmed tx is never reported as failed.
+                            toast.success(TxStatus.Successful);
                         } else {
                             const copyTxHash = async () => {
                                 if (await copyToClipboard(txHash)) {

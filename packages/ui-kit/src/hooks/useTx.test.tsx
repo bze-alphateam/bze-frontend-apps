@@ -173,8 +173,8 @@ describe('useTx success toast', () => {
 
             await act(async () => { action() })
 
+            await vi.waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Copied', expect.any(String), expect.any(Number)))
             expect(writeText).toHaveBeenCalledWith('HASH')
-            expect(toastMock.success).toHaveBeenCalledWith('Copied', expect.any(String), expect.any(Number))
             expect(toastMock.error).not.toHaveBeenCalled()
             expect(openSpy).not.toHaveBeenCalled()
         })
@@ -185,8 +185,25 @@ describe('useTx success toast', () => {
 
             await act(async () => { action() })
 
-            expect(toastMock.error).toHaveBeenCalledWith('Copy failed', expect.any(String), expect.any(Number))
+            await vi.waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Copy failed', expect.any(String), expect.any(Number)))
             expect(toastMock.success).not.toHaveBeenCalled()
+        })
+
+        it('falls back to a plain toast when the tx has no hash, and still succeeds', async () => {
+            signAndBroadcastMock.mockResolvedValue({
+                wait: async () => ({ code: 0, height: 10, events: [] }),
+            })
+            const onSuccess = vi.fn()
+            const { result } = renderHook(() => useIBCTx('osmosis'))
+
+            let ok = false
+            await act(async () => { ok = await result.current.tx([MSG], { fee: FEE, onSuccess }) })
+
+            expect(ok).toBe(true)
+            expect(onSuccess).toHaveBeenCalledTimes(1)
+            expect(toastMock.success).toHaveBeenCalledWith(TxStatus.Successful)
+            expect(toastMock.clickableSuccess).not.toHaveBeenCalled()
+            expect(toastMock.error).not.toHaveBeenCalled()
         })
 
         it('shortens a long hash in the toast but copies all of it', async () => {
