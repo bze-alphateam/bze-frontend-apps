@@ -127,6 +127,8 @@ export function useSkipBridgeTransfer(signingChainName?: string): UseSkipBridgeT
                     const success = await tx(encodeObjects, {
                         useDirectSign: isForeignChain,
                         letWalletSetFee: isForeignChain,
+                        // Buy BZE shows its own "Swap submitted" toast; the generic one would repeat it.
+                        successToast: false,
                     });
 
                     if (!success) {

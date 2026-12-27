@@ -2,7 +2,7 @@ import type {
     SkipChain,
     SkipMsg,
 } from "../types/cross_chain";
-import {getChainByChainId, getWalletChainsNames} from "../constants/chain";
+import {getChainByChainId, getChainByName, getWalletChainsNames} from "../constants/chain";
 
 /**
  * Builds a lookup from a Skip chain to its wallet kit name, undefined when the kit does not have
@@ -15,6 +15,17 @@ export const createRegisteredChainLookup = () => {
         const name = getChainByChainId(chain.chain_id)?.chainName ?? chain.chain_name ?? '';
         return registered.has(name.toLowerCase()) ? name : undefined;
     };
+};
+
+/**
+ * Whether a transaction signed on `chainName` may pay its fee in `denom`: true when the chain
+ * registry lists `denom` among the chain's fee tokens. An unknown chain, or one that lists no fee
+ * tokens, also gives true, since the fee coin cannot be ruled out there.
+ */
+export const isPossibleFeeDenom = (chainName: string, denom: string): boolean => {
+    const feeTokens = getChainByName(chainName)?.fees?.feeTokens ?? [];
+    if (feeTokens.length === 0) return true;
+    return feeTokens.some(t => t.denom === denom);
 };
 
 /**

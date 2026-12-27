@@ -302,3 +302,59 @@ describe('DepositForm daily limit', () => {
         expect(screen.getAllByText('Deposits on this route are stopped for now.').length).toBeGreaterThan(0)
     })
 })
+
+describe('DepositForm max fee warning', () => {
+    const WARNING = /Using the max amount might not leave enough for the transaction fee on/
+    const submit = () => screen.getByRole('button', { name: 'Transfer' }) as HTMLButtonElement
+    const atom = () => ({ ...route('uatom', 'ATOM', 'cosmoshub'), counterparty: { ...route('uatom', 'ATOM', 'cosmoshub').counterparty, displayName: 'Cosmos Hub' } })
+
+    it('warns when MAX fills the full balance of a fee coin of the source chain, without blocking submit', async () => {
+        bridgeable.assets = [atom()]
+        const { container } = render(<DepositForm />, { wrapper })
+        pickAsset(container, 'uatom')
+        await screen.findByPlaceholderText('0.00')
+
+        fireEvent.click(screen.getByRole('button', { name: 'Max' }))
+
+        const warning = await screen.findByText(WARNING)
+        expect(warning.textContent).toContain('on Cosmos Hub.')
+        expect(warning.textContent).toContain('If the transaction fails with out of funds, lower the amount.')
+        expect(submit().disabled).toBe(false)
+    })
+
+    it('warns when the full balance is typed by hand', async () => {
+        bridgeable.assets = [atom()]
+        const { container } = render(<DepositForm />, { wrapper })
+        pickAsset(container, 'uatom')
+        await screen.findByPlaceholderText('0.00')
+
+        typeAmount('5.000000')
+
+        expect(await screen.findByText(WARNING)).toBeTruthy()
+    })
+
+    it('does not warn below the full balance', async () => {
+        bridgeable.assets = [atom()]
+        const { container } = render(<DepositForm />, { wrapper })
+        pickAsset(container, 'uatom')
+        await screen.findByPlaceholderText('0.00')
+
+        typeAmount('4.999999')
+
+        expect(screen.queryByText(WARNING)).toBeNull()
+        expect(submit().disabled).toBe(false)
+    })
+
+    it('does not warn for a BZE token coming back from Osmosis, which Osmosis does not take as fee', async () => {
+        const denom = 'factory/bze1creator/utoken'
+        bridgeable.assets = [{ ...route(denom, 'TKN', 'osmosis'), kind: 'native', sourceDenom: 'ibc/0000000000000000000000000000000000000000000000000000000000000000' }]
+        const { container } = render(<DepositForm />, { wrapper })
+        pickAsset(container, denom)
+        await screen.findByPlaceholderText('0.00')
+
+        fireEvent.click(screen.getByRole('button', { name: 'Max' }))
+
+        await waitFor(() => expect((screen.getByPlaceholderText('0.00') as HTMLInputElement).value).toBe('5'))
+        expect(screen.queryByText(WARNING)).toBeNull()
+    })
+})

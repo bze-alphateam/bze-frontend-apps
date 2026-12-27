@@ -70,6 +70,13 @@ describe('useSkipBridgeTransfer', () => {
         expect(signCosmos).toHaveBeenCalledTimes(1)
     })
 
+    // Buy BZE shows its own "Swap submitted" toast, so the tx must not add the generic success one.
+    it('signs a Cosmos step without the generic success toast', async () => {
+        await runTransfer(COSMOS_TX)
+
+        expect(signCosmos).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ successToast: false }))
+    })
+
     it('runs every step of an EVM-only route', async () => {
         const outcome = await runTransfer(EVM_TX, EVM_TX)
 

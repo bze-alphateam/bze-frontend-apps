@@ -87,6 +87,7 @@ export {
     formatDate, formatTimeRemaining, formatTimeRemainingFromEpochs
 } from './utils/formatter';
 export { sleep, openExternalLink } from './utils/functions';
+export { copyToClipboard } from './utils/clipboard';
 export { coins, parseCoins } from './utils/coins';
 export { canDepositFromIBC, canSendToIBC, denomOnFirstHopChainFromTrace, getIbcTransferTimeout, ibcVoucherDenom } from './utils/ibc';
 export { isIbcInboundBlocked, getLegacyAssetNotice, assetNotice } from './utils/ibc_inbound';

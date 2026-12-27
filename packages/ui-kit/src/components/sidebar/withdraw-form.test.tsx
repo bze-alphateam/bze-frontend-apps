@@ -281,3 +281,16 @@ describe('WithdrawForm paused MsgTransfer', () => {
         expect(submit().disabled).toBe(false)
     })
 })
+
+describe('WithdrawForm max', () => {
+    it('shows no source-chain fee warning at max: the withdraw is signed on BeeZee', async () => {
+        const { container } = render(<WithdrawForm />, { wrapper })
+        pick(container, 0, 'ubze')
+        await screen.findByPlaceholderText('0.00')
+
+        fireEvent.click(screen.getByRole('button', { name: 'Max' }))
+
+        await waitFor(() => expect((screen.getByPlaceholderText('0.00') as HTMLInputElement).value).not.toBe(''))
+        expect(screen.queryByText(/might not leave enough for the transaction fee/)).toBeNull()
+    })
+})

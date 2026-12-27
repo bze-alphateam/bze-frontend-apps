@@ -56,8 +56,8 @@ importers:
         specifier: 4.1.0
         version: 4.1.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
-        specifier: ^2.0.291
-        version: 2.0.291
+        specifier: ^2.0.292
+        version: 2.0.292
       '@chakra-ui/react':
         specifier: ^3.22.0
         version: 3.36.0(@emotion/react@11.14.0(@types/react@19.2.17)(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -98,8 +98,8 @@ importers:
         specifier: ^9.3.1
         version: 9.3.1
       chain-registry:
-        specifier: ^2.0.291
-        version: 2.0.291
+        specifier: ^2.0.292
+        version: 2.0.292
       lightweight-charts:
         specifier: ^5.0.9
         version: 5.2.0
@@ -183,8 +183,8 @@ importers:
         specifier: 4.1.0
         version: 4.1.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
-        specifier: ^2.0.291
-        version: 2.0.291
+        specifier: ^2.0.292
+        version: 2.0.292
       '@chakra-ui/react':
         specifier: ^3.22.0
         version: 3.36.0(@emotion/react@11.14.0(@types/react@19.2.17)(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -222,8 +222,8 @@ importers:
         specifier: ^9.3.1
         version: 9.3.1
       chain-registry:
-        specifier: ^2.0.291
-        version: 2.0.291
+        specifier: ^2.0.292
+        version: 2.0.292
       next:
         specifier: 16.4.5
         version: 16.4.5(@babel/core@7.29.7)(@playwright/test@1.64.0)(@types/node@20.19.43)(babel-plugin-macros@3.1.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -298,8 +298,8 @@ importers:
         specifier: 4.1.0
         version: 4.1.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
-        specifier: ^2.0.291
-        version: 2.0.291
+        specifier: ^2.0.292
+        version: 2.0.292
       '@chakra-ui/react':
         specifier: ^3.22.0
         version: 3.36.0(@emotion/react@11.14.0(@types/react@19.2.17)(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -337,8 +337,8 @@ importers:
         specifier: ^9.3.1
         version: 9.3.1
       chain-registry:
-        specifier: ^2.0.291
-        version: 2.0.291
+        specifier: ^2.0.292
+        version: 2.0.292
       next:
         specifier: 16.4.5
         version: 16.4.5(@babel/core@7.29.7)(@playwright/test@1.64.0)(@types/node@20.19.43)(babel-plugin-macros@3.1.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -416,8 +416,8 @@ importers:
         specifier: 4.1.0
         version: 4.1.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
-        specifier: ^2.0.291
-        version: 2.0.291
+        specifier: ^2.0.292
+        version: 2.0.292
       '@chakra-ui/react':
         specifier: ^3.22.0
         version: 3.36.0(@emotion/react@11.14.0(@types/react@19.2.17)(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -461,8 +461,8 @@ importers:
         specifier: ^9.3.1
         version: 9.3.1
       chain-registry:
-        specifier: ^2.0.291
-        version: 2.0.291
+        specifier: ^2.0.292
+        version: 2.0.292
       interchainjs:
         specifier: ^1.21.0
         version: 1.21.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
@@ -549,8 +549,8 @@ importers:
         specifier: 4.1.0
         version: 4.1.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
-        specifier: ^2.0.291
-        version: 2.0.291
+        specifier: ^2.0.292
+        version: 2.0.292
       '@chakra-ui/react':
         specifier: ^3.22.0
         version: 3.36.0(@emotion/react@11.14.0(@types/react@19.2.17)(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -588,8 +588,8 @@ importers:
         specifier: ^9.3.1
         version: 9.3.1
       chain-registry:
-        specifier: ^2.0.291
-        version: 2.0.291
+        specifier: ^2.0.292
+        version: 2.0.292
       next:
         specifier: 16.4.5
         version: 16.4.5(@babel/core@7.29.7)(@playwright/test@1.64.0)(@types/node@20.19.43)(babel-plugin-macros@3.1.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -667,8 +667,8 @@ importers:
         specifier: 4.1.0
         version: 4.1.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
-        specifier: ^2.0.291
-        version: 2.0.291
+        specifier: ^2.0.292
+        version: 2.0.292
       '@chakra-ui/react':
         specifier: ^3.22.0
         version: 3.36.0(@emotion/react@11.14.0(@types/react@19.2.17)(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -706,8 +706,8 @@ importers:
         specifier: ^9.3.1
         version: 9.3.1
       chain-registry:
-        specifier: ^2.0.291
-        version: 2.0.291
+        specifier: ^2.0.292
+        version: 2.0.292
       next:
         specifier: 16.4.5
         version: 16.4.5(@babel/core@7.29.7)(@playwright/test@1.64.0)(@types/node@20.19.43)(babel-plugin-macros@3.1.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -785,11 +785,11 @@ importers:
         specifier: 4.1.0
         version: 4.1.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/types':
-        specifier: 2.0.289
-        version: 2.0.289
+        specifier: 2.0.290
+        version: 2.0.290
       '@chain-registry/utils':
-        specifier: 2.0.291
-        version: 2.0.291
+        specifier: 2.0.292
+        version: 2.0.292
       '@chakra-ui/react':
         specifier: ^3.22.0
         version: 3.36.0(@emotion/react@11.14.0(@types/react@19.2.17)(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -830,8 +830,8 @@ importers:
         specifier: ^9.3.1
         version: 9.3.1
       chain-registry:
-        specifier: 2.0.291
-        version: 2.0.291
+        specifier: 2.0.292
+        version: 2.0.292
       jsdom:
         specifier: 'catalog:'
         version: 25.0.1(bufferutil@4.1.0)(utf-8-validate@6.0.6)
@@ -1012,14 +1012,11 @@ packages:
   '@chain-registry/keplr@2.0.216':
     resolution: {integrity: sha512-C0ghy1cTjU08+9JGqMT/HDsHr+2jPgLv61+gUjilF1GnpbVDW7w0xxchXxBek1OKXA0HTiCCPSwBI10WGLPhMA==}
 
-  '@chain-registry/types@2.0.282':
-    resolution: {integrity: sha512-hyjLdj1K8SZtIMP7CnwTIrcJek1SM3ERGjWK7Fir56ysQFneWLZu/Pp3bGKPYw4zPzUVd5qBVIeMgzOrbac31g==}
+  '@chain-registry/types@2.0.290':
+    resolution: {integrity: sha512-ykfEPD9gQwtbLkPIdp0YZHTDpmCGWmbOC2mf2mZcJtrVA1E1ksEQ7gHTHI6pOLA+T6lDPaBjdHVxFAgO3Q4E8w==}
 
-  '@chain-registry/types@2.0.289':
-    resolution: {integrity: sha512-2yFLvUk8rpPXAcJyTSQEV0G56mrRRh/fw6LtC8L1H61s7FGBZSc7E5DX3zixvUPBOicHufTpAgvmry0zGLimMg==}
-
-  '@chain-registry/utils@2.0.291':
-    resolution: {integrity: sha512-ZrSnhygV19vLDLCCXrHk/4SSU075sDcrF6msEjzcWhSGOsR8F1/vk4yqogrK01g9qebvWHs8FPUAphjd6jrmgQ==}
+  '@chain-registry/utils@2.0.292':
+    resolution: {integrity: sha512-rRQGsfcxbVntnqwx2i/98PFIvpWd55pWcAxWgTIoMFp5hW0ltJA1pHaepSLucTF40wwZqSQLZ4BSsoWWVRCLLA==}
 
   '@chain-registry/v2-types@0.53.146':
     resolution: {integrity: sha512-GnqdNnEJ+ZTAc/0S9fQbwL5GpIvF3LZ/P3o6qh6EyITSiRA1Y55FXs59eSddltpPX5EgyWDwNpJjY+Q5uYlAkA==}
@@ -3857,8 +3854,8 @@ packages:
     resolution: {integrity: sha512-NUPRluOfOiTKBKvWPtSD4PhFvWCqOi0BGStNWs57X9js7XGTprSmFoz5F0tWhR4WPjNeR9jXqdC7/UpSJTnlRg==}
     engines: {node: '>=18'}
 
-  chain-registry@2.0.291:
-    resolution: {integrity: sha512-k80+MczUcUXQA45BEd3X+mwccVKuPi2NFQE6fDZdn0Nobnu3hMvDljEq5DgF6uis0zZ2hqIT/SRvC0AnRzjnQg==}
+  chain-registry@2.0.292:
+    resolution: {integrity: sha512-s2b9eOuSRD/k33Zi+Bg727wvr/TPMlGbmfTQmPY9vTLujr1SPvqvszWTt8dj3LvO1tTANPWUyqZf2sn0OBM6Ug==}
 
   chalk@2.4.2:
     resolution: {integrity: sha512-Mti+f9lpJNcwF4tWV8/OrTTtF1gZi+f8FqlyAdouralcFWFQWF2+NgCHShjkCb+IFBLq9buZwE1xckQU4peSuQ==}
@@ -7289,22 +7286,20 @@ snapshots:
 
   '@chain-registry/keplr@2.0.216':
     dependencies:
-      '@chain-registry/types': 2.0.282
+      '@chain-registry/types': 2.0.290
       '@keplr-wallet/cosmos': 0.12.28
       '@keplr-wallet/crypto': 0.12.28
       '@types/semver': 7.7.1
-      chain-registry: 2.0.291
+      chain-registry: 2.0.292
       semver: 7.8.4
 
-  '@chain-registry/types@2.0.282': {}
+  '@chain-registry/types@2.0.290': {}
 
-  '@chain-registry/types@2.0.289': {}
-
-  '@chain-registry/utils@2.0.291':
+  '@chain-registry/utils@2.0.292':
     dependencies:
-      '@chain-registry/types': 2.0.289
+      '@chain-registry/types': 2.0.290
       bignumber.js: 9.1.2
-      chain-registry: 2.0.291
+      chain-registry: 2.0.292
       sha.js: 2.4.12
 
   '@chain-registry/v2-types@0.53.146': {}
@@ -7869,7 +7864,7 @@ snapshots:
   '@interchain-kit/core@0.11.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@3.25.76)':
     dependencies:
       '@chain-registry/keplr': 2.0.216
-      '@chain-registry/types': 2.0.282
+      '@chain-registry/types': 2.0.290
       '@interchainjs/amino': 1.21.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)
       '@interchainjs/cosmos': 1.21.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@interchainjs/cosmos-types': 1.21.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)
@@ -7886,7 +7881,7 @@ snapshots:
       bowser: 2.14.1
       bs58: 6.0.0
       buffer: 6.0.3
-      chain-registry: 2.0.291
+      chain-registry: 2.0.292
       events: 3.3.0
       interchainjs: 1.21.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       long: 5.3.2
@@ -7922,7 +7917,7 @@ snapshots:
   '@interchain-kit/core@0.11.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3)':
     dependencies:
       '@chain-registry/keplr': 2.0.216
-      '@chain-registry/types': 2.0.282
+      '@chain-registry/types': 2.0.290
       '@interchainjs/amino': 1.21.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)
       '@interchainjs/cosmos': 1.21.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@interchainjs/cosmos-types': 1.21.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)
@@ -7939,7 +7934,7 @@ snapshots:
       bowser: 2.14.1
       bs58: 6.0.0
       buffer: 6.0.3
-      chain-registry: 2.0.291
+      chain-registry: 2.0.292
       events: 3.3.0
       interchainjs: 1.21.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       long: 5.3.2
@@ -8164,7 +8159,7 @@ snapshots:
 
   '@interchain-kit/react@0.11.1(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(babel-plugin-macros@3.1.0)(bufferutil@4.1.0)(immer@10.2.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(typescript@5.9.3)(use-sync-external-store@1.6.0(react@19.2.7))(utf-8-validate@6.0.6)(zod@3.25.76)':
     dependencies:
-      '@chain-registry/types': 2.0.282
+      '@chain-registry/types': 2.0.290
       '@interchain-kit/core': 0.11.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@3.25.76)
       '@interchain-kit/store': 0.10.1(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@3.25.76)
       '@interchain-ui/react': 1.26.3(@types/react@19.2.17)(babel-plugin-macros@3.1.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -8218,7 +8213,7 @@ snapshots:
 
   '@interchain-kit/react@0.11.1(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(babel-plugin-macros@3.1.0)(bufferutil@4.1.0)(immer@11.1.8)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(typescript@5.9.3)(use-sync-external-store@1.6.0(react@19.2.7))(utf-8-validate@6.0.6)(zod@4.4.3)':
     dependencies:
-      '@chain-registry/types': 2.0.282
+      '@chain-registry/types': 2.0.290
       '@interchain-kit/core': 0.11.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3)
       '@interchain-kit/store': 0.10.1(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3)
       '@interchain-ui/react': 1.26.3(@types/react@19.2.17)(babel-plugin-macros@3.1.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -8272,7 +8267,7 @@ snapshots:
 
   '@interchain-kit/store@0.10.1(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@3.25.76)':
     dependencies:
-      '@chain-registry/types': 2.0.282
+      '@chain-registry/types': 2.0.290
       '@interchain-kit/core': 0.11.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@3.25.76)
       '@interchainjs/cosmos': 1.21.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@interchainjs/types': 1.21.0
@@ -8307,7 +8302,7 @@ snapshots:
 
   '@interchain-kit/store@0.10.1(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3)':
     dependencies:
-      '@chain-registry/types': 2.0.282
+      '@chain-registry/types': 2.0.290
       '@interchain-kit/core': 0.11.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3)
       '@interchainjs/cosmos': 1.21.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@interchainjs/types': 1.21.0
@@ -12780,9 +12775,9 @@ snapshots:
 
   chai@6.2.2: {}
 
-  chain-registry@2.0.291:
+  chain-registry@2.0.292:
     dependencies:
-      '@chain-registry/types': 2.0.289
+      '@chain-registry/types': 2.0.290
 
   chalk@2.4.2:
     dependencies:

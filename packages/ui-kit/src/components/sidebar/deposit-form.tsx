@@ -1,6 +1,7 @@
 'use client'
 
 import {useCallback, useMemo, useState} from 'react';
+import BigNumber from 'bignumber.js';
 import {
     Box,
     Button,
@@ -22,7 +23,7 @@ import {useBridgeableAssets, type BridgeableAsset} from '../../hooks/useBridgeab
 import {useBridgeTransfer} from '../../hooks/useBridgeTransfer';
 import {useCounterpartyBalance} from '../../hooks/useCounterpartyBalance';
 import {sanitizeNumberInput} from '../../utils/number';
-import {formatDuration} from '../../utils/cross_chain';
+import {formatDuration, isPossibleFeeDenom} from '../../utils/cross_chain';
 import {amountToUAmount, prettyAmount, uAmountToBigNumberAmount} from '../../utils/amount';
 import {getChainName} from '../../constants/chain';
 import type {LegacyAssetNotice} from '../../constants/assets';
@@ -256,9 +257,9 @@ export const DepositForm = () => {
         setAmountError('');
     }, [selectedAsset?.bzeAsset.decimals]);
 
-    // MAX fills the full balance on the source chain on purpose: the deposit is signed on
-    // that chain and its gas is paid in that chain's own coin by the wallet (letWalletSetFee),
-    // so BeeZee's gas engine (useMaxSpendable) has nothing to reserve here.
+    // MAX fills the full balance on the source chain. The deposit is signed on that chain and the
+    // wallet picks its fee (letWalletSetFee), so nothing is reserved here: when the deposited coin
+    // is also a fee coin there, the full amount may leave nothing for the fee (see maxFeeWarning).
     const setMaxAmount = useCallback(() => {
         if (!sourceBalance || sourceBalance.status !== 'ready') return;
         setAmount(sourceBalance.display.toString());
@@ -273,6 +274,17 @@ export const DepositForm = () => {
     }, [amount, sourceBalance]);
 
     const sourceDisplayName = selectedAsset?.counterparty.displayName ?? '';
+
+    // A warning only, never an error: the amount is the whole source balance, compared in base
+    // units, and the coin may pay the fee on the source chain, so the wallet may find nothing
+    // left for the fee. Submit stays allowed.
+    const maxFeeWarning = useMemo(() => {
+        if (!selectedAsset || !sourceBalance || sourceBalance.status !== 'ready' || amount === '') return false;
+        const raw = new BigNumber(depositRawBalance);
+        if (!raw.isInteger() || !raw.isGreaterThan(0)) return false;
+        if (toUAmountBigInt(amount, selectedAsset.bzeAsset.decimals) !== BigInt(raw.toFixed(0))) return false;
+        return isPossibleFeeDenom(selectedAsset.counterparty.chainName, selectedAsset.sourceDenom);
+    }, [selectedAsset, sourceBalance, depositRawBalance, amount]);
 
     const feeDisplay = useMemo(() => {
         if (!routePreview || routePreview.fees.length === 0) return undefined;
@@ -445,6 +457,13 @@ export const DepositForm = () => {
                     {sourceBalance?.status === 'ready' && sourceBalance.display.isZero() && (
                         <Text fontSize="xs" color="hg.warning.text" mt="1">
                             You have no {selectedAsset.bzeAsset.ticker} on {sourceDisplayName}.
+                        </Text>
+                    )}
+
+                    {maxFeeWarning && (
+                        <Text fontSize="xs" color="hg.warning.text" mt="1">
+                            Using the max amount might not leave enough for the transaction fee on {sourceDisplayName}.
+                            If the transaction fails with out of funds, lower the amount.
                         </Text>
                     )}
 

@@ -132,15 +132,96 @@ describe('useTx success toast', () => {
 
     // Regression: BZE Scan only knows BZE transactions, so a tx signed on another chain
     // (an IBC deposit) must never get a BZE Scan link. A develop merge once dropped this guard.
-    it('gives a tx signed on another chain a plain toast without an explorer link', async () => {
-        const { result } = renderHook(() => useIBCTx('osmosis'))
+    describe('on another chain', () => {
+        const writeText = vi.fn()
+        const openSpy = vi.fn()
 
-        let ok = false
-        await act(async () => { ok = await result.current.tx([MSG], { fee: FEE }) })
+        beforeEach(() => {
+            writeText.mockReset().mockResolvedValue(undefined)
+            openSpy.mockReset()
+            Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+            vi.stubGlobal('open', openSpy)
+        })
 
-        expect(ok).toBe(true)
-        expect(toastMock.success).toHaveBeenCalledWith(TxStatus.Successful)
-        expect(toastMock.clickableSuccess).not.toHaveBeenCalled()
+        afterEach(() => {
+            vi.unstubAllGlobals()
+            Reflect.deleteProperty(navigator, 'clipboard')
+        })
+
+        async function successToastAction() {
+            const { result } = renderHook(() => useIBCTx('osmosis'))
+            let ok = false
+            await act(async () => { ok = await result.current.tx([MSG], { fee: FEE }) })
+            expect(ok).toBe(true)
+            expect(toastMock.clickableSuccess).toHaveBeenCalledTimes(1)
+            return toastMock.clickableSuccess.mock.calls[0] as unknown as [string, () => void, string, string, number]
+        }
+
+        it('offers to copy the tx id for about 10 seconds, with no explorer link', async () => {
+            const [title, , label, description, duration] = await successToastAction()
+
+            expect(title).toBe(TxStatus.Successful)
+            expect(label).toBe('Copy tx id')
+            expect(description).toBe('HASH')
+            expect(duration).toBe(10000)
+            expect(toastMock.success).not.toHaveBeenCalled()
+            expect(openSpy).not.toHaveBeenCalled()
+        })
+
+        it('copies the full hash and confirms it', async () => {
+            const [, action] = await successToastAction()
+
+            await act(async () => { action() })
+
+            await vi.waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Copied', expect.any(String), expect.any(Number)))
+            expect(writeText).toHaveBeenCalledWith('HASH')
+            expect(toastMock.error).not.toHaveBeenCalled()
+            expect(openSpy).not.toHaveBeenCalled()
+        })
+
+        it('shows an error toast when the browser refuses the copy', async () => {
+            writeText.mockRejectedValue(new Error('NotAllowedError'))
+            const [, action] = await successToastAction()
+
+            await act(async () => { action() })
+
+            await vi.waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Copy failed', expect.any(String), expect.any(Number)))
+            expect(toastMock.success).not.toHaveBeenCalled()
+        })
+
+        it('falls back to a plain toast when the tx has no hash, and still succeeds', async () => {
+            signAndBroadcastMock.mockResolvedValue({
+                wait: async () => ({ code: 0, height: 10, events: [] }),
+            })
+            const onSuccess = vi.fn()
+            const { result } = renderHook(() => useIBCTx('osmosis'))
+
+            let ok = false
+            await act(async () => { ok = await result.current.tx([MSG], { fee: FEE, onSuccess }) })
+
+            expect(ok).toBe(true)
+            expect(onSuccess).toHaveBeenCalledTimes(1)
+            expect(toastMock.success).toHaveBeenCalledWith(TxStatus.Successful)
+            expect(toastMock.clickableSuccess).not.toHaveBeenCalled()
+            expect(toastMock.error).not.toHaveBeenCalled()
+        })
+
+        it('shortens a long hash in the toast but copies all of it', async () => {
+            const longHash = 'A'.repeat(32) + 'B'.repeat(32)
+            signAndBroadcastMock.mockResolvedValue({
+                transactionHash: longHash,
+                wait: async () => ({ code: 0, txhash: longHash, height: 10, events: [] }),
+            })
+            const [, action, , description] = await successToastAction()
+
+            expect(description.length).toBeLessThan(longHash.length)
+            expect(description.startsWith('AAAA')).toBe(true)
+            expect(description.endsWith('BBBB')).toBe(true)
+
+            await act(async () => { action() })
+
+            expect(writeText).toHaveBeenCalledWith(longHash)
+        })
     })
 })
 
