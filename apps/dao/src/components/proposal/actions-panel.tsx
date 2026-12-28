@@ -8,7 +8,7 @@ import {nominateEntry, withdrawEntry} from '@/lib/actions/admin';
 import {electorateEntry} from '@/lib/actions/electorate';
 import {membersEntry} from '@/lib/actions/members';
 import {metadataEntry} from '@/lib/actions/metadata';
-import {subDaoSummary, type ConfigChange, type MsgAction} from '@/lib/proposal-describe';
+import {electorateSummary, subDaoSummary, type ConfigChange, type MsgAction} from '@/lib/proposal-describe';
 import {TOKEN_RENOUNCE_NOTE, tokenTitle} from '@/lib/propose/composer-text';
 import {truncateAddress} from '@bze/bze-ui-kit';
 
@@ -120,11 +120,7 @@ export const Described = ({action, formatCoin, nameOf, signerOf, daoOf}: {action
             return (
                 <Flex direction="column" gap="4px">
                     <Fact testId="action-title">{electorateEntry.label}</Fact>
-                    <Fact>
-                        {action.srIds.length === 0 && !action.drDenom
-                            ? 'No sources: nobody would be able to vote.'
-                            : [...action.srIds.map((id) => `Staking reward ${Number(id) || id}`), ...(action.drDenom ? [`Denom Reward of ${action.drDenom}`] : [])].join(', ')}
-                    </Fact>
+                    <Fact>{electorateSummary(action)}</Fact>
                 </Flex>
             );
         case 'nominate_admin':

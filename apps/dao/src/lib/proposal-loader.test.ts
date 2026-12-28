@@ -303,7 +303,7 @@ describe("loadMyVote", () => {
     });
 
     it("the line says the stake was added after the proposal started", () => {
-        expect(notCountedLine("12,000 HONEY", "Staking reward 12")).toBe("Your 12,000 HONEY in Staking reward 12 doesn't count here: it was added after this proposal started.");
+        expect(notCountedLine("12,000 HONEY", "Simple reward #12")).toBe("Your 12,000 HONEY in Simple reward #12 doesn't count here: it was added after this proposal started.");
     });
 
     it("a member list with the wallet in it now but weight 0 here: it was added after the proposal started", async () => {

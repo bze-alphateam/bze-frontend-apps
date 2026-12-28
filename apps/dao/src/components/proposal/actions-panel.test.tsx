@@ -42,6 +42,16 @@ describe("ActionsPanel", () => {
         expect(screen.queryByTestId("raw-messages")).toBeNull();
     });
 
+    it("an electorate change names its sources, the Denom Reward by the token's ticker and not the raw denom", () => {
+        const denom = "factory/bze1x/ualpha";
+        const msgs: DaoProposalMessage[] = [{"@type": "/bze.dao.MsgUpdateElectorate", electorate: {sr_ids: ["000000000017"], dr_denom: denom}}];
+        const actions = describeMessages(msgs, {daoAddress: DAO, before: null, formatCoin, tickerOf: (d) => (d === denom ? "ALPHA" : d)});
+        renderPanel(actions, {expanded: true});
+        const card = screen.getByTestId("action");
+        expect(card).toHaveTextContent("Simple reward #17, Compounded reward of ALPHA");
+        expect(card).not.toHaveTextContent(denom);
+    });
+
     it("names the DAOs a message names by number, never its id while it is known", () => {
         const actions: MsgAction[] = [
             {type: "nominate_admin", daoId: "4", nominee: DESK, toVoters: false},

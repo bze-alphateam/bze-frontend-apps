@@ -130,12 +130,23 @@ describe("the proposal's actions", () => {
         });
         const rows = screen.getByTestId("my-ballot");
         expect(rows.textContent?.match(/0 \(joined after it started\)/g)).toHaveLength(1);
-        expect(rows).toHaveTextContent("Staking reward 180 (joined after it started)");
-        expect(rows).not.toHaveTextContent("Staking reward 170 (joined after it started)");
+        expect(rows).toHaveTextContent("Simple reward #180 (joined after it started)");
+        expect(rows).not.toHaveTextContent("Simple reward #170 (joined after it started)");
         expect(screen.getAllByTestId("not-counted").map((n) => n.textContent)).toEqual([
-            "Your 2 votes in Staking reward 17 doesn't count here: it was added after this proposal started.",
-            "Your 3 votes in Staking reward 18 doesn't count here: it was added after this proposal started.",
+            "Your 2 votes in Simple reward #17 doesn't count here: it was added after this proposal started.",
+            "Your 3 votes in Simple reward #18 doesn't count here: it was added after this proposal started.",
         ]);
+    });
+
+    it("names a Denom Reward source without its raw denom, in the ballot rows and in the not-counted lines", () => {
+        const denom = "factory/bze1n60y35rwk0zh03vxvwfzvxe0lxmhx6ek6r5nx5/ualpha";
+        renderActions(voting, {
+            ballot: {...ballot("YES"), weight: "5", shares: [{source: `dr/${denom}`, amount: "5"}]},
+            notCounted: [{source: `dr/${denom}`, amount: "2"}],
+        });
+        expect(screen.getByTestId("my-ballot-share")).toHaveTextContent(/^Compounded reward5 votes$/);
+        expect(screen.getByTestId("not-counted")).toHaveTextContent("Your 2 votes in Compounded reward doesn't count here: it was added after this proposal started.");
+        expect(screen.getByTestId("your-vote")).not.toHaveTextContent("factory/");
     });
 
     it("a revote: the ballot on the card, Change vote, the current option disabled in the dialog and the replacement said", async () => {

@@ -109,7 +109,7 @@ export const Rows = ({rows, labelWidth = '140px', size = '14px', py = '12px'}: {
     <chakra.dl m="0" display="flex" flexDirection="column">
         {rows.map((r, i) => (
             <chakra.div key={i} display="grid" gridTemplateColumns={`${labelWidth} 1fr`} gap="16px" py={py} borderTopWidth={i === 0 ? '0' : '1px'} borderColor="hg.divider" data-testid={r.testId}>
-                <chakra.dt fontSize={size} color="fg.muted">{r.label}</chakra.dt>
+                <chakra.dt fontSize={size} color="fg.muted" minW="0" overflowWrap="anywhere">{r.label}</chakra.dt>
                 <chakra.dd m="0" fontSize={size} lineHeight="1.5" color="fg" minW="0" overflowWrap="anywhere">{r.value}</chakra.dd>
             </chakra.div>
         ))}

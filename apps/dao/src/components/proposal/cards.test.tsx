@@ -2,7 +2,7 @@ import type {ReactNode} from "react";
 import {describe, expect, it, vi} from "vitest";
 import {render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import type {DaoParams} from "@bze/bze-ui-kit";
+import type {DaoParams, DaoProposalMessage} from "@bze/bze-ui-kit";
 import {modelFromChain, type ScanOutcome} from "@/lib/proposal-model";
 import type {ProposalPageData} from "@/lib/proposal-loader";
 import {describeMessages, type MsgAction} from "@/lib/proposal-describe";
@@ -127,7 +127,7 @@ describe("WhatItDoes", () => {
         const actions: MsgAction[] = [
             {type: "update_metadata", name: "Hive", description: ""},
             {type: "update_members", add: ["bze1newmember"], remove: []},
-            {type: "update_electorate", srIds: ["1"], drDenom: ""},
+            {type: "update_electorate", srIds: ["1"], drDenom: "", drToken: ""},
             {type: "nominate_admin", daoId: "4", nominee: "bze1desk", toVoters: false},
             {type: "nominate_admin", daoId: "4", nominee: "", toVoters: true},
             {type: "withdraw_nomination", daoId: "4"},
@@ -146,6 +146,16 @@ describe("WhatItDoes", () => {
         expect(titles.slice(0, 3)).toEqual([metadataEntry.label, membersEntry.label, electorateEntry.label]);
         expect(titles[3]?.startsWith(nominateEntry.label)).toBe(true);
         expect(titles[5]?.startsWith(withdrawEntry.label)).toBe(true);
+    });
+
+    it("an electorate change names its sources, the Denom Reward by the token's ticker and not the raw denom", () => {
+        const denom = "factory/bze1x/ualpha";
+        const msgs: DaoProposalMessage[] = [{"@type": "/bze.dao.MsgUpdateElectorate", electorate: {sr_ids: ["000000000017"], dr_denom: denom}}];
+        const actions = describeMessages(msgs, {daoAddress: "bze1dao", before: null, formatCoin: ctx.formatCoin, tickerOf: (d) => (d === denom ? "ALPHA" : d)});
+        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" {...ctx} />);
+        const card = screen.getByTestId("action");
+        expect(card).toHaveTextContent("Simple reward #17, Compounded reward of ALPHA");
+        expect(card).not.toHaveTextContent(denom);
     });
 
     it("two members changes chain: the second counts from the first", () => {

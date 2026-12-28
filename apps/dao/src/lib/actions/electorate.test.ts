@@ -29,7 +29,7 @@ describe("the voters action", () => {
         const msg = electorateEntry.build(fields("000000000017,000000000018", "ulmn"), c);
         expect(msg.typeUrl).toBe("/bze.dao.MsgUpdateElectorate");
         expect(msg.value).toMatchObject({authority: DAO_ADDRESS, daoId: 4n, electorate: {srIds: ["000000000017", "000000000018"], drDenom: "ulmn"}});
-        expect(tryDescribe(msg, stakeDao, (x) => x.amount)).toEqual({ok: true, action: {type: "update_electorate", srIds: ["000000000017", "000000000018"], drDenom: "ulmn"}});
+        expect(tryDescribe(msg, stakeDao, (x) => x.amount)).toEqual({ok: true, action: {type: "update_electorate", srIds: ["000000000017", "000000000018"], drDenom: "ulmn", drToken: "ulmn"}});
     });
 
     it("says when the sources could not be read, never treating that as none", () => {
