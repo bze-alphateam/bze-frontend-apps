@@ -93,6 +93,11 @@ describe('AppLink', () => {
         expect(rulesFor(screen.getByRole('link', { name: 'Explorer' }))).not.toMatch(/margin-inline-start/);
     });
 
+    it('takes a fuller name for screen readers, the visible label unchanged', () => {
+        render(<AppLink app="explorer" href="https://explorer.getbze.com/txs/ABC" aria-label="View transaction ABC on Explorer">Explorer</AppLink>, { wrapper });
+        expect(screen.getByRole('link', { name: 'View transaction ABC on Explorer' }).textContent).toBe('Explorer');
+    });
+
     it('is the app icon, the app name and an external mark, opening in a new tab', () => {
         render(<AppLink app="explorer" href="https://explorer.getbze.com/txs/ABC">Explorer</AppLink>, { wrapper });
         const link = screen.getByRole('link', { name: 'Explorer' });

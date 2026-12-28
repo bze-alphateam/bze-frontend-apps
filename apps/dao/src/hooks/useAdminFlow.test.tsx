@@ -158,13 +158,16 @@ describe("a confirmation timeout", () => {
         expect(hook.result.current.flow.state).toMatchObject({phase: "unconfirmed", note: expect.stringMatching(/node could not be asked/)});
     });
 
-    it("a handover is also seen in the DAO record: the nomination shows, so it landed", async () => {
-        let nominated = false;
-        const {hook} = setup(timeout(), {fingerprint: () => `${WALLET}|${nominated ? OTHER : ""}|0|1`});
-        await act(async () => { await hook.result.current.run("nominate", MSGS); });
-        nominated = true;
-        await act(async () => { await hook.result.current.flow.recheck(); });
-        expect(hook.result.current.flow.state).toMatchObject({phase: "sent", kind: "nominate", txHash: HASH});
+    it("a handover is judged by its transaction, not by the DAO record: landed is sent, unknown reopens the console", async () => {
+        for (const [landing, phase] of [["landed", "sent"], ["notfound", "rechecked"]] as const) {
+            let nominated = false;
+            const {hook, storage} = setup(timeout(), {fingerprint: () => `${WALLET}|${nominated ? OTHER : ""}|0|1`, lookupTx: vi.fn(async (): Promise<TxLanding> => landing)});
+            await act(async () => { await hook.result.current.run("nominate", MSGS); });
+            nominated = true;
+            await act(async () => { await hook.result.current.flow.recheck(); });
+            expect(hook.result.current.flow.state).toMatchObject({phase, kind: "nominate", txHash: HASH});
+            expect(storage.data.size).toBe(0);
+        }
     });
 
     it("another wallet's or DAO's pending transaction does not lock this console", async () => {

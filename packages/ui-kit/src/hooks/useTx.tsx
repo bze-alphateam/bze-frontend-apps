@@ -114,6 +114,12 @@ export interface TxOptions {
      * outcome in its own words in `onSuccess` sets `false`; progress and failure toasts stay.
      */
     successToast?: boolean;
+    /**
+     * Show the "Transaction Failed" toast when the wait for the block gave up (stage `timeout`; default
+     * `true`). That transaction may still land, so a caller that shows it as not confirmed yet sets
+     * `false`; `onFailure` is still called, and every other failure keeps its toast.
+     */
+    timeoutToast?: boolean;
 }
 
 export enum TxStatus {
@@ -552,14 +558,14 @@ const useTx = (chainName: string) => {
                     if (isSignerError) {
                         disconnect();
                     }
-                    if (showToasts) {
+                    // interchainjs' wait() gives up after 30 s with "... not found within timeout period".
+                    const stage: TxFailureStage = !broadcastHash
+                        ? 'sign'
+                        : errMsg.includes('not found within timeout') ? 'timeout' : 'chain'
+                    if (showToasts && (stage !== 'timeout' || options?.timeoutToast !== false)) {
                         toast.error(TxStatus.Failed, prettyError(errMsg));
                     }
                     if (options?.onFailure) {
-                        // interchainjs' wait() gives up after 30 s with "... not found within timeout period".
-                        const stage: TxFailureStage = !broadcastHash
-                            ? 'sign'
-                            : errMsg.includes('not found within timeout') ? 'timeout' : 'chain'
                         options.onFailure(prettyError(errMsg) || "Unknown error", {stage, txHash: broadcastHash, rawLog: errMsg || undefined, ...(refusal ? {code: refusal.code} : {})})
                     }
                 }
