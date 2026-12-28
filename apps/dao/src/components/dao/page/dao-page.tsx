@@ -78,13 +78,13 @@ const Body = ({deps, proposalDeps, subDaoDeps, nominationDeps, treasuryScan, vie
                     data-testid="overview-tab"
                 >
                     {/* desktop: two columns; on a phone the columns dissolve (display: contents) and the
-                        cards follow the phone board's order: voting power, who controls it, treasury, who votes */}
+                        cards follow the phone board's order: voting power, admin and voters, treasury, who votes */}
                     <Flex direction="column" gap="20px" minW="0" display={{base: 'contents', lg: 'flex'}}>
                         <Box minW="0" order={{base: 2, lg: 0}}>
                             <ControlBox view={view} wallet={wallet} detail={detail} nameOf={nameOf} subDaoDeps={subDaoDeps} />
                         </Box>
                         <Box minW="0" order={{base: 4, lg: 0}}>
-                            <VotersPanel dao={dao} sources={view.sources} nameOf={nameOf} wallet={wallet} joinHref={joinHref} />
+                            <VotersPanel dao={dao} params={view.params} sources={view.sources} nameOf={nameOf} wallet={wallet} joinHref={joinHref} />
                         </Box>
                     </Flex>
                     <Flex direction="column" gap="20px" minW="0" display={{base: 'contents', lg: 'flex'}}>
@@ -154,7 +154,7 @@ const Page = ({id, deps, proposalDeps, subDaoDeps, nominationDeps, treasuryScan}
 
 /**
  * The page of one DAO: the shared header and tabs (`DaoShell`), then the tab in `?tab=` (`daoTabHref`):
- * Overview (who controls it, who votes, the wallet's power, the treasury), Proposals, History or Treasury (the money moved).
+ * Overview (admin and voters, who votes with the governance rules, the wallet's power, the treasury), Proposals, History or Treasury (the money moved).
  */
 export const DaoPage = ({id, deps = liveDaoViewDeps, proposalDeps = liveProposalDeps, subDaoDeps = liveSubDaoDeps, nominationDeps = liveNominationDeps, treasuryScan = liveTreasuryScan}: {
     id: string;

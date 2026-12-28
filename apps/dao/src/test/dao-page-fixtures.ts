@@ -1,4 +1,4 @@
-// Hand-written inputs for the DAO page's component tests (shell, Who controls it box, the page). Not imported by the app.
+// Hand-written inputs for the DAO page's component tests (shell, control card, the page). Not imported by the app.
 import type {Dao} from '@bze/bze-ui-kit';
 import type {DaoView} from '@/lib/dao-view-loader';
 import {CONFIG, DAO_ADDRESS, OTHER, PARAMS, WALLET} from './composer-fixtures';
