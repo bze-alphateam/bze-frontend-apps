@@ -1,11 +1,10 @@
 'use client';
 
 import type {ReactNode} from 'react';
-import {DAO_RULE_NAMES} from '@bze/bze-ui-kit';
 import {Box, chakra, Flex, SimpleGrid} from '@chakra-ui/react';
 import {tallyView, type TallyBar} from '@/lib/proposal-tally';
 import type {ProposalModel} from '@/lib/proposal-model';
-import {membersCount} from '@/lib/proposal-view';
+import {barLabel, barNeed, membersCount} from '@/lib/proposal-view';
 import {Caption, Card, Note, OPTION_COLOR, Pill, Swatch} from './ui';
 
 interface Props {
@@ -17,35 +16,9 @@ interface Props {
 const EARLY = 'To settle early';
 const AT_END = 'At the end of voting';
 
-/** A bar's name: the same two words in both groups, the group's caption tells them apart. */
-function labelOf(bar: TallyBar): string {
-    switch (bar.id) {
-        case 'quorum':
-        case 'expedite-quorum':
-            return DAO_RULE_NAMES.turnout;
-        case 'threshold':
-        case 'expedite-yes':
-            return DAO_RULE_NAMES.yes;
-    }
-}
-
 /** What the bar has reached: a share, or on a member list "2 of 5" for the bars counted against every member. */
 function valueOf(bar: TallyBar, memberList: boolean): string {
     return memberList && bar.id !== 'threshold' ? `${bar.part} of ${bar.whole}` : bar.achieved;
-}
-
-/** The line under the meter: what it has to reach, and of what where that is not plain. */
-function needOf(bar: TallyBar, memberList: boolean, denominator: string): string {
-    const need = `${bar.comparison === 'at least' ? 'At least' : 'More than'} ${bar.required}`;
-    switch (bar.id) {
-        case 'threshold':
-            return `${need} of yes + no`;
-        case 'quorum':
-        case 'expedite-quorum':
-            return need;
-        case 'expedite-yes':
-            return memberList ? `${need}: ${bar.needed} of ${denominator}` : `${need} of all ${denominator}`;
-    }
 }
 
 /**
@@ -53,9 +26,9 @@ function needOf(bar: TallyBar, memberList: boolean, denominator: string): string
  * read out before its name since both groups have a Turnout and a Yes.
  */
 const Meter = ({bar, group, memberList, denominator, open, verdict}: {bar: TallyBar; group?: string; memberList: boolean; denominator: string; open: boolean; verdict: boolean}) => {
-    const label = labelOf(bar);
+    const label = barLabel(bar);
     const value = valueOf(bar, memberList);
-    const need = needOf(bar, memberList, denominator);
+    const need = barNeed(bar, memberList, denominator);
     return (
         <Flex direction="column" gap="8px" data-testid={`bar-${bar.id}`} data-met={bar.met}>
             <Flex justify="space-between" gap="12px" fontSize="14px">
