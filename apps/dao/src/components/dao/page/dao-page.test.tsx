@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
-import {act, render, screen, waitFor} from "@testing-library/react";
+import {act, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type {Dao} from "@bze/bze-ui-kit";
@@ -138,12 +138,13 @@ describe("the DAO page", () => {
         });
     });
 
-    it("opens on the Overview: Who controls it, Who votes, Treasury and the wallet's power", async () => {
+    it("opens on the Overview: admin and voters, Who votes with the rules, Treasury and the wallet's power", async () => {
         renderPage(pageDao(), {address: WALLET});
         expect(await screen.findByTestId("overview-tab")).toBeInTheDocument();
         expect(screen.getByTestId("dao-tab-overview")).toHaveAttribute("aria-current", "page");
         expect(screen.getByTestId("control-panel")).toBeInTheDocument();
-        expect(screen.getByTestId("voters-panel")).toBeInTheDocument();
+        expect(screen.queryByText("Who controls it")).toBeNull();
+        expect(within(screen.getByTestId("voters-panel")).getByTestId("rules-toggle")).toHaveAttribute("aria-expanded", "false");
         expect(screen.getByTestId("treasury-panel")).toBeInTheDocument();
         expect(await screen.findByTestId("power-panel")).toBeInTheDocument();
         expect(await screen.findByTestId("proposals-counter")).toHaveTextContent("1/3");

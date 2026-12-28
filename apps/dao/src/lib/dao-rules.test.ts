@@ -8,88 +8,76 @@ const config = (over: Partial<DaoConfig> = {}): DaoConfig => ({
     open_submission: false, proposal_cost: null, proposal_deposit: null, deposit_refund_policy: "ALWAYS",
     cost_destination: "BURN", kept_deposit_destination: "BURN", ...over,
 });
-const PARAMS = {min_expedite_delay: "86400s", max_open_proposals: "10"};
+const PARAMS = {min_expedite_delay: "86400s"};
 const fmt = (c: {denom: string; amount: string}) => `${c.amount} ${c.denom}`;
-const value = (rules: ReturnType<typeof describeRules>, id: string) => rules.rows.find((r) => r.id === id)?.value;
+type Rules = ReturnType<typeof describeRules>;
+/** A section's rows as [label, value]. */
+const rowsOf = (rules: Rules, id: string) => rules.sections.find((s) => s.id === id)?.rows.map((r) => [r.label, r.value]);
 
 describe("describeRules", () => {
-    it("turnout, yes and the voting time in the boards' words", () => {
+    it("three sections: the voting rules without a title, Expedited and Proposals", () => {
         const rules = describeRules("DAO_TYPE_STAKE", config(), PARAMS, fmt);
-        expect(rules.rows.map((r) => r.label)).toEqual(["Turnout", "Yes", "Voting time", "Expedited", "Who can propose", "Proposal cost", "Deposit"]);
-        expect(value(rules, "quorum")).toBe("40% of all voting power must vote");
-        expect(value(rules, "threshold")).toBe("More than 50% of yes + no");
-        expect(value(rules, "voting-period")).toBe("3 days");
-        expect(value(rules, "expedited")).toBe("Not allowed");
+        expect(rules.sections.map((s) => [s.id, s.title])).toEqual([["voting", null], ["expedited", "Expedited"], ["proposals", "Proposals"]]);
     });
 
-    it("says members for a static list", () => {
-        const rules = describeRules("DAO_TYPE_STATIC_LIST", config(), null, fmt);
-        expect(value(rules, "quorum")).toBe("40% of members must vote");
-        expect(value(rules, "who-proposes")).toBe("Members only");
+    it.each(["DAO_TYPE_STAKE", "DAO_TYPE_STATIC_LIST"] as const)("voting, %s: turnout as the bare percentage, yes, voting time", (type) => {
+        expect(rowsOf(describeRules(type, config({min_quorum: "0.334"}), PARAMS, fmt), "voting")).toEqual([
+            ["Turnout", "33.4%"], ["Yes", "More than 50% of voters"], ["Voting time", "3 days"],
+        ]);
     });
 
-    it("expedited voting: a <n>-day vote, its bars, and the earliest settle time, which only stake DAOs have", () => {
-        const c = config({allow_expedite: true, expedited_period: "172800s", expedite_quorum: "0.5", expedite_threshold: "0.667"});
-        expect(value(describeRules("DAO_TYPE_STAKE", c, PARAMS, fmt), "expedited")).toBe(
-            "Allowed: 2-day vote that settles early when 50% vote and more than 66.7% of all voting power says yes, at the earliest 1 day after submission",
-        );
-        // quorum ≤ threshold: the yes bar is the whole rule (D2)
-        expect(value(describeRules("DAO_TYPE_STATIC_LIST", c, PARAMS, fmt), "expedited")).toBe(
-            "Allowed: 2-day vote that settles as soon as more than 66.7% of all members vote yes",
-        );
-        const half = config({allow_expedite: true, expedited_period: "86400s", expedite_quorum: "0.5", expedite_threshold: "0.5"});
-        expect(value(describeRules("DAO_TYPE_STATIC_LIST", half, PARAMS, fmt), "expedited")).toBe(
-            "Allowed: 1-day vote that settles as soon as more than half of all members vote yes",
-        );
-        // a quorum above the yes bar keeps both bars
-        const both = config({allow_expedite: true, expedited_period: "86400s", expedite_quorum: "0.8", expedite_threshold: "0.5"});
-        expect(value(describeRules("DAO_TYPE_STATIC_LIST", both, PARAMS, fmt), "expedited")).toBe(
-            "Allowed: 1-day vote that settles early when 80% of members vote and more than 50% of all members vote yes",
-        );
+    it("expedited not allowed: that is the section's only row", () => {
+        expect(rowsOf(describeRules("DAO_TYPE_STAKE", config(), PARAMS, fmt), "expedited")).toEqual([["Allowed", "No"]]);
     });
 
-    it("a zero (or unknown) expedite delay leaves the earliest-settle clause out; a compound period stays as it is", () => {
-        const c = config({allow_expedite: true, expedited_period: "108000s", expedite_quorum: "0.6", expedite_threshold: "0.7"});
-        const zero = value(describeRules("DAO_TYPE_STAKE", c, {...PARAMS, min_expedite_delay: "0s"}, fmt), "expedited");
-        expect(zero).not.toMatch(/at the earliest/);
-        expect(zero).toMatch(/^Allowed: 1 day 6 hours vote/);
-        expect(value(describeRules("DAO_TYPE_STAKE", c, null, fmt), "expedited")).not.toMatch(/at the earliest/);
+    it("expedited in a stake DAO: its time, its bars and the earliest settle", () => {
+        const c = config({allow_expedite: true, expedited_period: "108000s", expedite_quorum: "0.5", expedite_threshold: "0.667"});
+        const rows = [["Allowed", "Yes"], ["Voting time", "1 day 6 hours"], ["Turnout", "50%"], ["Yes", "More than 66.7% of all voting power"]];
+        expect(rowsOf(describeRules("DAO_TYPE_STAKE", c, PARAMS, fmt), "expedited")).toEqual([...rows, ["Earliest settle", "1 day after submission"]]);
+        // a zero or unknown delay leaves the last row out
+        expect(rowsOf(describeRules("DAO_TYPE_STAKE", c, {min_expedite_delay: "0s"}, fmt), "expedited")).toEqual(rows);
+        expect(rowsOf(describeRules("DAO_TYPE_STAKE", c, null, fmt), "expedited")).toEqual(rows);
     });
 
-    it("who can propose: anyone with open submission, the stakers of the sources for stake", () => {
-        expect(value(describeRules("DAO_TYPE_STAKE", config({open_submission: true}), null, fmt), "who-proposes")).toBe("Anyone");
-        expect(value(describeRules("DAO_TYPE_STAKE", config(), null, fmt), "who-proposes")).toBe("Stakers in the sources below");
+    it("expedited in a member list: both bars, also when the yes bar alone meets the turnout, and no earliest settle", () => {
+        const c = config({allow_expedite: true, expedited_period: "86400s", expedite_quorum: "0.5", expedite_threshold: "0.5"});
+        expect(rowsOf(describeRules("DAO_TYPE_STATIC_LIST", c, PARAMS, fmt), "expedited")).toEqual([
+            ["Allowed", "Yes"], ["Voting time", "1 day"], ["Turnout", "50%"], ["Yes", "More than 50% of all members"],
+        ]);
     });
 
     it.each([
-        ["BURN", "5 ubze, paid on submit and burned, never refunded"],
-        ["TREASURY", "5 ubze, paid on submit to the treasury, never refunded"],
-    ] as const)("a proposal cost that goes to %s", (destination, text) => {
-        const rules = describeRules("DAO_TYPE_STAKE", config({proposal_cost: {denom: "ubze", amount: "5"}, cost_destination: destination}), null, fmt);
-        expect(value(rules, "cost")).toBe(text);
+        ["DAO_TYPE_STAKE", true, "Anyone"],
+        ["DAO_TYPE_STATIC_LIST", true, "Anyone"],
+        ["DAO_TYPE_STAKE", false, "Only stakers"],
+        ["DAO_TYPE_STATIC_LIST", false, "Only members"],
+    ] as const)("who can propose, %s with open submission %s: %s", (type, open, text) => {
+        expect(rowsOf(describeRules(type, config({open_submission: open}), null, fmt), "proposals")?.[0]).toEqual(["Who can propose", text]);
+    });
+
+    it("the cost is only its amount, wherever it goes", () => {
+        for (const destination of ["BURN", "TREASURY"] as const) {
+            const rules = describeRules("DAO_TYPE_STAKE", config({proposal_cost: {denom: "ubze", amount: "5"}, cost_destination: destination}), null, fmt);
+            expect(rowsOf(rules, "proposals")).toContainEqual(["Cost", "5 ubze"]);
+        }
     });
 
     it.each([
-        ["ALWAYS", "BURN", "9 ubze, always given back"],
-        ["ONLY_PASSED", "TREASURY", "9 ubze, back only if the proposal passes; otherwise it goes to the treasury"],
-        ["ONLY_PASSED", "BURN", "9 ubze, back only if the proposal passes; otherwise it is burned"],
-        ["NEVER", "BURN", "9 ubze, never given back: burned when the proposal ends"],
-        ["NEVER", "TREASURY", "9 ubze, never given back: it goes to the treasury when the proposal ends"],
-    ] as const)("deposit with the %s refund policy, kept deposits %s", (policy, kept, text) => {
+        ["ALWAYS", "BURN", [["Deposit refund", "Always"]]],
+        ["ALWAYS", "TREASURY", [["Deposit refund", "Always"]]],
+        ["ONLY_PASSED", "BURN", [["Deposit refund", "Only if it passes"], ["Kept deposit", "Burned"]]],
+        ["ONLY_PASSED", "TREASURY", [["Deposit refund", "Only if it passes"], ["Kept deposit", "To the treasury"]]],
+        ["NEVER", "BURN", [["Deposit refund", "Never"], ["Kept deposit", "Burned"]]],
+        ["NEVER", "TREASURY", [["Deposit refund", "Never"], ["Kept deposit", "To the treasury"]]],
+    ] as const)("deposit with the %s refund policy, kept deposits %s", (policy, kept, rows) => {
         const rules = describeRules("DAO_TYPE_STAKE", config({proposal_deposit: {denom: "ubze", amount: "9"}, deposit_refund_policy: policy, kept_deposit_destination: kept}), null, fmt);
-        expect(value(rules, "deposit")).toBe(text);
+        expect(rowsOf(rules, "proposals")?.slice(2)).toEqual([["Deposit", "9 ubze"], ...rows]);
     });
 
-    it("free proposals: cost and deposit say None, and there is no warning about it any more", () => {
-        const rules = describeRules("DAO_TYPE_STAKE", config(), PARAMS, fmt);
-        expect(value(rules, "cost")).toBe("None");
-        expect(value(rules, "deposit")).toBe("None");
-        expect(Object.keys(rules)).toEqual(["rows"]);
-        expect(JSON.stringify(rules)).not.toMatch(/free/i);
-    });
-
-    it("a zero amount is no cost", () => {
-        const rules = describeRules("DAO_TYPE_STAKE", config({proposal_cost: {denom: "ubze", amount: "0"}}), null, fmt);
-        expect(value(rules, "cost")).toBe("None");
+    it("no cost and no deposit (missing or zero) say None, without the refund rows", () => {
+        const zero = {denom: "ubze", amount: "0"};
+        for (const c of [config({deposit_refund_policy: "NEVER"}), config({deposit_refund_policy: "NEVER", proposal_cost: zero, proposal_deposit: zero})]) {
+            expect(rowsOf(describeRules("DAO_TYPE_STAKE", c, PARAMS, fmt), "proposals")).toEqual([["Who can propose", "Only stakers"], ["Cost", "None"], ["Deposit", "None"]]);
+        }
     });
 });

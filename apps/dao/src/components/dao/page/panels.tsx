@@ -7,7 +7,7 @@ import {hgVariant, Notice, TokenLogo, useAssets, useBalances, WalletSendForm} fr
 import {describeRules} from '@/lib/dao-rules';
 import {treasuryView, type TreasuryRow} from '@/lib/dao-treasury';
 import type {Part} from '@/lib/dao-view-loader';
-import {Card, Dl} from './bits';
+import {Card, Dl, Eyebrow} from './bits';
 import {Panel} from './panel';
 import {useCoinFormat} from './use-coin-format';
 
@@ -123,11 +123,20 @@ export const TreasuryPanel = ({treasury, sendTo}: {treasury: Part<DaoCoin[]>; se
     );
 };
 
-/** The voting rules in plain words, one row each (the "See governance rules" list of the DAO page). */
+/** The governance rules as label → value rows in captioned sections (the "See governance rules" list of the DAO page). */
 export const RulesRows = ({dao, params}: {dao: Pick<Dao, 'type' | 'config'>; params: Part<DaoParams>}) => {
     const coins = useCoinFormat();
     const rules = describeRules(dao.type, dao.config, params.ok ? params.value : null, coins.format);
-    return <Dl wide rows={rules.rows.map((row) => ({key: row.id, label: row.label, value: row.value, testId: `rule-${row.id}`}))} />;
+    return (
+        <Flex direction="column" gap="16px">
+            {rules.sections.map((section) => (
+                <Flex key={section.id} direction="column" gap="4px" data-testid={`rules-section-${section.id}`}>
+                    {section.title && <Eyebrow>{section.title}</Eyebrow>}
+                    <Dl wide rows={section.rows.map((row) => ({key: row.id, label: row.label, value: row.value, testId: `rule-${row.id}`}))} />
+                </Flex>
+            ))}
+        </Flex>
+    );
 };
 
 /** The voting rules as a card. */
