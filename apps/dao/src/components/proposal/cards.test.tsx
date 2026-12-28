@@ -283,10 +283,21 @@ describe("TimelinePanel and MoneyPanel", () => {
     it("Deposit and cost as rows", () => {
         wrap(<MoneyPanel data={dataOf({})} formatCoin={(c) => `${Number(c.amount) / 1e6} BZE`} />);
         expect(screen.getByTestId("money-panel")).toHaveTextContent("Deposit and cost");
-        expect(screen.getByTestId("money-deposit")).toHaveTextContent("9 BZE, held by the module");
-        expect(screen.getByTestId("deposit-if-passes")).toHaveTextContent("Back to the proposer");
-        expect(screen.getByTestId("deposit-rule")).toHaveTextContent("Burned");
-        expect(screen.getByTestId("money-cost")).toHaveTextContent("5 BZE, sent to the DAO's treasury. Never refunded.");
+        const valueOf = (testId: string) => screen.getByTestId(testId).querySelector("dd")!;
+        expect(valueOf("money-deposit").textContent).toBe("9 BZE");
+        expect(valueOf("deposit-if-passes").textContent).toBe("Refunded");
+        expect(valueOf("deposit-rule").textContent).toBe("Burned");
+        expect(within(valueOf("money-cost")).getByText("5 BZE")).toBeInTheDocument();
+        expect(screen.getByTestId("money-cost-destination").textContent).toBe("To the DAO's treasury");
+        expect(valueOf("money-cost")).not.toHaveTextContent("Never refunded");
+    });
+
+    it("the cost has no line beneath it when its destination is not known", () => {
+        const data = dataOf({});
+        const model = {...data.model, config: {...data.model.config!, cost_destination: null}};
+        wrap(<MoneyPanel data={{...data, model}} formatCoin={(c) => `${Number(c.amount) / 1e6} BZE`} />);
+        expect(screen.getByTestId("money-cost").querySelector("dd")!.textContent).toBe("5 BZE");
+        expect(screen.queryByTestId("money-cost-destination")).toBeNull();
     });
 });
 
