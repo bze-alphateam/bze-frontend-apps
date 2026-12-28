@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest";
 import {DAO, DAO_ADDRESS, OTHER, STAKE_DAO, WALLET} from "@/test/composer-fixtures";
 import type {MsgAction} from "@/lib/proposal-describe";
 import {truncateAddress} from "@bze/bze-ui-kit";
-import {cardDetail, pickerSubtitle, sizeLine, slotsLine, tokenTitle, type CardTextContext, type Segment, type TokenAction} from "./composer-text";
+import {cardDetail, pickerSubtitle, sizeLine, tokenTitle, type CardTextContext, type Segment, type TokenAction} from "./composer-text";
 
 const ctx: CardTextContext = {
     formatCoin: (c) => `${c.amount} ${c.denom}`,
@@ -29,12 +29,6 @@ describe("sizeLine", () => {
     it("over the action count", () => {
         expect(sizeLine(10, 20000, 17, 16)).toEqual({level: "over", text: "17 of 16 actions: remove an action"});
     });
-});
-
-it("slotsLine counts the proposals in voting against the DAO's limit", () => {
-    expect(slotsLine(2, 10)).toBe("2 of 10 proposal slots are in use.");
-    expect(slotsLine(1, 10)).toBe("1 of 10 proposal slots is in use.");
-    expect(slotsLine(0, 10)).toBe("0 of 10 proposal slots are in use.");
 });
 
 describe("pickerSubtitle", () => {

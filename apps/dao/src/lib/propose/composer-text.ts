@@ -1,4 +1,4 @@
-import {plural as pluralWord, type Dao, type DaoCoin, truncateAddress} from '@bze/bze-ui-kit';
+import {type Dao, type DaoCoin, truncateAddress} from '@bze/bze-ui-kit';
 import {subDaoSummary, type MsgAction} from '../proposal-describe';
 
 const n = (value: number): string => value.toLocaleString('en-US');
@@ -15,9 +15,6 @@ export function sizeLine(size: number, maxBytes: number, count: number, maxActio
     if (maxBytes > 0 && size * 5 >= maxBytes * 4) return {level: 'near', text: `Actions are near the size limit (${n(size)} of ${n(maxBytes)} bytes).`};
     return {level: 'ok', text: null};
 }
-
-/** "2 of 10 proposal slots are in use.", "1 of 10 proposal slots is in use." */
-export const slotsLine = (open: number, max: number): string => `${n(open)} of ${n(max)} proposal slots ${pluralWord(open, 'is', 'are')} in use.`;
 
 /** The picker's subtitle: "<DAO> · Member list · governs itself". */
 export function pickerSubtitle(dao: Pick<Dao, 'name' | 'type' | 'admin' | 'address'>): string {

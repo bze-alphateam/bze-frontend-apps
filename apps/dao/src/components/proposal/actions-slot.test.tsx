@@ -529,7 +529,7 @@ describe("the proposal's actions", () => {
         expect(screen.getByTestId("finished-note")).not.toHaveTextContent("Clean-up is not available");
     });
 
-    it("a finished proposal offers no vote or settle; while voting the card says a Ledger cannot sign", () => {
+    it("a finished proposal offers no vote or settle; while voting the card says Ledger isn't supported", () => {
         renderActions(finished);
         expect(screen.queryByTestId("vote-option-yes")).not.toBeInTheDocument();
         expect(screen.queryByTestId("settle-button")).not.toBeInTheDocument();
@@ -537,6 +537,6 @@ describe("the proposal's actions", () => {
         expect(screen.getByTestId("not-voted")).toHaveTextContent("This wallet has no vote on this proposal.");
         expect(within(screen.getByTestId("your-vote")).getByText("No vote")).toBeInTheDocument();
         renderActions(voting);
-        expect(screen.getByTestId("ledger-note").textContent).toBe("DAO transactions are signed in direct mode, which a Ledger can't approve yet. Use a software wallet.");
+        expect(screen.getByTestId("ledger-note").textContent).toBe("Ledger isn't supported yet. Use a software wallet.");
     });
 });
