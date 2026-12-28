@@ -17,8 +17,10 @@ export type ControlStep =
 
 export interface ControlState {
     kind: 'self-owned' | 'account' | 'dao' | 'unknown';
-    /** One line: who is in charge ("No admin", "Admin is an account", "Admin is the DAO <name>"). */
+    /** One line: who is in charge ("Nobody", "Admin is an account", "Admin is the DAO <name>"). */
     headline: string;
+    /** A plain account, not a vote, ends up in control (the admin itself, or the end of the chain): it can run any action as the DAO. */
+    externalAccount: boolean;
     /** The chain walked, from this DAO to whoever ultimately decides ("DAO A → DAO B → voters of DAO B"). */
     steps: ControlStep[];
     /** Why the walk stopped, when it stopped on a problem (a loop, the depth cap). */
@@ -41,7 +43,7 @@ export function describeControl(dao: Pick<Dao, 'address' | 'admin' | 'pending_ad
         : null;
 
     if (dao.admin === dao.address) {
-        return {kind: 'self-owned', headline: 'No admin', steps: [], note: null, pending};
+        return {kind: 'self-owned', headline: 'Nobody', externalAccount: false, steps: [], note: null, pending};
     }
 
     // Neither the walk nor the by-address lookup answered: it is not known whether the admin is a person or a DAO.
@@ -49,6 +51,7 @@ export function describeControl(dao: Pick<Dao, 'address' | 'admin' | 'pending_ad
         return {
             kind: 'unknown',
             headline: 'Admin (could not check whether it is an account or a DAO)',
+            externalAccount: false,
             steps: [],
             note: null,
             pending,
@@ -60,6 +63,7 @@ export function describeControl(dao: Pick<Dao, 'address' | 'admin' | 'pending_ad
         return {
             kind: 'account',
             headline: 'Admin is an account',
+            externalAccount: true,
             steps: [{kind: 'account', address: dao.admin}],
             note: null,
             pending,
@@ -92,5 +96,5 @@ export function describeControl(dao: Pick<Dao, 'address' | 'admin' | 'pending_ad
             break;
     }
 
-    return {kind: 'dao', headline: `Admin is the DAO ${adminName}`, steps, note, pending};
+    return {kind: 'dao', headline: `Admin is the DAO ${adminName}`, externalAccount: controller?.end_reason === 'ACCOUNT', steps, note, pending};
 }

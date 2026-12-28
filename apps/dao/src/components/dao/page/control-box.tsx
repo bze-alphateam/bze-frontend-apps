@@ -46,8 +46,13 @@ const Step = ({step, nameOf}: {step: ControlStep; nameOf: NameOf}) => {
     return <span>{`voters of ${step.of.dao?.name ?? 'the last DAO'}`}</span>;
 };
 
+/** Beside the plain account that ends up in control: it needs no vote. */
+const ExternalTag = () => (
+    <Pill tone="amber" title="This account can run any action as the DAO, including spending its treasury." testId="control-external">Can act without a vote</Pill>
+);
+
 /** An account as the admin: its label, else its short address in amber mono, with copy and Explorer. */
-const AdminAccount = ({address, name}: {address: string; name: string | undefined}) => (
+const AdminAccount = ({address, name, external}: {address: string; name: string | undefined; external: boolean}) => (
     <Flex gap="4px 10px" align="center" wrap="wrap" minW="0">
         <chakra.strong
             color="hg.warning.text"
@@ -63,6 +68,7 @@ const AdminAccount = ({address, name}: {address: string; name: string | undefine
             <CopyAddress address={address} label={`Copy address ${address}`} />
             <OutLink href={getExplorerAccountURL(address)}>Explorer</OutLink>
         </Flex>
+        {external && <ExternalTag />}
     </Flex>
 );
 
@@ -82,17 +88,21 @@ const AdminItem = ({view, wallet, detail, nameOf}: {view: DaoView; wallet: strin
         none: (
             <>
                 <chakra.span display="inline-flex" flex="none" color="hg.success.text" aria-hidden data-testid="control-check"><LuCircleCheck size={16} /></chakra.span>
-                <chakra.strong color="fg" data-testid="control-headline">Nobody</chakra.strong>
+                <chakra.strong color="fg" data-testid="control-headline">{state.headline}</chakra.strong>
             </>
         ),
         you: (
-            <chakra.strong color="hg.warning.text" data-testid="control-headline">
-                {'You '}
-                <chakra.span fontFamily="mono" fontWeight="500" fontSize="14px" title={dao.admin}>{truncateAddress(dao.admin)}</chakra.span>
-            </chakra.strong>
+            <Flex gap="4px 10px" align="center" wrap="wrap" minW="0">
+                <chakra.strong color="hg.warning.text" data-testid="control-headline">
+                    {'You '}
+                    <chakra.span fontFamily="mono" fontWeight="500" fontSize="14px" title={dao.admin}>{truncateAddress(dao.admin)}</chakra.span>
+                </chakra.strong>
+                {/* a wallet is an account, also when the chain could not say what the admin is */}
+                <ExternalTag />
+            </Flex>
         ),
-        account: <AdminAccount address={dao.admin} name={nameOf(dao.admin)} />,
-        unknown: <AdminAccount address={dao.admin} name={nameOf(dao.admin)} />,
+        account: <AdminAccount address={dao.admin} name={nameOf(dao.admin)} external={state.externalAccount} />,
+        unknown: <AdminAccount address={dao.admin} name={nameOf(dao.admin)} external={state.externalAccount} />,
         dao: (
             <Flex gap="0 8px" align="center" wrap="wrap" minW="0">
                 {parent
@@ -111,9 +121,10 @@ const AdminItem = ({view, wallet, detail, nameOf}: {view: DaoView; wallet: strin
                     {(state.steps.length > 3 || (state.steps.length > 2 && state.steps[state.steps.length - 1].kind !== 'voters')) && (
                         <Flex gap="6px 8px" align="center" wrap="wrap" fontSize="13px" data-testid="control-chain">
                             {state.steps.map((step, i) => (
-                                <Flex key={i} align="center" gap="8px" minW="0">
+                                <Flex key={i} align="center" gap="4px 8px" wrap="wrap" minW="0">
                                     {i > 0 && <span aria-hidden>→</span>}
                                     <Step step={step} nameOf={nameOf} />
+                                    {state.externalAccount && step.kind === 'account' && <ExternalTag />}
                                 </Flex>
                             ))}
                         </Flex>
@@ -219,7 +230,7 @@ export interface ControlBoxProps {
 
 /** Admin → who, Voters → who, side by side (stacked on a phone), then the SubDAOs. */
 export const ControlBox = ({view, wallet, detail, nameOf, subDaoDeps}: ControlBoxProps) => (
-    <Card testId="control-panel">
+    <Card label="Control" testId="control-panel">
         <chakra.dl m="0" display="grid" gridTemplateColumns={{base: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))'}} gap={{base: '6px', md: '24px'}}>
             <AdminItem view={view} wallet={wallet} detail={detail} nameOf={nameOf} />
             <VotersItem view={view} />

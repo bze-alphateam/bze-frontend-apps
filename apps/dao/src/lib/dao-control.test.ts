@@ -10,7 +10,7 @@ const walk = (end_reason: DaoControllerResponse["end_reason"], path: string[], c
 describe("describeControl", () => {
     it("a self-owned DAO has no admin", () => {
         const state = describeControl(dao({admin: DAO}), walk("SELF_OWNED", [DAO], DAO), known());
-        expect(state).toMatchObject({kind: "self-owned", headline: "No admin", steps: []});
+        expect(state).toMatchObject({kind: "self-owned", headline: "Nobody", externalAccount: false, steps: []});
     });
 
     it("an account admin", () => {
@@ -24,6 +24,28 @@ describe("describeControl", () => {
         expect(state.kind).toBe("dao");
         expect(state.headline).toBe("Admin is the DAO B");
         expect(state.steps.map((s) => s.kind)).toEqual(["dao", "dao", "voters"]);
+    });
+
+    describe("externalAccount: a plain account, not a vote, ends up in control", () => {
+        const b = known({bze1b: {id: "2", name: "B"}});
+        const viaB = dao({admin: "bze1b"});
+
+        it.each<[string, boolean, ReturnType<typeof describeControl>]>([
+            ["the admin is an account", true, describeControl(dao(), walk("ACCOUNT", [DAO], "bze1person"), known())],
+            ["the admin is an account and the walk failed", true, describeControl(dao(), null, known())],
+            ["the admin DAO is run by an account", true, describeControl(viaB, walk("ACCOUNT", [DAO, "bze1b"], "bze1boss"), b)],
+            ["the DAO is its own admin", false, describeControl(dao({admin: DAO}), walk("SELF_OWNED", [DAO], DAO), known())],
+            ["the admin DAO is run by its voters", false, describeControl(viaB, walk("SELF_OWNED", [DAO, "bze1b"], "bze1b"), b)],
+            ["the chain loops", false, describeControl(viaB, walk("CYCLE", [DAO, "bze1b"], DAO), b)],
+            ["the chain is too long", false, describeControl(viaB, walk("DEPTH_CAP", [DAO, "bze1b"], "bze1b"), b)],
+            ["the admin DAO's own chain could not be read", false, describeControl(viaB, null, b)],
+            ["the admin could not be checked", false, describeControl(dao(), null, known(), new Set(["bze1person"]))],
+        ])("%s: %s", (_name, expected, state) => {
+            expect(state.externalAccount).toBe(expected);
+            // the fact is data: the card has the words, and the old warning sentence is gone
+            expect(state).not.toHaveProperty("warning");
+            expect(JSON.stringify(state)).not.toMatch(/run any message as the DAO|without a vote|spending its treasury/);
+        });
     });
 
     it("an admin DAO controlled by an account ends at that account", () => {

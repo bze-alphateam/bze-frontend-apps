@@ -53,16 +53,21 @@ describe("Admin", () => {
         expect(admin()).toHaveAttribute("data-kind", "none");
         expect(admin()).toHaveTextContent(/^AdminNobody$/);
         expect(within(admin()).getByTestId("control-check")).toHaveAttribute("aria-hidden", "true");
+        expect(screen.queryByTestId("control-external")).toBeNull();
         expect(screen.queryByRole("heading")).toBeNull();
+        expect(screen.getByRole("region", {name: "Control"})).toBe(screen.getByTestId("control-panel"));
         expect(screen.getByTestId("control-panel")).not.toHaveTextContent(/Who controls it|passed proposal/);
     });
 
-    it("an account: its address, without the check or prose", () => {
+    it("an account: its address and one short tag that it needs no vote, without the check", () => {
         const dao = pageDao({admin: THIRD});
         renderBox({view: pageView(dao, {controller: walk(THIRD, "ACCOUNT", [DAO_ADDRESS])}), wallet: OTHER});
         expect(admin()).toHaveAttribute("data-kind", "account");
         expect(screen.queryByTestId("control-check")).toBeNull();
-        expect(admin()).not.toHaveTextContent("without a vote");
+        const tag = within(admin()).getByTestId("control-external");
+        expect(tag).toHaveTextContent(/^Can act without a vote$/);
+        expect(tag).toHaveAttribute("data-tone", "amber");
+        expect(tag).toHaveAttribute("title", "This account can run any action as the DAO, including spending its treasury.");
         expect(within(admin()).getByTestId("control-headline")).toHaveTextContent(THIRD.slice(0, 6));
     });
 
@@ -76,12 +81,20 @@ describe("Admin", () => {
         expect(within(admin()).getByRole("link", {name: "Explorer"})).toHaveAttribute("href", expect.stringContaining(`/accounts/${THIRD}`));
     });
 
-    it("the connected wallet is the admin: 'You' and the short address, no check", () => {
+    it("the connected wallet is the admin: 'You', the short address and the same tag, no check", () => {
         const dao = pageDao({admin: THIRD});
         renderBox({view: pageView(dao, {controller: walk(THIRD, "ACCOUNT", [DAO_ADDRESS])}), wallet: THIRD});
         expect(admin()).toHaveAttribute("data-kind", "you");
         expect(admin()).toHaveTextContent(`AdminYou ${THIRD.slice(0, 6)}…${THIRD.slice(-5)}`);
+        expect(within(admin()).getByTestId("control-external")).toHaveTextContent("Can act without a vote");
         expect(screen.queryByTestId("control-check")).toBeNull();
+    });
+
+    it("the connected wallet is the admin while the chain cannot be asked: a wallet is an account, so the tag shows", () => {
+        const dao = pageDao({admin: THIRD});
+        renderBox({view: pageView(dao, {controller: {ok: false}, unresolved: new Set([THIRD])}), wallet: THIRD});
+        expect(admin()).toHaveAttribute("data-kind", "you");
+        expect(within(admin()).getByTestId("control-external")).toBeInTheDocument();
     });
 
     it("another DAO: its name links to it, marked as the parent DAO, no check and no DAO number", () => {
@@ -95,6 +108,8 @@ describe("Admin", () => {
         expect(screen.queryByTestId("control-check")).toBeNull();
         expect(admin()).not.toHaveTextContent(/#9|DAO #/);
         expect(screen.queryByTestId("control-chain")).toBeNull();
+        // it is run by its voters
+        expect(screen.queryByTestId("control-external")).toBeNull();
     });
 
     it("a parent DAO run by an account: the whole chain is shown, ending at that account", () => {
@@ -105,6 +120,9 @@ describe("Admin", () => {
         expect(chain).toHaveTextContent("Founders");
         expect(chain).toHaveTextContent("Hive Council");
         expect(chain).toHaveTextContent(`${THIRD.slice(0, 6)}…${THIRD.slice(-5)}`);
+        // one tag, beside that account
+        expect(screen.getAllByTestId("control-external")).toHaveLength(1);
+        expect(chain.lastElementChild).toContainElement(screen.getByTestId("control-external"));
     });
 
     it("the chain cannot tell what the admin is, but Scan's label says it is a DAO: shown by Scan's name", () => {
@@ -122,6 +140,7 @@ describe("Admin", () => {
         renderBox({view: pageView(dao, {controller: {ok: false}, unresolved: new Set([OTHER_DAO_ADDRESS])})});
         expect(admin()).toHaveAttribute("data-kind", "unknown");
         expect(admin()).toHaveTextContent("It could not be checked right now whether this is an account or a DAO.");
+        expect(screen.queryByTestId("control-external")).toBeNull();
         expect(screen.queryByTestId("control-check")).toBeNull();
     });
 

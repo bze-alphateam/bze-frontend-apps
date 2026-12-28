@@ -30,6 +30,8 @@ test.describe("a static-list DAO", () => {
         await expect(page.getByTestId("control-admin")).toHaveAttribute("data-kind", "none");
         await expect(page.getByTestId("control-headline")).toHaveText("Nobody");
         await expect(page.getByTestId("control-check")).toBeVisible();
+        await expect(page.getByTestId("control-external")).toHaveCount(0);
+        await expect(page.getByRole("region", {name: "Control"})).toBeVisible();
         await expect(page.getByText("Who controls it")).toHaveCount(0);
         await expect(page.getByTestId("control-voters")).toContainText("2 members");
         await expect(page.getByTestId("subdaos")).toHaveCount(0);
@@ -41,8 +43,10 @@ test.describe("a static-list DAO", () => {
         await expect(page.getByTestId("voters-kind")).toHaveText("Member list");
         await expect(page.getByTestId("member-count")).toHaveText("2 members · one vote each");
 
+        // the rules are one toggle inside Who votes
+        await expect(page.getByTestId("voters-panel").getByTestId("rules-toggle")).toHaveCount(1);
+
         // removed from the page
-        await expect(page.getByTestId("rules-panel")).toHaveCount(0);
         await expect(page.getByTestId("join-panel")).toHaveCount(0);
         await expect(page.getByText("Proposals are free here")).toHaveCount(0);
         await expect(page.getByTestId("power-panel")).toHaveCount(0);
@@ -278,6 +282,7 @@ test.describe("a stake DAO", () => {
         await expect(page.getByTestId("control-admin")).toHaveAttribute("data-kind", "account");
         await expect(page.getByTestId("control-admin").getByRole("link", {name: "Explorer"})).toBeVisible();
         await expect(page.getByTestId("control-check")).toHaveCount(0);
+        await expect(page.getByTestId("control-admin").getByTestId("control-external")).toHaveText("Can act without a vote");
         await expect(page.getByTestId("control-pending")).toContainText("is nominated as the new admin");
         await expect(page.getByTestId("control-voters")).toContainText("BZE Stakers");
 
@@ -287,6 +292,7 @@ test.describe("a stake DAO", () => {
         await expect(page.getByTestId("rule-kept-deposit")).toContainText("Burned");
         await expect(page.getByTestId("rule-who-proposes")).toContainText("Only stakers");
         await expect(page.getByTestId("rule-expedited")).toContainText("Yes");
+        await expect(page.getByTestId("rules-caption")).toHaveText("Settles early when");
         await expect(page.getByTestId("rule-expedite-earliest")).toContainText("1 day after submission");
 
         await expect(page.getByTestId("voters-kind")).toHaveText("Stakers");
