@@ -64,7 +64,7 @@ export interface TallyBar {
     /** What the share is of, in weight units: the part counted and the whole it is counted against. */
     part: string;
     whole: string;
-    /** The least part that meets the bar (exact, from the same ratio): "so 3 of 5" on a member list. */
+    /** The least part that meets the bar (exact, from the same ratio): "3 of 5 members" on a member list. */
     needed: string;
 }
 

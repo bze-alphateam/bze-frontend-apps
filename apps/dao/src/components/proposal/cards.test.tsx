@@ -89,6 +89,16 @@ describe("TallyPanel", () => {
         expect(panel).not.toHaveTextContent(/Counted against|bars/);
     });
 
+    it.each([
+        ["a stake DAO", "DAO_TYPE_STAKE", "5000", "More than 66.7% of all 5,000 ALPHA"],
+        ["a member list", "DAO_TYPE_STATIC_LIST", "5", "More than 66.7%: 4 of 5 members"],
+    ])("a two-thirds bar to settle early, %s", (_name, daoType, all, yesNeed) => {
+        const config = {...CONFIG, expedite_quorum: "0.667000000000000000", expedite_threshold: "0.667000000000000000"};
+        wrap(<TallyPanel model={modelOf({expedited: true, pinned_config: config, pinned_denominator: all, yes: all, no: "0", abstain: "0"}, daoType)} formatWeight={(a) => `${Number(a).toLocaleString("en-US")} ALPHA`} />);
+        expect(within(screen.getByTestId("bar-expedite-yes")).getByTestId("bar-text").textContent).toBe(yesNeed);
+        expect(within(screen.getByTestId("bar-expedite-quorum")).getByTestId("bar-text").textContent).toBe("At least 66.7%");
+    });
+
     it("a member list of one: '1 member', never '1 members'", () => {
         wrap(<TallyPanel model={modelOf({expedited: true, pinned_denominator: "1", yes: "1", no: "0", abstain: "0"}, "DAO_TYPE_STATIC_LIST")} formatWeight={(a) => a} />);
         const panel = screen.getByTestId("tally-panel");
@@ -127,6 +137,12 @@ describe("TallyPanel", () => {
         expect(screen.queryAllByTestId("bar-met")).toHaveLength(0);
         expect(panel).not.toHaveTextContent(/Met|pass/);
         expect(panel).toHaveTextContent("Counted against 1000 HONEY, as of submission.");
+    });
+
+    it.each([["5", "5 members"], ["1", "1 member"]])("cancelled on a member list of %s: counted in members", (all, members) => {
+        wrap(<TallyPanel model={modelOf({status: "CANCELLED", pinned_denominator: all, yes: "1", no: "0", abstain: "0"}, "DAO_TYPE_STATIC_LIST")} formatWeight={(a) => a} />);
+        expect(screen.getByText(`Counted against ${members}, as of submission.`)).toBeInTheDocument();
+        expect(screen.queryByTestId("tally-verdict")).toBeNull();
     });
 });
 
