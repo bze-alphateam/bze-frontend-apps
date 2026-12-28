@@ -27,16 +27,13 @@ export function depositRefunded(policy: DaoDepositRefundPolicy, outcome: Exclude
     return outcome === 'passed';
 }
 
-const DESTINATION: Record<DaoFundsDestination, string> = {
-    BURN: 'burned',
-    TREASURY: "sent to the DAO's treasury",
-};
-
 const hasAmount = (coin: DaoCoin | null | undefined): coin is DaoCoin => !!coin && /[1-9]/.test(coin.amount);
 
 export interface MoneyRow {
     label: string;
     value: string;
+    /** A smaller line under the value (where the cost goes); absent when it is not known. */
+    detail?: string;
     testId: string;
 }
 
@@ -46,15 +43,16 @@ export interface MoneyRows {
     note: {text: string; testId: string} | null;
 }
 
-const WHERE: Record<DaoFundsDestination, string> = {BURN: 'Burned', TREASURY: "Goes to the DAO's treasury"};
-const WENT: Record<DaoFundsDestination, string> = {BURN: 'Burned', TREASURY: "Went to the DAO's treasury"};
+const REFUNDED = 'Refunded';
+const WHERE: Record<DaoFundsDestination, string> = {BURN: 'Burned', TREASURY: "To the DAO's treasury"};
+const WENT: Record<DaoFundsDestination, string> = {BURN: 'Burned', TREASURY: "Kept, to the DAO's treasury"};
 
 /**
  * The "Deposit and cost" card as label / value rows. While it votes: the deposit, what happens to it if it passes
- * and if it doesn't, and the cost; once decided: the deposit and where it went (Scan's record first, else the
- * pinned policy). Nothing is guessed: an unknown policy or destination says so. A kept deposit that Scan saw go to
- * the DAO's own address (`daoAddress`, null when unknown) says "the DAO's treasury", one under a burn rule "burned";
- * any other address is shown short.
+ * and if it doesn't, and the cost with where it goes as `detail`; once decided: the deposit and where it went
+ * (Scan's record first, else the pinned policy). Nothing is guessed: an unknown policy or destination says so. A
+ * kept deposit that Scan saw go to the DAO's own address (`daoAddress`, null when unknown) says "the DAO's
+ * treasury", one under a burn rule "Burned"; any other address is shown short.
  */
 export function moneyRows(p: Pick<ProposalModel, 'status' | 'config' | 'deposit' | 'outcome'>, formatCoin: (coin: DaoCoin) => string, daoAddress: string | null = null): MoneyRows {
     const config = p.config;
@@ -64,18 +62,18 @@ export function moneyRows(p: Pick<ProposalModel, 'status' | 'config' | 'deposit'
     const rows: MoneyRow[] = [];
     let unknown = false;
 
-    const fate = (result: Exclude<ProposalOutcome, 'pending'>, words: Record<DaoFundsDestination, string>, back: string): string | null => {
+    const fate = (result: Exclude<ProposalOutcome, 'pending'>, words: Record<DaoFundsDestination, string>): string | null => {
         if (!policy) return null;
-        if (depositRefunded(policy, result)) return back;
+        if (depositRefunded(policy, result)) return REFUNDED;
         return kept ? words[kept] : null;
     };
 
     // where Scan saw a kept deposit go, in the words the rest of the card uses
     const keptTo = (destination: string | null): string => {
-        if (destination && daoAddress && destination.toLowerCase() === daoAddress.toLowerCase()) return "Kept, sent to the DAO's treasury";
-        if (kept === 'BURN') return 'Kept and burned';
-        if (destination) return `Kept, sent to ${truncateAddress(destination)}`;
-        if (kept === 'TREASURY') return "Kept, sent to the DAO's treasury";
+        if (destination && daoAddress && destination.toLowerCase() === daoAddress.toLowerCase()) return WENT.TREASURY;
+        if (kept === 'BURN') return WENT.BURN;
+        if (destination) return `Kept, to ${truncateAddress(destination)}`;
+        if (kept === 'TREASURY') return WENT.TREASURY;
         return 'Kept';
     };
 
@@ -83,9 +81,9 @@ export function moneyRows(p: Pick<ProposalModel, 'status' | 'config' | 'deposit'
     if (deposit) {
         const amount = formatCoin(deposit);
         if (outcome === 'pending') {
-            rows.push({label: 'Deposit', value: `${amount}, held by the module`, testId: 'money-deposit'});
-            const passes = fate('passed', WHERE, 'Back to the proposer');
-            const fails = fate('rejected', WHERE, 'Back to the proposer');
+            rows.push({label: 'Deposit', value: amount, testId: 'money-deposit'});
+            const passes = fate('passed', WHERE);
+            const fails = fate('rejected', WHERE);
             if (passes && fails) {
                 rows.push({label: 'If it passes', value: passes, testId: 'deposit-if-passes'});
                 rows.push({label: "If it doesn't", value: fails, testId: 'deposit-rule'});
@@ -95,10 +93,10 @@ export function moneyRows(p: Pick<ProposalModel, 'status' | 'config' | 'deposit'
             const scan = p.outcome;
             let went: string | null = null;
             if (scan && scan.depositRefunded !== null) {
-                went = scan.depositRefunded ? 'Back to the proposer' : keptTo(scan.depositDestination);
+                went = scan.depositRefunded ? REFUNDED : keptTo(scan.depositDestination);
                 rows.push({label: 'Where it went', value: went, testId: 'deposit-released'});
             } else {
-                went = fate(outcome, WENT, 'Back to the proposer');
+                went = fate(outcome, WENT);
                 if (went) rows.push({label: 'Where it went', value: went, testId: 'deposit-rule'});
                 else unknown = true;
             }
@@ -107,9 +105,9 @@ export function moneyRows(p: Pick<ProposalModel, 'status' | 'config' | 'deposit'
 
     const costCoin = hasAmount(config?.proposal_cost) ? config!.proposal_cost! : null;
     if (costCoin) {
-        const where = config!.cost_destination ? `, ${DESTINATION[config!.cost_destination]}` : '';
-        if (!config!.cost_destination) unknown = true;
-        rows.push({label: 'Proposal cost', value: `${formatCoin(costCoin)}${where}. Never refunded.`, testId: 'money-cost'});
+        const destination = config!.cost_destination;
+        if (!destination) unknown = true;
+        rows.push({label: 'Proposal cost', value: formatCoin(costCoin), ...(destination && {detail: WHERE[destination]}), testId: 'money-cost'});
     } else if (config && deposit) {
         rows.push({label: 'Proposal cost', value: 'None', testId: 'money-cost'});
     }
