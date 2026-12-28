@@ -12,8 +12,8 @@ const WALLET = "bze1qqqpkg3fxqmnu32v2ddxz6r0we7cfzuju395lw";
 const DAO_2_ADDRESS = "bze1qpnpkg3fxqmnu32v2ddxz6r0we7cfzuju9qjws";
 const [, , , STRANGER] = bzeWallets(4);
 
-/** DAO 4's expedited rules, as the info tooltip lists them. */
-const EXPEDITED = ["Voting time: 1 day", "Turnout: 60%", "Yes: more than 70% of all voting power", "Earliest settle: 1 day after submission"];
+/** DAO 4's expedited rules, as the info tip lists them. */
+const EXPEDITED = ["Voting time: 1 day", "Settles early when", "Turnout: 60%", "Yes: more than 70% of all voting power", "Earliest settle: 1 day after submission"];
 
 /** Opens the picker dialog and picks an entry: its form card opens below the list. */
 async function pick(page: Page, id: string): Promise<void> {
@@ -310,17 +310,18 @@ test.describe("a stake DAO that charges for proposals", () => {
         await expect(page.getByTestId("proposal-slots")).toHaveText(/^Open proposals\d+ of 10$/);
         await expect(page.getByTestId("submit-proposal")).toBeDisabled();
 
-        // the details open on hover and on keyboard focus
+        // the details open on a click and from the keyboard, and close on a second click and on Escape
         const info = page.getByRole("button", {name: "About expedited proposals"});
-        const tip = page.getByTestId("expedite-info-tip");
+        const tip = page.getByTestId("expedite-info-text");
         await expect(tip).toHaveCount(0);
-        await info.hover();
+        await info.click();
         await expect(tip.locator("> span")).toHaveText(EXPEDITED);
-        await page.mouse.move(0, 0);
+        await info.click();
         await expect(tip).toHaveCount(0);
         await page.getByTestId("expedited-switch").focus();
         await page.keyboard.press("Tab");
         await expect(info).toBeFocused();
+        await page.keyboard.press("Enter");
         await expect(tip).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(tip).toHaveCount(0);
@@ -402,7 +403,7 @@ test.describe("on a phone (board I5)", () => {
         // no wallet: a phone's header connects through its menu, and none of this needs one
         await page.goto("/dao/4/propose");
         await expect(page.getByTestId("expedited-switch")).toBeAttached();
-        await expect(page.getByTestId("expedite-info-tip")).toHaveCount(0);
+        await expect(page.getByTestId("expedite-info-text")).toHaveCount(0);
 
         const deposit = page.getByTestId("cost-deposit");
         await expect(deposit.getByTestId("cost-value")).toHaveText("9 TBZE");
@@ -422,7 +423,7 @@ test.describe("on a touch screen", () => {
     test("a tap on the expedited info opens its details and leaves the switch alone", async ({page}) => {
         await page.goto("/dao/4/propose");
         await page.getByTestId("expedite-info").tap();
-        await expect(page.getByTestId("expedite-info-tip").locator("> span")).toHaveText(EXPEDITED);
+        await expect(page.getByTestId("expedite-info-text").locator("> span")).toHaveText(EXPEDITED);
         await expect(page.getByTestId("expedited-switch")).not.toBeChecked();
     });
 });

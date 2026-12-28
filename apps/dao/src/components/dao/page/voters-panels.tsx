@@ -5,7 +5,7 @@ import NextLink from 'next/link';
 import {Button, chakra, Flex} from '@chakra-ui/react';
 import {LuChevronDown} from 'react-icons/lu';
 import type {Dao, DaoParams} from '@bze/bze-ui-kit';
-import {getDexApp, hgVariant, Notice, Shimmer, truncateAddress} from '@bze/bze-ui-kit';
+import {getDexApp, hgVariant, Notice, truncateAddress} from '@bze/bze-ui-kit';
 import {dexSourceHref, memberPreview, sourceDetail, sourceName, totalVotingPower, type StakeSource} from '@/lib/dao-voters';
 import type {Part} from '@/lib/dao-view-loader';
 import {Card, CardTitle, CopyAddress, Note, OutLink, Pill} from './bits';
@@ -202,5 +202,3 @@ export const VotersPanel = ({dao, params, sources, nameOf, wallet = null, joinHr
         </Card>
     );
 };
-
-export const VotersLoading = () => <Shimmer h="140px" borderRadius="16px" aria-hidden />;

@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import type {DaoConfig} from "@bze/bze-ui-kit";
-import {describeRules} from "./dao-rules";
+import {describeRules, SETTLES_EARLY_WHEN} from "./dao-rules";
 
 const config = (over: Partial<DaoConfig> = {}): DaoConfig => ({
     min_quorum: "0.400000000000000000", threshold: "0.500000000000000000", voting_period: "259200s", allow_expedite: false,
@@ -44,6 +44,24 @@ describe("describeRules", () => {
         expect(rowsOf(describeRules("DAO_TYPE_STATIC_LIST", c, PARAMS, fmt), "expedited")).toEqual([
             ["Allowed", "Yes"], ["Voting time", "1 day"], ["Turnout", "50%"], ["Yes", "More than 50% of all members"],
         ]);
+    });
+
+    describe("the expedited bars only gate an early settle", () => {
+        const c = config({allow_expedite: true, expedited_period: "21600s", expedite_quorum: "0.5", expedite_threshold: "0.667"});
+        const captions = (rules: Rules) => rules.sections.flatMap((s) => s.rows.filter((r) => r.caption).map((r) => [r.id, r.caption]));
+
+        it("says so once, above the turnout", () => {
+            expect(SETTLES_EARLY_WHEN).toBe("Settles early when");
+            expect(captions(describeRules("DAO_TYPE_STATIC_LIST", c, PARAMS, fmt))).toEqual([["expedite-quorum", "Settles early when"]]);
+            // exactly the delay can settle early, and so may one whose delay is not known
+            expect(captions(describeRules("DAO_TYPE_STAKE", c, {min_expedite_delay: "21600s"}, fmt))).toEqual([["expedite-quorum", "Settles early when"]]);
+            expect(captions(describeRules("DAO_TYPE_STAKE", c, null, fmt))).toEqual([["expedite-quorum", "Settles early when"]]);
+        });
+
+        it("not when a stake DAO's vote ends before it may settle early, nor when expedited is not allowed", () => {
+            expect(captions(describeRules("DAO_TYPE_STAKE", c, PARAMS, fmt))).toEqual([]);
+            expect(captions(describeRules("DAO_TYPE_STATIC_LIST", config(), PARAMS, fmt))).toEqual([]);
+        });
     });
 
     it.each([

@@ -191,7 +191,7 @@ describe("Who votes", () => {
         expect(rules).toHaveAttribute("id", toggle.getAttribute("aria-controls"));
         expect(rules).not.toHaveTextContent(/Changed only by|keep the rules/);
         expect(within(rules).getByTestId("rules-section-voting")).toHaveTextContent(/^Turnout40%YesMore than 50% of votersVoting time3 days$/);
-        expect(within(rules).getByTestId("rules-section-expedited")).toHaveTextContent(/^ExpeditedAllowedYesVoting time1 dayTurnout60%YesMore than 70% of all members$/);
+        expect(within(rules).getByTestId("rules-section-expedited")).toHaveTextContent(/^ExpeditedAllowedYesVoting time1 daySettles early whenTurnout60%YesMore than 70% of all members$/);
         expect(within(rules).getByTestId("rules-section-proposals")).toHaveTextContent(/^ProposalsWho can proposeOnly membersCostNoneDepositNone$/);
         // free proposals get no warning
         expect(screen.queryByText(/Proposals are free here|Free proposals/)).toBeNull();

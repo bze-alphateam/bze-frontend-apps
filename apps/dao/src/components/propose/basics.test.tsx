@@ -1,5 +1,5 @@
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {act, fireEvent, render, screen} from "@testing-library/react";
+import {describe, expect, it, vi} from "vitest";
+import {fireEvent, render, screen} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {CONFIG, DAO, PARAMS, STAKE_DAO} from "@/test/composer-fixtures";
 import {Basics} from "./basics";
@@ -67,10 +67,10 @@ describe("the composer's basics", () => {
         renderBasics({onExpedited});
         const toggle = screen.getByRole("switch", {name: "Expedited"});
         expect(toggle).toBe(screen.getByTestId("expedited-switch"));
-        expect(toggle).toHaveAccessibleDescription("Voting time: 1 day. Turnout: 60%. Yes: more than 70% of all members");
+        expect(toggle).toHaveAccessibleDescription("Voting time: 1 day. Settles early when: Turnout: 60%. Yes: more than 70% of all members.");
         expect(screen.getByRole("button", {name: "About expedited proposals"})).toBeInTheDocument();
         expect(screen.getByTestId("expedite-box")).not.toHaveTextContent(/Shorter vote|urgent|not just of the votes cast/);
-        expect(screen.queryByTestId("expedite-info-tip")).toBeNull();
+        expect(screen.queryByTestId("expedite-info-text")).toBeNull();
         fireEvent.click(toggle);
         expect(onExpedited).toHaveBeenCalledWith(true);
         expect(screen.queryByTestId("expedite-not-allowed")).toBeNull();
@@ -85,61 +85,41 @@ describe("the composer's basics", () => {
 });
 
 describe("the expedited info button", () => {
-    // jsdom has no PointerEvent, so fireEvent.pointerDown would drop pointerType: a tap is told from a click by it
-    class TestPointerEvent extends MouseEvent {
-        pointerType: string;
-        constructor(type: string, init: PointerEventInit = {}) {
-            super(type, init);
-            this.pointerType = init.pointerType ?? "";
-        }
-    }
-    const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-    const info = () => screen.getByTestId("expedite-info");
-    const lines = () => Array.from(screen.getByTestId("expedite-info-tip").children, (el) => el.textContent);
-    const tap = async () => {
-        fireEvent.pointerDown(info(), {pointerType: "touch"});
-        fireEvent.click(info(), {detail: 1});
-        await settle();
-    };
-    // Enter / Space: a click with no pointer behind it
-    const press = async () => {
-        fireEvent.click(info(), {detail: 0});
-        await settle();
-    };
+    const info = () => screen.getByRole("button", {name: "About expedited proposals"});
+    const lines = () => Array.from(screen.getByTestId("expedite-info-text").children, (el) => el.textContent);
 
-    beforeEach(() => {
-        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
-        vi.stubGlobal("PointerEvent", TestPointerEvent);
-    });
-    afterEach(() => {
-        vi.unstubAllGlobals();
-    });
-
-    it("a member list: the voting time and the bars of all members", async () => {
+    it("a member list: the voting time, then the bars of all members that settle it early", () => {
         renderBasics();
-        await press();
-        expect(lines()).toEqual(["Voting time: 1 day", "Turnout: 60%", "Yes: more than 70% of all members"]);
+        fireEvent.click(info());
+        expect(lines()).toEqual(["Voting time: 1 day", "Settles early when", "Turnout: 60%", "Yes: more than 70% of all members"]);
     });
 
-    it("a stake DAO: the bars of all voting power and the earliest settle", async () => {
+    it("a stake DAO: the bars of all voting power and the earliest settle", () => {
         renderBasics({dao: STAKE_DAO});
-        await press();
-        expect(lines()).toEqual(["Voting time: 1 day", "Turnout: 60%", "Yes: more than 70% of all voting power", "Earliest settle: 12 hours after submission"]);
+        fireEvent.click(info());
+        expect(lines()).toEqual(["Voting time: 1 day", "Settles early when", "Turnout: 60%", "Yes: more than 70% of all voting power", "Earliest settle: 12 hours after submission"]);
     });
 
-    it("a stake DAO without a delay has no earliest settle", async () => {
+    it("a stake DAO without a delay has no earliest settle", () => {
         renderBasics({dao: STAKE_DAO, minDelay: "0s"});
-        await press();
-        expect(lines()).toEqual(["Voting time: 1 day", "Turnout: 60%", "Yes: more than 70% of all voting power"]);
+        fireEvent.click(info());
+        expect(lines()).toEqual(["Voting time: 1 day", "Settles early when", "Turnout: 60%", "Yes: more than 70% of all voting power"]);
     });
 
-    it("a tap opens and closes it, and never flips the switch", async () => {
+    it("a stake DAO whose vote ends before it may settle early says that instead, without the caption", () => {
+        renderBasics({dao: STAKE_DAO, minDelay: "172800s"});
+        fireEvent.click(info());
+        expect(lines()).toEqual(["Voting time: 1 day", "Can't settle early: the normal turnout and yes apply"]);
+    });
+
+    it("a click opens and closes it, and never flips the switch", () => {
         const onExpedited = vi.fn();
         renderBasics({onExpedited});
-        await tap();
+        fireEvent.click(info());
         expect(info()).toHaveAttribute("aria-expanded", "true");
-        await tap();
+        fireEvent.click(info());
         expect(info()).toHaveAttribute("aria-expanded", "false");
+        expect(screen.queryByTestId("expedite-info-text")).toBeNull();
         expect(onExpedited).not.toHaveBeenCalled();
     });
 });

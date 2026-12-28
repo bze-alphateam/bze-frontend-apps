@@ -8,6 +8,8 @@ export interface RuleRow {
         | 'who-proposes' | 'cost' | 'deposit' | 'deposit-refund' | 'kept-deposit';
     label: string;
     value: string;
+    /** A small line above this row, about it and the rows after it. */
+    caption?: string;
 }
 
 export interface RulesSection {
@@ -29,6 +31,21 @@ const isZero = (coin: DaoCoin | null | undefined): boolean => !coin || !/[1-9]/.
 export function secondsOf(duration: string): number | null {
     const match = /^(\d+)(?:\.\d+)?s$/.exec(duration);
     return match ? Number(match[1]) : null;
+}
+
+/** Above the expedited bars: they only decide whether a vote settles early. At the end of its voting time the normal bars apply. */
+export const SETTLES_EARLY_WHEN = 'Settles early when';
+
+/**
+ * Whether an expedited vote can settle before its voting time ends. A stake DAO's can't during its first
+ * `min_expedite_delay`, so one that ends before that never does; a member list has no such delay. A duration that is
+ * not known does not rule it out.
+ */
+export function canSettleEarly(type: DaoType, config: Pick<DaoConfig, 'expedited_period'>, minExpediteDelay: string | null): boolean {
+    if (type !== 'DAO_TYPE_STAKE' || minExpediteDelay === null) return true;
+    const period = secondsOf(config.expedited_period);
+    const delay = secondsOf(minExpediteDelay);
+    return period === null || delay === null || period >= delay;
 }
 
 const durationText = (duration: string): string => {
@@ -55,9 +72,10 @@ export function describeRules(
 
     const expedited: RuleRow[] = [{id: 'expedited', label: 'Allowed', value: config.allow_expedite ? 'Yes' : 'No'}];
     if (config.allow_expedite) {
+        const early = canSettleEarly(type, config, params?.min_expedite_delay ?? null);
         expedited.push(
             {id: 'expedited-period', label: DAO_RULE_NAMES.votingTime, value: durationText(config.expedited_period)},
-            {id: 'expedite-quorum', label: DAO_RULE_NAMES.turnout, value: formatRatio(config.expedite_quorum)},
+            {id: 'expedite-quorum', label: DAO_RULE_NAMES.turnout, value: formatRatio(config.expedite_quorum), ...(early ? {caption: SETTLES_EARLY_WHEN} : {})},
             {id: 'expedite-threshold', label: DAO_RULE_NAMES.yes, value: `More than ${formatRatio(config.expedite_threshold)} of all ${stake ? 'voting power' : 'members'}`},
         );
         // only a stake DAO waits before an early settle

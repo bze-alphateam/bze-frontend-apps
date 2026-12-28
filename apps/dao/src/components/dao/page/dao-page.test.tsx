@@ -158,7 +158,9 @@ describe("the DAO page", () => {
         expect(screen.queryByTestId("leave-dao")).toBeNull();
         expect(screen.queryByTestId("request-to-join")).toBeNull();
         expect(screen.queryByText(/Leave/)).toBeNull();
-        expect(screen.queryByTestId("rules-panel")).toBeNull();
+        // the rules are one closed toggle inside Who votes
+        expect(within(screen.getByTestId("voters-panel")).getAllByTestId("rules-toggle")).toHaveLength(1);
+        expect(screen.queryByTestId("rules-list")).toBeNull();
         expect(screen.queryByText(/held by the DAO module/)).toBeNull();
         expect(screen.queryByText(/Proposals are free here/)).toBeNull();
         expect(screen.queryByText(/Member since/)).toBeNull();

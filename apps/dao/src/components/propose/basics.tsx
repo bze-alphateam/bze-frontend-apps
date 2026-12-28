@@ -3,9 +3,8 @@
 import {useId, useState} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
 import type {Dao, DaoParams} from '@bze/bze-ui-kit';
-import {textCount} from '@bze/bze-ui-kit';
-import {expeditedLines} from '@/lib/propose/expedite';
-import {InfoTip} from '@/components/ui/info-tip';
+import {InfoTip, textCount} from '@bze/bze-ui-kit';
+import {expeditedLines, expeditedText} from '@/lib/propose/expedite';
 import {PlainText} from '@/components/ui/plain-text';
 import {NeutralNote} from './neutral-note';
 import {Segmented} from './segmented';
@@ -124,9 +123,14 @@ export const Basics = ({dao, params, title, summary, expedited, onTitle, onSumma
                         </chakra.span>
                         Expedited
                     </chakra.label>
-                    <InfoTip label="About expedited proposals" lines={expediteLines} testId="expedite-info" />
-                    {/* the closed tooltip is not in the page: the switch's description for screen readers is here */}
-                    <span id={expediteDetailsId} hidden>{expediteLines.join('. ')}</span>
+                    {/* centred under its button, so it fits a phone on both sides */}
+                    <InfoTip label="About expedited proposals" align="center" testId="expedite-info">
+                        {expediteLines.map((line) => (
+                            <chakra.span key={line.text} display="block" {...(line.caption ? {mt: '4px', fontSize: '12px', color: 'hg.text.faint'} : {})}>{line.text}</chakra.span>
+                        ))}
+                    </InfoTip>
+                    {/* the closed tip is not in the page: the switch's description for screen readers is here */}
+                    <span id={expediteDetailsId} hidden>{expeditedText(expediteLines)}</span>
                 </Flex>
             ) : (
                 <NeutralNote testId="expedite-not-allowed">This DAO doesn&apos;t allow expedited proposals.</NeutralNote>
