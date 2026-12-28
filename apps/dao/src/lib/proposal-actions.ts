@@ -255,9 +255,7 @@ export function proposalActions(input: ActionInput): ProposalActionsView {
     };
 }
 
-/** What a proposal shows that an action changes (its status and tally), to tell whether a transaction landed. Empty when nothing is shown. */
-export function proposalFingerprint(model: Pick<ProposalModel, 'status' | 'tally'> | null | undefined): string {
-    if (!model) return '';
-    const t = model.tally;
-    return `${model.status}|${t ? `${t.yes}|${t.no}|${t.abstain}` : ''}`;
+/** What a proposal shows that a settle or a cancel changes: its status, never the tally, which every voter moves. Empty when nothing is shown. */
+export function proposalFingerprint(model: Pick<ProposalModel, 'status'> | null | undefined): string {
+    return model?.status ?? '';
 }

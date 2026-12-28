@@ -83,7 +83,7 @@ export interface ProposalActionsInput {
     mine: AsyncValue<MyVote>;
     /** Re-reads the proposal in place after a transaction. */
     refresh: () => Promise<'ok' | 'gone' | 'failed'>;
-    /** What the proposal shows now (status and tally), read fresh after a re-read. */
+    /** What the proposal shows now (its status), read fresh after a re-read. */
     fingerprint: () => string;
     /** Where a broadcast transaction stands on the node (ui-kit's `getTxLanding` by default). */
     lookupTx?: (hash: string) => Promise<TxLanding>;
@@ -120,7 +120,10 @@ export function useProposalActions({deps, data, wallet, nowMs, mine, refresh, fi
         lookupTx,
         isGone: async () => (await deps.chain.getProposal(model.id)) === null,
         // the signing client stopped waiting for this one, so its success toast never showed
-        onLanded: (hash) => toast.clickableSuccess(TxStatus.Successful, () => openExternalLink(getExplorerTxURL(hash)), 'View on Explorer'),
+        onLanded: (hash) => {
+            if (hash) toast.clickableSuccess(TxStatus.Successful, () => openExternalLink(getExplorerTxURL(hash)), 'View on Explorer');
+            else toast.success(TxStatus.Successful);
+        },
         // each batch had its own toast; the page reloads into the archived view, which does not say what they add up to
         onCleaned: (batches, processed) => {
             if (batches > 1) toast.success('Clean-up finished', `${batches} batches${processed ? `, ${processed} ballots deleted` : ''}`);
@@ -128,6 +131,7 @@ export function useProposalActions({deps, data, wallet, nowMs, mine, refresh, fi
     });
     const [dialog, setDialog] = useState<{open: ProposalDialog; at: FlowState; head: DialogHead} | null>(null);
     // its transaction did what it was sent for: close the dialog (adjusted while rendering, so no empty dialog is ever drawn)
+    // by identity: the flow makes a new state object per step, so the same object means nothing was sent from this dialog
     if (dialog && dialog.at !== flow.state && plainSuccess(flow.state, model.status)) setDialog(null);
 
     const gas = gasState({loading: fee.isLoading || native.isLoading || feeToken.isLoading, nativeEmpty: native.balance.amount.isZero(), feeTokenEmpty: feeToken.balance.amount.isZero()});

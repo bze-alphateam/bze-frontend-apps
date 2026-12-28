@@ -46,12 +46,12 @@ export interface ActionFlowDeps {
     refresh: () => Promise<'ok' | 'gone' | 'failed'>;
     /** True once the chain no longer has the proposal (clean-up). Throws when it cannot be read. */
     isGone: () => Promise<boolean>;
-    /** A short text of what the proposal shows (status and tally), compared before and after to see that a transaction landed. */
+    /** A short text of what the page shows that only an action changes (a proposal's status, a DAO's admin), compared before and after when a transaction has no hash to look up. */
     fingerprint: () => string;
     /** Looks a transaction up on the node by its hash; throws when the node cannot be read. */
     lookupTx: (hash: string) => Promise<TxLanding>;
-    /** A re-check found that a transaction nobody had an answer for is on chain: the signing client never told it landed. */
-    onLanded?: (hash: string) => void;
+    /** A re-check found that a transaction nobody had an answer for is on chain (null when its hash is not known): the signing client never told it landed. */
+    onLanded?: (hash: string | null) => void;
     /** A clean-up is finished: how many batches it sent and the ballots they deleted (null when the chain's events did not say). */
     onCleaned?: (batches: number, processed: number | null) => void;
 }
@@ -143,47 +143,71 @@ export function useActionFlow(deps: ActionFlowDeps, initial: FlowState = {phase:
         }
     }, []);
 
-    const recheck = useCallback(async () => {
+    const check = useCallback(async () => {
         const current = stateRef.current;
         const stale = current.phase === 'sent' && current.reread === 'failed';
         if (current.phase !== 'unconfirmed' && !stale) return;
-        const result = await latest.current.refresh();
         if (current.phase === 'sent') {
-            if (result !== 'failed') setState({...current, reread: 'ok'});
+            if (await latest.current.refresh() !== 'failed') setState({...current, reread: 'ok'});
             return;
         }
         if (current.phase !== 'unconfirmed') return;
-        const stillLocked = (note: string) => setState({...current, note});
-        if (result === 'failed') return stillLocked('The proposal could not be read from the chain, so it is not known whether the transaction landed.');
+        const {kind, txHash} = current;
 
-        // the proposal moved on as this action moves it: the transaction landed. A vote only shifts the tally,
-        // which other voters shift too, so a vote is judged by the transaction itself
-        const moves = movesPage(current.kind);
-        if (result === 'gone' || (moves && latest.current.fingerprint() !== current.baseline)) {
-            setState({phase: 'sent', kind: current.kind, txHash: current.txHash ?? '', reread: 'ok', batches: current.batches});
+        // the transaction itself decides; asked before the re-read, so the page shows what a landed one did
+        let found: TxLanding | 'unreadable' | null = null;
+        if (txHash) {
+            try {
+                found = await latest.current.lookupTx(txHash);
+            } catch {
+                found = 'unreadable';
+            }
+        }
+        const result = await latest.current.refresh();
+        const stillLocked = (note: string) => setState({...current, note});
+
+        if (txHash && found === 'landed') {
+            latest.current.onLanded?.(txHash);
+            const batches = kind === 'cleanup' ? current.batches + 1 : current.batches;
+            // a batch is not the whole clean-up: only a proposal that is gone is cleaned up
+            if (kind === 'cleanup' && result === 'gone') latest.current.onCleaned?.(batches, null);
+            setState({phase: 'sent', kind, txHash, reread: result === 'failed' ? 'failed' : 'ok', batches});
             return;
         }
-        if (!current.txHash) {
-            if (guardsResend(current.kind)) return stillLocked('The transaction hash was not available, so the node cannot be asked. Look for it in the explorer before sending again.');
-            setState({phase: 'rechecked', kind: current.kind});
+        if (found === 'failed') {
+            setState({phase: 'failed', kind, error: 'The chain refused the transaction, so nothing happened. You can try again.', batches: current.batches});
             return;
         }
-        let found: TxLanding;
-        try {
-            found = await latest.current.lookupTx(current.txHash);
-        } catch {
-            return stillLocked('The node could not be asked about the transaction, so it is not known whether it landed.');
-        }
+        if (result === 'failed') return stillLocked('The proposal could not be read from the chain, so it is not known whether the transaction landed.');
+        if (found === 'unreadable') return stillLocked('The node could not be asked about the transaction, so it is not known whether it landed.');
         if (found === 'notfound') {
-            if (guardsResend(current.kind)) return stillLocked('The node does not know the transaction yet. It may still be included: check again in a moment, or look for it in the explorer.');
-            setState({phase: 'rechecked', kind: current.kind, txHash: current.txHash});
+            if (guardsResend(kind)) return stillLocked('The node does not know the transaction yet. It may still be included: check again in a moment, or look for it in the explorer.');
+            setState({phase: 'rechecked', kind, txHash});
+            return;
         }
-        else if (found === 'landed') {
-            latest.current.onLanded?.(current.txHash);
-            setState({phase: 'sent', kind: current.kind, txHash: current.txHash, reread: 'ok', batches: current.batches});
+
+        // no hash to ask about: what the page shows is all there is
+        if (movesPage(kind) && (result === 'gone' || latest.current.fingerprint() !== current.baseline)) {
+            // a clean-up without a hash stopped after a batch that was confirmed (and had its toast): only its end is new
+            if (kind === 'cleanup') latest.current.onCleaned?.(current.batches, null);
+            else latest.current.onLanded?.(null);
+            setState({phase: 'sent', kind, txHash: '', reread: 'ok', batches: current.batches});
+            return;
         }
-        else setState({phase: 'failed', kind: current.kind, error: 'The chain refused the transaction, so nothing happened. You can try again.', batches: current.batches});
+        if (guardsResend(kind)) return stillLocked('The transaction hash was not available, so the node cannot be asked. Look for it in the explorer before sending again.');
+        setState({phase: 'rechecked', kind});
     }, []);
+
+    // one check at a time, so a second click never tells the same result twice
+    const recheck = useCallback(async () => {
+        if (busy.current) return;
+        busy.current = true;
+        try {
+            await check();
+        } finally {
+            busy.current = false;
+        }
+    }, [check]);
 
     const release = useCallback(() => {
         const current = stateRef.current;

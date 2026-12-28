@@ -32,7 +32,7 @@ const short = (hash: string) => (hash.length > 12 ? `${hash.slice(0, 4)}…${has
 const TxLine = ({hash}: {hash: string}) => (
     <chakra.span display="inline-flex" alignItems="center" gap="8px" flexWrap="wrap">
         <chakra.span fontFamily="mono" fontSize="12px" color="hg.text.faint" title={hash} data-testid="tx-hash">{`Tx ${short(hash)}`}</chakra.span>
-        <AppLink app="explorer" href={getExplorerTxURL(hash)}>Explorer</AppLink>
+        <AppLink app="explorer" href={getExplorerTxURL(hash)} aria-label={`View transaction ${short(hash)} on Explorer`}>Explorer</AppLink>
     </chakra.span>
 );
 

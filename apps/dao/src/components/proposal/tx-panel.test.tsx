@@ -63,6 +63,7 @@ describe("TxPanel (the transaction states)", () => {
         const link = screen.getByTestId("app-link");
         expect(link).toHaveAttribute("data-app", "explorer");
         expect(link).toHaveTextContent("Explorer");
+        expect(link).toHaveAccessibleName("View transaction ABCD…6789 on Explorer");
         expect(link).toHaveAttribute("href", expect.stringContaining("ABCDEF0123456789"));
         expect(panel).not.toHaveTextContent("View on Explorer");
     });

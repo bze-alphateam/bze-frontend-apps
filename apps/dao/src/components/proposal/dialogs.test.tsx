@@ -17,6 +17,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
 
 import {useProposalActions, type ProposalDialog} from "./actions-slot";
 import {ProposalDialogs} from "./dialogs";
+import {StateArea} from "./state-card";
 import type {AsyncValue} from "@/hooks/useAsync";
 import {modelFromChain} from "@/lib/proposal-model";
 import type {MyVote, ProposalDeps, ProposalPageData} from "@/lib/proposal-loader";
@@ -49,7 +50,7 @@ const mineOf = (b: DaoBallot | null, weight = "1"): AsyncValue<MyVote> => ({data
 interface State {data: ProposalPageData; mine: AsyncValue<MyVote>}
 
 /**
- * The dialogs on one flow, with a page that changes after the transaction as the real one does: `refresh` swaps
+ * The dialogs and the top of the page on one flow, with a page that changes after the transaction as the real one does: `refresh` swaps
  * in the proposal (and ballot) as the chain answers after it.
  */
 function Harness({before, after, wallet, getProposal}: {before: State; after: State; wallet: string; getProposal?: () => Promise<unknown>}) {
@@ -75,6 +76,7 @@ function Harness({before, after, wallet, getProposal}: {before: State; after: St
             {opener({kind: "cancel"}, "open-cancel")}
             {opener({kind: "cleanup"}, "open-cleanup")}
             <button type="button" data-testid="page-moves" onClick={() => setPage(after)}>the page is read again</button>
+            <StateArea actions={actions} model={page.data.model} nowMs={NOW} formatCoin={(c) => `${c.amount} ${c.denom}`} />
             <ProposalDialogs actions={actions} model={page.data.model} effects={[]} mine={page.mine} formatWeight={(a) => `${a} votes`} formatCoin={(c) => `${c.amount} ${c.denom}`} nowMs={NOW} />
         </>
     );
@@ -187,6 +189,22 @@ describe("the dialog keeps the title it opened with, and closes once its transac
         await userEvent.click(screen.getByTestId("settle-confirm"));
         await waitFor(() => expect(screen.getByTestId("action-sent")).toHaveTextContent("Settled: it passed, but its actions failed."));
         expect(titleOf("settle")).toEqual({title: "Settle proposal #7", sub: "Fund the festival · voting ended"});
+        // closed, the page keeps telling it
+        await userEvent.click(screen.getByRole("button", {name: "Close"}));
+        await waitFor(() => expect(screen.queryByTestId("dialog-settle")).not.toBeInTheDocument());
+        expect(within(screen.getByTestId("state-area")).getByTestId("action-sent")).toHaveTextContent("The actions failed");
+    });
+
+    it("a vote and settle whose actions fail keeps its title and says so, then stays on the page", async () => {
+        confirmed();
+        renderDialogs(expedited, failed, {mineBefore: mineOf(null, "11"), mineAfter: mineOf(ballot("YES"), "11")});
+        await userEvent.click(screen.getByTestId("open-vote-settle"));
+        await userEvent.click(screen.getByTestId("vote-and-settle-confirm"));
+        await waitFor(() => expect(within(screen.getByTestId("dialog-vote-settle")).getByTestId("action-sent")).toHaveTextContent("Vote recorded. Settled: it passed, but its actions failed."));
+        expect(titleOf("vote-settle").title).toBe("Vote yes and settle now?");
+        await userEvent.click(screen.getByRole("button", {name: "Close"}));
+        await waitFor(() => expect(screen.queryByTestId("dialog-vote-settle")).not.toBeInTheDocument());
+        expect(within(screen.getByTestId("state-area")).getByTestId("action-sent")).toHaveAttribute("data-kind", "execution-failed");
     });
 
     it("a retry that runs stays 'Retry the actions of #7', not a settle's title", async () => {

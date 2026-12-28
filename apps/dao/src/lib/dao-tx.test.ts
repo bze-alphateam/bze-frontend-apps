@@ -21,6 +21,12 @@ describe("sendDaoTx", () => {
         expect(vi.mocked(tx).mock.calls[0][1]).not.toHaveProperty("toasts", false);
     });
 
+    it("asks for no failure toast on a confirmation timeout: the transaction may still land", async () => {
+        const {tx} = failing("not found within timeout", {stage: "timeout", txHash: "H3"}, "H3");
+        await sendDaoTx(tx, MSGS);
+        expect(vi.mocked(tx).mock.calls[0][1]).toHaveProperty("timeoutToast", false);
+    });
+
     it("returns the hash of a transaction the chain accepted", async () => {
         const {tx} = fake((o) => { o.onBroadcast?.("H1"); o.onSuccess?.({height: 1, txhash: "H1", code: 0}); return true; });
         expect(await sendDaoTx(tx, MSGS)).toMatchObject({ok: true, txHash: "H1"});
