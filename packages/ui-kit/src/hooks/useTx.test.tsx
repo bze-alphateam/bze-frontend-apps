@@ -364,6 +364,44 @@ describe('useTx toasts and failure details', () => {
         expect(onFailure).toHaveBeenCalledWith(expect.stringContaining('fee token may not have enough liquidity'), expect.objectContaining({ stage: 'chain', code: 7 }))
     })
 
+    describe('the failure toast of a wait that gave up', () => {
+        const gaveUp = async (options: { timeoutToast?: boolean }) => {
+            signAndBroadcastMock.mockResolvedValue({
+                transactionHash: 'HASH',
+                wait: async () => { throw new Error('Transaction HASH not found within timeout period') },
+            })
+            const onFailure = vi.fn()
+            const { result } = renderHook(() => useBZETx())
+            await act(async () => { await result.current.tx([MSG], { fee: FEE, onFailure, ...options }) })
+            return onFailure
+        }
+
+        it('is not shown with timeoutToast: false, and onFailure still hears the timeout', async () => {
+            const onFailure = await gaveUp({ timeoutToast: false })
+
+            expect(toastMock.error).not.toHaveBeenCalled()
+            expect(toastMock.loading).toHaveBeenCalledTimes(1)
+            expect(toastMock.dismiss).toHaveBeenCalledWith('toast-id')
+            expect(onFailure).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ stage: 'timeout', txHash: 'HASH' }))
+        })
+
+        it('is shown without the option', async () => {
+            const onFailure = await gaveUp({})
+
+            expect(toastMock.error).toHaveBeenCalledTimes(1)
+            expect(toastMock.error).toHaveBeenCalledWith(TxStatus.Failed, expect.any(String))
+            expect(onFailure).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ stage: 'timeout' }))
+        })
+
+        it('timeoutToast: false keeps the toast of every other failure', async () => {
+            signAndBroadcastMock.mockRejectedValue(new Error('Request rejected'))
+            const { result } = renderHook(() => useBZETx())
+            await act(async () => { await result.current.tx([MSG], { fee: FEE, timeoutToast: false }) })
+
+            expect(toastMock.error).toHaveBeenCalledTimes(1)
+        })
+    })
+
     it('reports a wait that gave up after broadcast as the timeout stage', async () => {
         signAndBroadcastMock.mockResolvedValue({
             transactionHash: 'HASH',

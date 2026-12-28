@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest";
 import type {DaoBallot, DaoProposalStatus} from "@bze/bze-ui-kit";
 import {modelFromChain, type ProposalModel} from "./proposal-model";
 import {
-    cancelNotice, gasState, proposalActions, settleKind, yesVoteMeetsExpediteBars,
+    cancelNotice, gasState, proposalActions, proposalFingerprint, settleKind, yesVoteMeetsExpediteBars,
     type ActionInput, type GasState, type MyVoteState,
 } from "./proposal-actions";
 import {CONFIG, PROPOSAL, RESPONSE} from "@/test/proposal-fixtures";
@@ -294,5 +294,14 @@ describe("cancelNotice", () => {
         expect(cancelNotice(null, deposit, fmt)).toMatch(/could not be read/);
         expect(cancelNotice({...CONFIG, deposit_refund_policy: null}, deposit, fmt)).toMatch(/could not be read/);
         expect(cancelNotice(CONFIG, null, fmt)).toMatch(/no deposit/);
+    });
+});
+
+describe("proposalFingerprint", () => {
+    it("moves with the status, never with the tally other voters move", () => {
+        const voting = proposalFingerprint(model({yes: "1"}));
+        expect(proposalFingerprint(model({yes: "2", no: "3"}))).toBe(voting);
+        expect(proposalFingerprint(model({status: "EXECUTED"}))).not.toBe(voting);
+        expect(proposalFingerprint(null)).toBe("");
     });
 });

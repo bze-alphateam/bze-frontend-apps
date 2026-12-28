@@ -92,13 +92,72 @@ describe("useActionFlow", () => {
             expect(hook.result.current.state).toEqual({phase: "rechecked", kind: "settle", txHash: "H9"});
         });
 
-        it("the proposal moved as the action moves it: done, without asking the node", async () => {
-            let status = "VOTING|1|0|0";
-            const {deps, hook} = setup({send: timeout, fingerprint: () => status, refresh: async () => { status = "EXECUTED|1|0|0"; return "ok" as const; }});
+        it("the page moved but the node does not know the transaction: someone else moved it, so it is not sent and nothing says it landed", async () => {
+            for (const kind of ["settle", "cancel", "vote-settle"] as const) {
+                let status = "VOTING";
+                const onLanded = vi.fn();
+                const {hook} = setup({send: timeout, onLanded, fingerprint: () => status, refresh: async () => { status = "EXECUTED"; return "ok" as const; }});
+                await act(async () => { await hook.result.current.run(kind, MSGS); });
+                await act(async () => { await hook.result.current.recheck(); });
+                expect(hook.result.current.state).toEqual({phase: "rechecked", kind, txHash: "H9"});
+                expect(onLanded).not.toHaveBeenCalled();
+            }
+        });
+
+        it("the page moved but the node refused the transaction: it failed", async () => {
+            let status = "VOTING";
+            const {hook} = setup({send: timeout, lookupTx: async () => "failed", fingerprint: () => status, refresh: async () => { status = "EXECUTED"; return "ok" as const; }});
             await act(async () => { await hook.result.current.run("settle", MSGS); });
             await act(async () => { await hook.result.current.recheck(); });
-            expect(hook.result.current.state).toMatchObject({phase: "sent", kind: "settle", txHash: "H9", reread: "ok"});
-            expect(deps.lookupTx).not.toHaveBeenCalled();
+            expect(hook.result.current.state).toMatchObject({phase: "failed", kind: "settle"});
+        });
+
+        it("two clicks on Check again tell the result once", async () => {
+            const onLanded = vi.fn();
+            const {hook} = setup({send: timeout, lookupTx: async () => "landed", onLanded});
+            await act(async () => { await hook.result.current.run("settle", MSGS); });
+            await act(async () => { await Promise.all([hook.result.current.recheck(), hook.result.current.recheck()]); });
+            expect(onLanded).toHaveBeenCalledTimes(1);
+        });
+
+        it("landed while the proposal cannot be read: sent, locked until the page was read again", async () => {
+            const {hook} = await timedOut({lookupTx: async () => "landed", refresh: async () => "failed"});
+            expect(hook.result.current.state).toMatchObject({phase: "sent", txHash: "H9", reread: "failed"});
+            expect(hook.result.current.locked).toBe(true);
+        });
+
+        describe("without a hash there is only the page to go by", () => {
+            const noHash = async (kind: "settle" | "vote", after: string, answer: "ok" | "gone" = "ok") => {
+                let status = "VOTING";
+                const onLanded = vi.fn();
+                const {deps, hook} = setup({
+                    send: async () => ({ok: false, stage: "timeout", error: "slow", unconfirmed: true}),
+                    onLanded, fingerprint: () => status, refresh: async () => { status = after; return answer; },
+                });
+                await act(async () => { await hook.result.current.run(kind, MSGS); });
+                await act(async () => { await hook.result.current.recheck(); });
+                expect(deps.lookupTx).not.toHaveBeenCalled();
+                return {state: hook.result.current.state, onLanded};
+            };
+
+            it("the status changed: sent, and the caller hears it without a hash", async () => {
+                const {state, onLanded} = await noHash("settle", "EXECUTED");
+                expect(state).toMatchObject({phase: "sent", kind: "settle", txHash: ""});
+                expect(onLanded).toHaveBeenCalledTimes(1);
+                expect(onLanded).toHaveBeenCalledWith(null);
+            });
+
+            it("the status is the same: not sent", async () => {
+                const {state, onLanded} = await noHash("settle", "VOTING");
+                expect(state).toEqual({phase: "rechecked", kind: "settle"});
+                expect(onLanded).not.toHaveBeenCalled();
+            });
+
+            it("a vote is never judged by the page", async () => {
+                const {state, onLanded} = await noHash("vote", "EXECUTED", "gone");
+                expect(state).toEqual({phase: "rechecked", kind: "vote"});
+                expect(onLanded).not.toHaveBeenCalled();
+            });
         });
 
         it("a vote is judged by the transaction, not by a tally other voters move too", async () => {
@@ -111,14 +170,19 @@ describe("useActionFlow", () => {
             expect(hook.result.current.state.phase).toBe("rechecked");
         });
 
-        it("landed: sent", async () => {
-            const {hook} = await timedOut({lookupTx: async () => "landed"});
+        it("landed: sent, and the caller hears the hash (its success toast never showed)", async () => {
+            const onLanded = vi.fn();
+            const {hook} = await timedOut({lookupTx: async () => "landed", onLanded});
+            expect(onLanded).toHaveBeenCalledTimes(1);
+            expect(onLanded).toHaveBeenCalledWith("H9");
             expect(hook.result.current.state).toMatchObject({phase: "sent", txHash: "H9", reread: "ok"});
             expect(hook.result.current.locked).toBe(false);
         });
 
         it("found and failed: it says nothing happened, actions open", async () => {
-            const {hook} = await timedOut({lookupTx: async () => "failed"});
+            const onLanded = vi.fn();
+            const {hook} = await timedOut({lookupTx: async () => "failed", onLanded});
+            expect(onLanded).not.toHaveBeenCalled();
             expect(hook.result.current.state).toMatchObject({phase: "failed", error: expect.stringContaining("nothing happened")});
             expect(hook.result.current.locked).toBe(false);
         });
@@ -129,10 +193,10 @@ describe("useActionFlow", () => {
             expect(hook.result.current.locked).toBe(true);
         });
 
-        it("a proposal that cannot be read keeps the lock and never asks the node", async () => {
-            const {deps, hook} = await timedOut({refresh: async () => "failed"});
+        it("a proposal that cannot be read, and a transaction the node does not know, keep the lock", async () => {
+            const {hook} = await timedOut({refresh: async () => "failed"});
             expect(hook.result.current.state).toMatchObject({phase: "unconfirmed", note: expect.stringMatching(/could not be read/)});
-            expect(deps.lookupTx).not.toHaveBeenCalled();
+            expect(hook.result.current.locked).toBe(true);
         });
     });
 
@@ -158,12 +222,16 @@ describe("useActionFlow", () => {
 
     it("cleans up in batches until the chain no longer has the proposal, then re-reads it", async () => {
         const gone = [false, true];
-        const {deps, hook} = setup({isGone: async () => gone.shift()!, refresh: vi.fn(async () => "gone" as const)});
+        const onCleaned = vi.fn();
+        const {deps, hook} = setup({isGone: async () => gone.shift()!, refresh: vi.fn(async () => "gone" as const), onCleaned});
         await act(async () => { await hook.result.current.runCleanup(MSGS[0]); });
 
         expect(deps.send).toHaveBeenCalledTimes(2);
         expect(deps.refresh).toHaveBeenCalledTimes(1);
         expect(hook.result.current.state).toMatchObject({phase: "sent", kind: "cleanup", batches: 2});
+        // these batches carried no events: the ballots are not known
+        expect(onCleaned).toHaveBeenCalledTimes(1);
+        expect(onCleaned).toHaveBeenCalledWith(2, null);
     });
 
     it("a clean-up whose chain cannot be read afterwards stops locked and says so, never 'done'", async () => {
@@ -171,6 +239,42 @@ describe("useActionFlow", () => {
         await act(async () => { await hook.result.current.runCleanup(MSGS[0]); });
         expect(hook.result.current.state).toMatchObject({phase: "unconfirmed", kind: "cleanup", batches: 1});
         expect(hook.result.current.locked).toBe(true);
+    });
+
+    describe("a clean-up batch that timed out and is then found on chain", () => {
+        const secondTimesOut = async (reread: "ok" | "gone") => {
+            const outcomes: TxOutcome[] = [OK, {ok: false, stage: "timeout", error: "slow", txHash: "H2", unconfirmed: true}];
+            const onLanded = vi.fn();
+            const onCleaned = vi.fn();
+            const {hook} = setup({send: async () => outcomes.shift()!, lookupTx: async () => "landed", refresh: async () => reread, onLanded, onCleaned});
+            await act(async () => { await hook.result.current.runCleanup(MSGS[0]); });
+            await act(async () => { await hook.result.current.recheck(); });
+            expect(onLanded).toHaveBeenCalledTimes(1);
+            expect(onLanded).toHaveBeenCalledWith("H2");
+            return {hook, onCleaned};
+        };
+
+        it("with more batches needed: that batch landed, the clean-up is not called finished, and it can go on", async () => {
+            const {hook, onCleaned} = await secondTimesOut("ok");
+            expect(onCleaned).not.toHaveBeenCalled();
+            expect(hook.result.current.locked).toBe(false);
+        });
+
+        it("the last one: the clean-up is finished, that batch counted", async () => {
+            const {onCleaned} = await secondTimesOut("gone");
+            expect(onCleaned).toHaveBeenCalledTimes(1);
+            expect(onCleaned).toHaveBeenCalledWith(2, null);
+        });
+    });
+
+    it("a confirmed last batch whose proposal could not be read: found gone, the clean-up is finished without a second word on the batch", async () => {
+        const onLanded = vi.fn();
+        const onCleaned = vi.fn();
+        const {hook} = setup({isGone: async () => { throw new Error("down"); }, refresh: async () => "gone", onLanded, onCleaned});
+        await act(async () => { await hook.result.current.runCleanup(MSGS[0]); });
+        await act(async () => { await hook.result.current.recheck(); });
+        expect(onLanded).not.toHaveBeenCalled();
+        expect(onCleaned).toHaveBeenCalledWith(1, null);
     });
 
     it("a refused clean-up batch reopens the actions and says how many went through", async () => {
