@@ -5,9 +5,9 @@ import type {StakeSource} from '../dao-voters';
 
 export type ProposerStatus =
     /** The wallet may propose: a member, or the DAO is open to anyone. */
-    | {kind: 'allowed'; reason: string}
+    | {kind: 'allowed'}
     /** A stake DAO's wallet with stake now: whether it counts (joined before this block) is the chain's to decide. */
-    | {kind: 'maybe'; reason: string}
+    | {kind: 'maybe'}
     /** The power could not be read: the chain decides at the simulation. */
     | {kind: 'unknown'}
     /** The wallet is not a voter and the DAO is not open: how to become one is explained instead of a submit button. */
@@ -63,17 +63,17 @@ export function proposerStatus(input: EligibilityInput): ProposerStatus {
         return {kind: 'blocked', cause: 'full', message: `${openCount} of ${max} proposal slots ${plural(openCount, 'is', 'are')} in use. Wait for one to be settled.`};
     }
 
-    if (dao.config.open_submission) return {kind: 'allowed', reason: 'You can propose: anyone can submit proposals to this DAO.'};
+    if (dao.config.open_submission) return {kind: 'allowed'};
 
     if (dao.type === 'DAO_TYPE_STATIC_LIST') {
         return dao.members.some((m) => m.toLowerCase() === wallet.toLowerCase())
-            ? {kind: 'allowed', reason: "You can propose: you're a member of this DAO."}
+            ? {kind: 'allowed'}
             : {kind: 'not-a-voter', cause: 'not-member', message: 'Proposals here are for members. Ask a member to propose adding you.'};
     }
 
     if (!power.ok || power.value === null) return {kind: 'unknown'};
     return positive(power.value.current)
-        ? {kind: 'maybe', reason: 'You have stake in this DAO. It counts only if you joined before the block your proposal lands in; the chain checks that before anything is signed.'}
+        ? {kind: 'maybe'}
         : {kind: 'not-a-voter', cause: 'no-stake', message: noStakeText(null)};
 }
 
@@ -101,4 +101,14 @@ export function proposeBlock(status: ProposerStatus | null, stakeTicker: string 
     if (status?.kind !== 'not-a-voter' && status?.kind !== 'blocked') return null;
     const message = status.kind === 'not-a-voter' && status.cause === 'no-stake' ? noStakeText(stakeTicker) : status.message;
     return {cause: status.cause, title: BLOCK_TITLE[status.cause], message};
+}
+
+/** What to do about a block, in one short sentence: the submit card's note, under the block's title. */
+export function blockAdvice(cause: ProposeBlock['cause'], stakeTicker: string | null = null): string {
+    switch (cause) {
+        case 'not-member': return 'Ask a member to propose adding you.';
+        case 'no-stake': return `Stake ${stakeTicker ? `${stakeTicker} ` : ''}in one of its rewards on the DEX, then propose from the next block on.`;
+        case 'no-voters': return 'Its admin has to set up its voters first.';
+        case 'full': return 'Wait for one to be settled.';
+    }
 }

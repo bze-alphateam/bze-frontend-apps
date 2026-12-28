@@ -1,14 +1,14 @@
-import {describe, expect, it, vi} from "vitest";
-import {fireEvent, render, screen} from "@testing-library/react";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {act, fireEvent, render, screen} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import {CONFIG, DAO, PARAMS} from "@/test/composer-fixtures";
+import {CONFIG, DAO, PARAMS, STAKE_DAO} from "@/test/composer-fixtures";
 import {Basics} from "./basics";
 
-const renderBasics = (over: {title?: string; summary?: string; allowExpedite?: boolean; onExpedited?: (v: boolean) => void} = {}) => render(
+const renderBasics = (over: {title?: string; summary?: string; allowExpedite?: boolean; dao?: typeof DAO; minDelay?: string; onExpedited?: (v: boolean) => void} = {}) => render(
     <ChakraProvider value={defaultSystem}>
         <Basics
-            dao={{...DAO, config: {...CONFIG, allow_expedite: over.allowExpedite ?? true}}}
-            params={PARAMS}
+            dao={{...(over.dao ?? DAO), config: {...CONFIG, allow_expedite: over.allowExpedite ?? true}}}
+            params={{...PARAMS, min_expedite_delay: over.minDelay ?? PARAMS.min_expedite_delay}}
             title={over.title ?? "Fund the push"}
             summary={over.summary ?? "Why: https://example.com/plan"}
             expedited={false}
@@ -62,20 +62,84 @@ describe("the composer's basics", () => {
         expect(screen.getByTestId("summary-count")).toHaveTextContent("5,001 / 5,000 characters. Too long: accents and emoji count as 2–4 characters.");
     });
 
-    it("the expedited switch is a checkbox switch with the DAO's own numbers", () => {
+    it("the expedited switch is one row: the switch, its label and an info button, with no paragraph", () => {
         const onExpedited = vi.fn();
         renderBasics({onExpedited});
-        const toggle = screen.getByTestId("expedited-switch");
-        expect(toggle).toHaveAttribute("role", "switch");
-        expect(screen.getByTestId("expedite-explanation")).toHaveTextContent("Shorter vote (1 day) that can settle early");
+        const toggle = screen.getByRole("switch", {name: "Expedited"});
+        expect(toggle).toBe(screen.getByTestId("expedited-switch"));
+        expect(toggle).toHaveAccessibleDescription("Voting time: 1 day. Turnout: 60%. Yes: more than 70% of all members");
+        expect(screen.getByRole("button", {name: "About expedited proposals"})).toBeInTheDocument();
+        expect(screen.getByTestId("expedite-box")).not.toHaveTextContent(/Shorter vote|urgent|not just of the votes cast/);
+        expect(screen.queryByTestId("expedite-info-tip")).toBeNull();
         fireEvent.click(toggle);
         expect(onExpedited).toHaveBeenCalledWith(true);
         expect(screen.queryByTestId("expedite-not-allowed")).toBeNull();
     });
 
-    it("a DAO that does not allow expedited proposals gets a note instead of the switch", () => {
+    it("a DAO that does not allow expedited proposals gets one short sentence instead of the switch", () => {
         renderBasics({allowExpedite: false});
         expect(screen.queryByTestId("expedited-switch")).toBeNull();
-        expect(screen.getByTestId("expedite-not-allowed")).toHaveTextContent("This DAO doesn't allow expedited proposals, so the switch isn't shown.");
+        expect(screen.queryByTestId("expedite-info")).toBeNull();
+        expect(screen.getByTestId("expedite-not-allowed").textContent).toBe("This DAO doesn't allow expedited proposals.");
+    });
+});
+
+describe("the expedited info button", () => {
+    // jsdom has no PointerEvent, so fireEvent.pointerDown would drop pointerType: a tap is told from a click by it
+    class TestPointerEvent extends MouseEvent {
+        pointerType: string;
+        constructor(type: string, init: PointerEventInit = {}) {
+            super(type, init);
+            this.pointerType = init.pointerType ?? "";
+        }
+    }
+    const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    const info = () => screen.getByTestId("expedite-info");
+    const lines = () => Array.from(screen.getByTestId("expedite-info-tip").children, (el) => el.textContent);
+    const tap = async () => {
+        fireEvent.pointerDown(info(), {pointerType: "touch"});
+        fireEvent.click(info(), {detail: 1});
+        await settle();
+    };
+    // Enter / Space: a click with no pointer behind it
+    const press = async () => {
+        fireEvent.click(info(), {detail: 0});
+        await settle();
+    };
+
+    beforeEach(() => {
+        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        vi.stubGlobal("PointerEvent", TestPointerEvent);
+    });
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it("a member list: the voting time and the bars of all members", async () => {
+        renderBasics();
+        await press();
+        expect(lines()).toEqual(["Voting time: 1 day", "Turnout: 60%", "Yes: more than 70% of all members"]);
+    });
+
+    it("a stake DAO: the bars of all voting power and the earliest settle", async () => {
+        renderBasics({dao: STAKE_DAO});
+        await press();
+        expect(lines()).toEqual(["Voting time: 1 day", "Turnout: 60%", "Yes: more than 70% of all voting power", "Earliest settle: 12 hours after submission"]);
+    });
+
+    it("a stake DAO without a delay has no earliest settle", async () => {
+        renderBasics({dao: STAKE_DAO, minDelay: "0s"});
+        await press();
+        expect(lines()).toEqual(["Voting time: 1 day", "Turnout: 60%", "Yes: more than 70% of all voting power"]);
+    });
+
+    it("a tap opens and closes it, and never flips the switch", async () => {
+        const onExpedited = vi.fn();
+        renderBasics({onExpedited});
+        await tap();
+        expect(info()).toHaveAttribute("aria-expanded", "true");
+        await tap();
+        expect(info()).toHaveAttribute("aria-expanded", "false");
+        expect(onExpedited).not.toHaveBeenCalled();
     });
 });

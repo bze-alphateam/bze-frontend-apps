@@ -15,6 +15,8 @@ export interface Requirement {
     /** The wallet's balance of it; null when balances are not loaded. */
     balance: string | null;
     short: boolean;
+    /** What the balance lacks of `needed`, in base units; null when it is enough or not known. */
+    missing: string | null;
 }
 
 export interface CostSummary {
@@ -64,49 +66,46 @@ export function summarizeCost(
 
     const requirements = [...needed].map(([denom, amount]): Requirement => {
         const balance = balanceOf(denom);
-        return {denom, needed: amount.toFixed(0), balance: balance ? balance.toFixed(0) : null, short: balance !== null && balance.lt(amount)};
+        const short = balance !== null && balance.lt(amount);
+        return {denom, needed: amount.toFixed(0), balance: balance ? balance.toFixed(0) : null, short, missing: short ? amount.minus(balance).toFixed(0) : null};
     });
 
     return {lines, requirements, short: requirements.some((r) => r.short)};
 }
 
 export interface CostRow {
-    label: 'Deposit' | 'Back to you' | 'Cost';
-    text: string;
-    /** The phone's shorter value (board I5). */
-    short: string;
+    label: 'Deposit' | 'Cost';
+    /** The amount, or "None". */
+    value: string;
+    /** One short line beneath the amount: when the deposit is refunded, where the cost goes. */
+    detail?: string;
 }
 
-const KEPT: Record<DaoFundsDestination, string> = {BURN: 'it is burned', TREASURY: 'it goes to the treasury'};
+// a policy or a destination this app does not know has no words: nothing is guessed
+const COST_TO: Partial<Record<DaoFundsDestination, string>> = {BURN: 'Burned', TREASURY: "To the DAO's treasury"};
+const KEPT_TO: Partial<Record<DaoFundsDestination, string>> = {BURN: 'burned', TREASURY: 'to the treasury'};
+
+function depositDetail(config: Pick<DaoConfig, 'deposit_refund_policy' | 'kept_deposit_destination'>): string | undefined {
+    const kept = KEPT_TO[config.kept_deposit_destination];
+    switch (config.deposit_refund_policy) {
+        case 'ALWAYS': return 'Always refunded';
+        case 'ONLY_PASSED': return `Refunded only if it passes${kept ? ` · else ${kept}` : ''}`;
+        case 'NEVER': return `Never refunded${kept ? ` · ${kept}` : ''}`;
+        default: return undefined;
+    }
+}
 
 /**
- * The "Before you submit" list: Deposit, Back to you (only with a deposit) and Cost, in a few words each.
- * The same rules as `summarizeCost`: the deposit is held while voting and comes back by the DAO's own
- * `deposit_refund_policy`; the cost is paid now. Each in its own token, never swapped.
+ * The money rows of "Before you submit": the deposit with the DAO's own `deposit_refund_policy` (and where a kept
+ * deposit goes) beneath it, and the cost with its destination beneath it.
  */
 export function costRows(
     config: Pick<DaoConfig, 'proposal_cost' | 'proposal_deposit' | 'deposit_refund_policy' | 'cost_destination' | 'kept_deposit_destination'>,
     formatCoin: (coin: DaoCoin) => string,
 ): CostRow[] {
     const {proposal_cost: cost, proposal_deposit: deposit} = config;
-    const rows: CostRow[] = [];
-    if (positive(deposit)) {
-        rows.push({label: 'Deposit', text: `${formatCoin(deposit)}, held while voting`, short: formatCoin(deposit)});
-        const kept = KEPT[config.kept_deposit_destination];
-        rows.push({
-            label: 'Back to you',
-            text: {
-                ALWAYS: 'Always, whatever the result',
-                ONLY_PASSED: `Only if it passes; otherwise ${kept}`,
-                NEVER: `Never; ${kept}`,
-            }[config.deposit_refund_policy],
-            short: {ALWAYS: 'Always', ONLY_PASSED: 'Only if it passes', NEVER: 'Never'}[config.deposit_refund_policy],
-        });
-    } else {
-        rows.push({label: 'Deposit', text: 'None', short: 'None'});
-    }
-    rows.push(positive(cost)
-        ? {label: 'Cost', text: `${formatCoin(cost)}, paid now and never refunded (${config.cost_destination === 'BURN' ? 'burned' : 'to the treasury'})`, short: formatCoin(cost)}
-        : {label: 'Cost', text: 'None', short: 'None'});
-    return rows;
+    return [
+        positive(deposit) ? {label: 'Deposit', value: formatCoin(deposit), detail: depositDetail(config)} : {label: 'Deposit', value: 'None'},
+        positive(cost) ? {label: 'Cost', value: formatCoin(cost), detail: COST_TO[config.cost_destination]} : {label: 'Cost', value: 'None'},
+    ];
 }

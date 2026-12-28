@@ -21,7 +21,6 @@ import {loadDaoView, loadVotingPower, type DaoView, type DaoViewDeps, type Part}
 import type {ActionDraft} from '@/lib/actions/types';
 import {composeProposal} from '@/lib/propose/compose';
 import {costRows, summarizeCost} from '@/lib/propose/cost';
-import {slotsLine} from '@/lib/propose/composer-text';
 import {dexSourceHref} from '@/lib/dao-voters';
 import {describeAll} from '@/lib/propose/describe';
 import {browserStorage} from '@/lib/browser-storage';
@@ -237,7 +236,7 @@ const Composer = ({deps, view, relations, wallet, sign, link, onLinkUsed}: Compo
                     requirements={cost.requirements}
                     balancesKnown={!balancesLoading && !!wallet}
                     formatCoin={coins.exact}
-                    slots={openProposals.ok ? slotsLine(openProposals.value.length, Number(params.max_open_proposals)) : null}
+                    slots={openProposals.ok ? {open: openProposals.value.length, max: Number(params.max_open_proposals)} : null}
                     stakeHref={stakeHref}
                     stakeTicker={stakeTicker}
                     onSubmit={send}

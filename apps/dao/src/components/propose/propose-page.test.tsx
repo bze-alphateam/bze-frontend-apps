@@ -171,10 +171,16 @@ describe("a wallet that cannot propose", () => {
         expect(notice).toHaveTextContent("Nobody can vote here yet");
     });
 
-    it("some stake (maybe) gets no notice at the top", async () => {
+    it("some stake (maybe) gets no notice, neither at the top nor in the submit card", async () => {
         nav.address = FOURTH;
-        renderPage(stakeDao, {chain: staked});
-        expect(await screen.findByTestId("proposer-note")).toHaveTextContent("You have stake in this DAO");
+        const getVotingPower = vi.fn(async () => ({current: "1", proposals: []}));
+        renderPage(stakeDao, {chain: {...staked, getVotingPower}});
+        const panel = await screen.findByTestId("submit-panel");
+        await waitFor(() => expect(getVotingPower).toHaveBeenCalled());
+        await act(async () => {});
+        expect(within(panel).getByTestId("submit-proposal")).toBeInTheDocument();
+        expect(within(panel).queryByRole("note")).toBeNull();
+        expect(panel).not.toHaveTextContent("You have stake");
         expect(screen.queryByTestId("propose-blocked")).toBeNull();
     });
 
@@ -450,9 +456,9 @@ describe("the composer's layout (board F1)", () => {
         expect(screen.getByTestId("submit-proposal")).not.toBeDisabled();
     });
 
-    it("counts the proposal slots in use from the open proposals", async () => {
+    it("counts the open proposals against the most the DAO may have", async () => {
         renderPage(pageDao(), {open: [{id: "1"}, {id: "2"}]});
-        expect(await screen.findByTestId("proposal-slots")).toHaveTextContent("2 of 10 proposal slots are in use.");
+        expect((await screen.findByTestId("proposal-slots")).textContent).toBe("Open proposals2 of 10");
     });
 
 });
