@@ -161,7 +161,7 @@ describe("a wallet that cannot propose", () => {
         const notice = await screen.findByTestId("propose-blocked");
         expect(notice).toHaveAttribute("data-cause", "no-stake");
         expect(notice).toHaveTextContent("Only stakers can propose");
-        expect(notice).toHaveTextContent("Proposals here are for stakers. Stake BZE in one of its rewards on the DEX");
+        expect(notice).toHaveTextContent(/Only stakers can propose\s*Stake BZE in one of its rewards on the DEX, then propose from the next block on\.$/);
     });
 
     it("a Stakers DAO with nobody staked says so at the top", async () => {

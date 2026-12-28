@@ -114,9 +114,8 @@ const Composer = ({deps, view, relations, wallet, sign, link, onLinkUsed}: Compo
     const composition = useMemo(() => (ctx ? composeProposal(input, ctx) : null), [input, ctx]);
     const cost = useMemo(() => summarizeCost(
         dao.config,
-        coins.exact,
         (denom) => (balancesLoading ? null : getBalanceByDenom(denom).amount),
-    ), [dao.config, coins.exact, balancesLoading, getBalanceByDenom]);
+    ), [dao.config, balancesLoading, getBalanceByDenom]);
 
     const status = wallet && params
         ? proposerStatus({

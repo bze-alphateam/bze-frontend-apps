@@ -258,11 +258,10 @@ describe("New proposal checks who may propose", () => {
         await within(table()).findAllByTestId("proposal-row");
     };
 
-    const expectBlocked = async (cause: string, title: string, message: string | RegExp) => {
+    const expectBlocked = async (cause: string, title: string, message: string) => {
         const reason = await screen.findByTestId("new-proposal-blocked");
         expect(reason).toHaveAttribute("data-cause", cause);
-        expect(reason).toHaveTextContent(title);
-        expect(reason).toHaveTextContent(message);
+        expect(reason.textContent).toBe(`${title}. ${message}`);
         const button = screen.getByTestId("new-proposal");
         expect(button).toBeDisabled();
         expect(button).toHaveAttribute("aria-describedby", reason.id);
@@ -284,18 +283,18 @@ describe("New proposal checks who may propose", () => {
     it("no stake in a closed Stakers DAO: disabled once the wallet's power is read", async () => {
         const d = viewDeps(power("0"));
         await renderChecked({deps: d, view: stakeView, wallet: THIRD});
-        await expectBlocked("no-stake", "Only stakers can propose", "Proposals here are for stakers. Stake BZE in one of its rewards on the DEX");
+        await expectBlocked("no-stake", "Only stakers can propose", "Stake BZE in one of its rewards on the DEX, then propose from the next block on.");
         expect(d.chain.getVotingPower).toHaveBeenCalledWith("4", THIRD);
     });
 
     it("a DAO without voters: disabled for everyone", async () => {
         await renderChecked({deps: viewDeps(power("0")), view: pageView(pageDao({members: []})), wallet: WALLET});
-        await expectBlocked("no-voters", "Nobody can vote here yet", /nobody who can vote yet/);
+        await expectBlocked("no-voters", "Nobody can vote here yet", "Its admin has to set up its voters first.");
     });
 
     it("every proposal slot in use: disabled for everyone, members too", async () => {
         await renderChecked({deps: viewDeps(power("0")), view: pageView(pageDao(), {openProposals: {ok: true, value: full as never}}), wallet: WALLET});
-        await expectBlocked("full", "Every proposal slot is in use", /proposal slots are in use\. Wait for one to be settled/);
+        await expectBlocked("full", "Every proposal slot is in use", "Wait for one to be settled.");
     });
 
     it("stays active for a member (allowed)", async () => {

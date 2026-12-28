@@ -7,9 +7,9 @@ import {LuExternalLink} from 'react-icons/lu';
 import {getExplorerTxURL, hgVariant, Notice} from '@bze/bze-ui-kit';
 import type {Dao, DaoCoin} from '@bze/bze-ui-kit';
 import {daoTabHref} from '@/lib/dao-tabs';
-import {LEDGER_NOTE_SHORT} from '@/lib/ledger-note';
+import {LEDGER_NOTE} from '@/lib/ledger-note';
 import type {CostRow, Requirement} from '@/lib/propose/cost';
-import {blockAdvice, proposeBlock, type ProposerStatus} from '@/lib/propose/eligibility';
+import {proposeBlock, type ProposerStatus} from '@/lib/propose/eligibility';
 import type {SubmitState} from '@/hooks/useProposalSubmit';
 import {NeutralNote} from './neutral-note';
 
@@ -61,13 +61,13 @@ export const SubmitArea = ({dao, wallet, status, ready, short, problem, state, r
     const working = state.phase === 'working';
     const locked = state.phase === 'unconfirmed' || state.phase === 'done';
 
-    // the same title as the New proposal button and the composer's top (`proposeBlock`), with a shorter message
+    // the same title and message as the New proposal button and the composer's top (`proposeBlock`)
     const block = proposeBlock(status, stakeTicker);
     let gate: ReactNode = null;
     if (!wallet) {
         gate = <NeutralNote testId="gate-wallet">Connect your wallet to submit this proposal.</NeutralNote>;
     } else if (status?.kind === 'blocked' && block) {
-        gate = <div data-testid="gate-blocked" data-cause={status.cause}><Notice status="warning" title={block.title}>{blockAdvice(block.cause, stakeTicker)}</Notice></div>;
+        gate = <div data-testid="gate-blocked" data-cause={status.cause}><Notice status="warning" title={block.title}>{block.message}</Notice></div>;
     } else if (status?.kind === 'not-a-voter' && block) {
         gate = (
             <NeutralNote
@@ -79,7 +79,7 @@ export const SubmitArea = ({dao, wallet, status, ready, short, problem, state, r
                     </chakra.a>
                 ) : undefined}
             >
-                {blockAdvice(block.cause, stakeTicker)}
+                {block.message}
             </NeutralNote>
         );
     }
@@ -139,7 +139,7 @@ export const SubmitArea = ({dao, wallet, status, ready, short, problem, state, r
                     </Button>
                     {!ready && problem && <chakra.p m="0" fontSize="13px" color="fg.muted" data-testid="submit-problem">{problem}</chakra.p>}
                     {ready && short && <chakra.p m="0" fontSize="13px" color="hg.danger.text">Your balance does not cover the cost and the deposit.</chakra.p>}
-                    <chakra.p m="0" fontSize="12px" color="hg.text.faint" data-testid="ledger-note">{LEDGER_NOTE_SHORT}</chakra.p>
+                    <chakra.p m="0" fontSize="12px" color="hg.text.faint" data-testid="ledger-note">{LEDGER_NOTE}</chakra.p>
                 </Flex>
             )}
 

@@ -80,7 +80,7 @@ describe("Before you submit", () => {
     });
 
     it("not a member: the note, and no button", () => {
-        area({status: {kind: "not-a-voter", cause: "not-member", message: "Proposals here are for members. Ask a member to propose adding you."}});
+        area({status: {kind: "not-a-voter", cause: "not-member"}});
         const gate = screen.getByTestId("gate-not-a-voter");
         expect(gate).toHaveTextContent("Only members can propose");
         expect(gate).toHaveTextContent(/Ask a member to propose adding you\.$/);
@@ -90,7 +90,7 @@ describe("Before you submit", () => {
     });
 
     it("no stake: the note with a link to stake on the DEX", () => {
-        area({status: {kind: "not-a-voter", cause: "no-stake", message: "Proposals here are for stakers."}, stakeHref: "https://dex.test/staking/details?id=simple%3A17", stakeTicker: "HONEY"});
+        area({status: {kind: "not-a-voter", cause: "no-stake"}, stakeHref: "https://dex.test/staking/details?id=simple%3A17", stakeTicker: "HONEY"});
         const gate = screen.getByTestId("gate-not-a-voter");
         expect(gate).toHaveTextContent("Only stakers can propose");
         expect(gate).toHaveTextContent("Stake HONEY in one of its rewards on the DEX, then propose from the next block on.");
@@ -99,10 +99,10 @@ describe("Before you submit", () => {
     });
 
     it("no voters and every slot in use are warnings with their titles", () => {
-        const none = area({status: {kind: "blocked", cause: "no-voters", message: "This DAO has nobody who can vote yet."}});
+        const none = area({status: {kind: "blocked", cause: "no-voters"}});
         expect(screen.getByTestId("gate-blocked").textContent).toBe("Nobody can vote here yetIts admin has to set up its voters first.");
         none.unmount();
-        area({status: {kind: "blocked", cause: "full", message: "10 of 10 proposal slots are in use. Wait for one to be settled."}});
+        area({status: {kind: "blocked", cause: "full"}});
         expect(screen.getByTestId("gate-blocked").textContent).toBe("Every proposal slot is in useWait for one to be settled.");
         expect(screen.queryByTestId("submit-proposal")).toBeNull();
     });
