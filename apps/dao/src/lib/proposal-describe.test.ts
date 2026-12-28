@@ -47,8 +47,15 @@ describe("describeMessage", () => {
     it("metadata, members and electorate", () => {
         expect(describeMessage(msg("/bze.dao.MsgUpdateMetadata", {name: "New", description: "Text"}), ctx)).toEqual({type: "update_metadata", name: "New", description: "Text"});
         expect(describeMessage(msg("/bze.dao.MsgUpdateMembers", {add: ["bze1a"], remove: ["bze1b", "bze1c"]}), ctx)).toEqual({type: "update_members", add: ["bze1a"], remove: ["bze1b", "bze1c"]});
-        expect(describeMessage(msg("/bze.dao.MsgUpdateElectorate", {electorate: {sr_ids: ["000000000017"], dr_denom: "ulmn"}}), ctx)).toEqual({type: "update_electorate", srIds: ["000000000017"], drDenom: "ulmn"});
-        expect(describeMessage(msg("/bze.dao.MsgUpdateElectorate", {}), ctx)).toEqual({type: "update_electorate", srIds: [], drDenom: ""});
+        expect(describeMessage(msg("/bze.dao.MsgUpdateElectorate", {electorate: {sr_ids: ["000000000017"], dr_denom: "ulmn"}}), ctx)).toEqual({type: "update_electorate", srIds: ["000000000017"], drDenom: "ulmn", drToken: "ulmn"});
+        expect(describeMessage(msg("/bze.dao.MsgUpdateElectorate", {}), ctx)).toEqual({type: "update_electorate", srIds: [], drDenom: "", drToken: ""});
+    });
+
+    it("an electorate change names its Denom Reward by the token's ticker, a shortened denom when it is not known", () => {
+        const denom = "factory/bze1dao/ualpha";
+        const change = msg("/bze.dao.MsgUpdateElectorate", {electorate: {sr_ids: [], dr_denom: denom}});
+        expect(describeMessage(change, {...ctx, tickerOf: (d) => (d === denom ? "ALPHA" : d)})).toEqual({type: "update_electorate", srIds: [], drDenom: denom, drToken: "ALPHA"});
+        expect(describeMessage(change, ctx)).toMatchObject({drDenom: denom, drToken: truncateDenom(denom)});
     });
 
     it("an admin nomination, an empty nominee handing the DAO to its voters, the withdrawal and the acceptance", () => {

@@ -1,5 +1,6 @@
 import {dateTimeText, truncateAddress} from '@bze/bze-ui-kit';
 import type {ScanDaoEvent} from './dao-types';
+import {sourceName} from './dao-voters';
 
 /** The icon of a history row (the board's 36 px tile). */
 export type EventIcon = 'execute' | 'rules' | 'voters' | 'admin' | 'nominate' | 'withdraw' | 'metadata' | 'created' | 'members' | 'other';
@@ -87,7 +88,7 @@ export function describeDaoEvent(event: Pick<ScanDaoEvent, 'type' | 'attrs'>, co
 }
 
 const sourcesLine = (rewards: string[], denom: string): string =>
-    [...(denom ? ['Compounded reward'] : []), ...rewards.map((id) => `Simple reward #${Number(id) || id}`)].join(' + ');
+    [...(denom ? [sourceName({kind: 'dr'})] : []), ...rewards.map((id) => sourceName({kind: 'sr', id}))].join(' + ');
 
 /** The event's raw extras, as the board's faint third line writes them; the event's own name stays out of user text. */
 function metaLine(event: Pick<ScanDaoEvent, 'type' | 'attrs'>): string {

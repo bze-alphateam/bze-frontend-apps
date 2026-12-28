@@ -308,7 +308,7 @@ export const ElectorateForm = ({fields, onChange, ctx, error}: ActionFormProps) 
                 {`Pick the rewards again (the whole list is replaced): the same picker as creation. Added rewards need at least a ${ctx.params.min_electorate_lock_days}-day lock; rewards already in use stay valid.`}
             </Note>
             {ctx.sources.length === 0
-                ? <Note testId="no-sources">There is no staking reward or Denom Reward to vote with.</Note>
+                ? <Note testId="no-sources">There is no Simple reward or Compounded reward to vote with.</Note>
                 : <DaoSourcePicker
                     rows={pickerRows(ctx, electorate)}
                     summary={summarizeDaoElectorate(electorate, ctx.sources)}
