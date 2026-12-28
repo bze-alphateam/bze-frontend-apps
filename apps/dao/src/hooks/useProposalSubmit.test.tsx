@@ -16,7 +16,7 @@ const memory = (): KeyValueStorage & {data: Map<string, string>} => {
 
 /** The hook with a node that knows nothing unless a test says so. */
 const useIt = (sign: SignAndBroadcast, over: Partial<ProposalSubmitDeps> = {}) =>
-    useProposalSubmit({sign, daoId: "4", storage: null, getTxLanding: async () => "notfound", fetchTxEvents: async () => [], readTimeoutMs: 50, ...over});
+    useProposalSubmit({sign, daoId: "4", storage: null, getTxLanding: async () => "notfound", fetchTxEvents: async () => [], onLanded: () => undefined, readTimeoutMs: 50, ...over});
 
 /** A signer that reports through the callbacks the way useTx does. */
 const signer = (run: (o: TxOptions) => void | Promise<void>): SignAndBroadcast & ReturnType<typeof vi.fn> =>
@@ -38,6 +38,8 @@ describe("useProposalSubmit", () => {
         expect(options).toMatchObject(daoTxOptions);
         // ui-kit shows its pending, success and failure toasts, as in every other app
         expect(options).not.toHaveProperty("toasts", false);
+        // except "Failed" for a transaction that may still land: the page says so itself
+        expect(options).toHaveProperty("unconfirmedToast", false);
     });
 
     it("done: the proposal id comes from the EventProposalSubmitted event", async () => {
@@ -195,6 +197,37 @@ describe("useProposalSubmit", () => {
             expect(getTxLanding).toHaveBeenCalledWith(HASH);
             expect(reopened.result.current.state).toEqual({phase: "done", hash: HASH, proposalId: "52"});
             expect(storage.data.has(pendingKey("4"))).toBe(false);
+        });
+
+        it("found on chain by a check: told once, also when the button is clicked twice; an ordinary success is not told here", async () => {
+            const storage = memory();
+            storage.setItem(pendingKey("4"), JSON.stringify({v: 1, hash: HASH}));
+            const onLanded = vi.fn();
+            const {result} = renderHook(() => useIt(signer(() => undefined), {storage, onLanded, getTxLanding: async () => "landed"}));
+            await act(async () => { await Promise.all([result.current.check(), result.current.check()]); });
+            expect(result.current.state).toMatchObject({phase: "done", hash: HASH});
+            expect(onLanded).toHaveBeenCalledTimes(1);
+            expect(onLanded).toHaveBeenCalledWith(HASH);
+
+            // ui-kit's own toast confirms this one
+            const plain = vi.fn();
+            const other = renderHook(() => useIt(signer((o) => o.onSuccess?.({height: 1, txhash: HASH, code: 0})), {onLanded: plain}));
+            await act(async () => { await other.result.current.submit(MSG); });
+            expect(other.result.current.state.phase).toBe("done");
+            expect(plain).not.toHaveBeenCalled();
+        });
+
+        it.each(["notfound", "failed"] as const)("a check that answers %s does not say it landed, and can be asked again", async (landing) => {
+            const storage = memory();
+            storage.setItem(pendingKey("4"), JSON.stringify({v: 1, hash: HASH}));
+            const onLanded = vi.fn();
+            const getTxLanding = vi.fn(async (): Promise<"notfound" | "failed"> => landing);
+            const {result} = renderHook(() => useIt(signer(() => undefined), {storage, onLanded, getTxLanding}));
+            await act(async () => { await result.current.check(); });
+            await act(async () => { await result.current.check(); });
+            expect(onLanded).not.toHaveBeenCalled();
+            // a refused one is settled, so there is nothing left to ask
+            expect(getTxLanding).toHaveBeenCalledTimes(landing === "notfound" ? 2 : 1);
         });
 
         it("a node that says the chain refused it frees the submit", async () => {

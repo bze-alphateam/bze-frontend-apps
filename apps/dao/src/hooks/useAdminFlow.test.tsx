@@ -30,6 +30,7 @@ const setup = (sign: SignAndSend, over: Partial<AdminFlowDeps> = {}) => {
         refresh: vi.fn(async () => "ok" as const),
         fingerprint: () => `${WALLET}||0|0`,
         lookupTx: vi.fn(async (): Promise<TxLanding> => "notfound"),
+        onLanded: vi.fn(),
         ...over,
     };
     return {deps, storage, hook: renderHook((props: AdminFlowDeps) => useAdminFlow(props), {initialProps: deps})};
@@ -66,6 +67,8 @@ describe("a transaction that landed", () => {
         const {hook, deps} = setup(signer((o) => { o.onBroadcast?.(HASH); o.onSuccess?.({height: 1, txhash: HASH, code: 0}); return true; }));
         await act(async () => { await hook.result.current.run("hand-over", MSGS); });
         expect(deps.refresh).toHaveBeenCalledTimes(1);
+        // ui-kit's own toast confirmed it
+        expect(deps.onLanded).not.toHaveBeenCalled();
         expect(hook.result.current.flow.state).toEqual({phase: "sent", kind: "hand-over", txHash: HASH, reread: "ok", batches: 0});
     });
 });
@@ -99,8 +102,11 @@ describe("a confirmation timeout", () => {
         await act(async () => { await reloaded.result.current.run("admin-execute", MSGS); });
         expect(second).not.toHaveBeenCalled();
 
-        // the node knows it: it landed, and the memory is dropped
+        // the node knows it: it landed, the page is told, and the memory is dropped
+        expect(deps.onLanded).not.toHaveBeenCalled();
         await act(async () => { await reloaded.result.current.flow.recheck(); });
+        expect(deps.onLanded).toHaveBeenCalledTimes(1);
+        expect(deps.onLanded).toHaveBeenCalledWith(HASH);
         expect(reloaded.result.current.flow.state).toMatchObject({phase: "sent", kind: "admin-execute", txHash: HASH});
         expect(storage.data.size).toBe(0);
     });

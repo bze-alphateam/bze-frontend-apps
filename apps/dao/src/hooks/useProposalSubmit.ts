@@ -31,6 +31,8 @@ export interface ProposalSubmitDeps {
     getTxLanding: (txHash: string) => Promise<TxLanding>;
     /** The events of a transaction, to read the new proposal's id when the response carries none. */
     fetchTxEvents: FetchTxEvents;
+    /** `check` found an unconfirmed transaction on chain: the signing client never told it landed. */
+    onLanded: (hash: string) => void;
     /** How long reading the id may take before the proposal counts as created but unread. Default 15 s. */
     readTimeoutMs?: number;
 }
@@ -39,18 +41,20 @@ const RESTORED = 'A transaction you sent for this DAO was not confirmed. It may 
 
 /**
  * Sends one MsgSubmitProposal and tracks where it stands. Direct signing with the simulation required
- * (`daoTxOptions`) and ui-kit's transaction toasts, as in every other app: a proposal the chain would refuse (1118 not a voter, 1119 no voters, 1120 too many
- * open, 1121 expedited not allowed, a payment from nowhere) is reported with the chain's reason and
- * nothing is signed. After a broadcast the outcome can be unknown (a confirmation timeout): the state
+ * (`daoTxOptions`) and ui-kit's transaction toasts, as in every other app: a proposal the chain would refuse
+ * (1118 not a voter, 1119 no voters, 1120 too many open, 1121 expedited not allowed, a payment from nowhere) is
+ * reported with the chain's reason and nothing is signed. After a broadcast the outcome can be unknown (a
+ * confirmation timeout, a lost connection): there is no "Failed" toast then, the state
  * is `unconfirmed`, with the hash, which is also kept in storage, so a slow block or a reload never turns
- * into a double submit. `check` asks the node; `allowResubmit` is the user's word that it did not land.
+ * into a double submit. `check` asks the node (`onLanded` when it is on chain); `allowResubmit` is the user's word that it did not land.
  */
-export function useProposalSubmit({sign, daoId, storage, getTxLanding, fetchTxEvents, readTimeoutMs = 15_000}: ProposalSubmitDeps) {
+export function useProposalSubmit({sign, daoId, storage, getTxLanding, fetchTxEvents, onLanded, readTimeoutMs = 15_000}: ProposalSubmitDeps) {
     const [state, setStateValue] = useState<SubmitState>(() => {
         const hash = loadPending(storage, daoId);
         return hash ? {phase: 'unconfirmed', message: RESTORED, hash} : {phase: 'idle'};
     });
     const inFlight = useRef(false);
+    const checking = useRef(false);
     const locked = useRef(state.phase === 'unconfirmed');
 
     const settle = useCallback((next: SubmitState) => {
@@ -115,24 +119,31 @@ export function useProposalSubmit({sign, daoId, storage, getTxLanding, fetchTxEv
 
     /** After an `unconfirmed` outcome: ask the node. Landed: the proposal exists. Refused: nothing was created, submitting again is safe. */
     const check = useCallback(async (): Promise<void> => {
-        if (state.phase !== 'unconfirmed' || !state.hash || inFlight.current) return;
+        if (state.phase !== 'unconfirmed' || !state.hash || inFlight.current || checking.current) return;
+        // one check at a time, so a second click never tells the same result twice
+        checking.current = true;
         const {hash, message} = state;
-        let landing: TxLanding;
         try {
-            landing = await getTxLanding(hash);
-        } catch {
-            setStateValue({phase: 'unconfirmed', message, hash, note: 'The node could not be asked. Check again in a moment.'});
-            return;
+            let landing: TxLanding;
+            try {
+                landing = await getTxLanding(hash);
+            } catch {
+                setStateValue({phase: 'unconfirmed', message, hash, note: 'The node could not be asked. Check again in a moment.'});
+                return;
+            }
+            if (landing === 'landed') {
+                onLanded(hash);
+                settle(await land(hash, {}));
+            } else if (landing === 'failed') {
+                clearPending(storage, daoId);
+                settle({phase: 'failed', message: 'The chain refused that transaction. No proposal was created. The network fee was paid; the cost and deposit were not. You can submit again.', hash});
+            } else {
+                setStateValue({phase: 'unconfirmed', message, hash, note: 'The node does not know the transaction yet. It may still be included: check again in a moment.'});
+            }
+        } finally {
+            checking.current = false;
         }
-        if (landing === 'landed') {
-            settle(await land(hash, {}));
-        } else if (landing === 'failed') {
-            clearPending(storage, daoId);
-            settle({phase: 'failed', message: 'The chain refused that transaction. No proposal was created. The network fee was paid; the cost and deposit were not. You can submit again.', hash});
-        } else {
-            setStateValue({phase: 'unconfirmed', message, hash, note: 'The node does not know the transaction yet. It may still be included: check again in a moment.'});
-        }
-    }, [state, getTxLanding, land, settle, storage, daoId]);
+    }, [state, getTxLanding, onLanded, land, settle, storage, daoId]);
 
     /** The user checked the explorer and the transaction did not land: sending again is allowed. */
     const allowResubmit = useCallback(() => {

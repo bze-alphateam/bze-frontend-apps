@@ -80,8 +80,8 @@ const roundTrip = <T>(codec: { decode: (b: Uint8Array) => T }, msg: { typeUrl: s
     codec.decode(encodeMsgValue(msg.typeUrl, msg.value))
 
 describe('daoTxOptions', () => {
-    it('signs direct and never signs when the simulation fails', () => {
-        expect(daoTxOptions).toEqual({ useDirectSign: true, abortOnSimulationError: true })
+    it('signs direct, never signs when the simulation fails, and never calls an unconfirmed transaction failed', () => {
+        expect(daoTxOptions).toEqual({ useDirectSign: true, abortOnSimulationError: true, unconfirmedToast: false })
     })
 })
 

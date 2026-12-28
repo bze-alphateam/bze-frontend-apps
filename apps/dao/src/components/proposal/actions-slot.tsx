@@ -3,12 +3,13 @@
 import {useState} from 'react';
 import {
     buildCancelDaoProposalMsg, buildCleanupDaoProposalMsg, buildDaoVoteMsg, buildSettleDaoProposalMsg,
-    getChainNativeAssetDenom, getExplorerTxURL, getTxLanding, openExternalLink, TxStatus, useBalance, useSDKTx, useToast, useTxFeeDenom,
+    getChainNativeAssetDenom, getTxLanding, useBalance, useSDKTx, useToast, useTxFeeDenom,
     type TxLanding,
 } from '@bze/bze-ui-kit';
 import type {EncodeObject} from '@bze/bzejs/types';
 import {useActionFlow, type ActionFlow, type ActionKind, type FlowState} from '@/hooks/useActionFlow';
 import type {AsyncValue} from '@/hooks/useAsync';
+import {useLandedToast} from '@/hooks/useLandedToast';
 import {sendDaoTx} from '@/lib/dao-tx';
 import {blockedReason, gasState, proposalActions, type GasState, type MyVoteState, type ProposalActionsView, type VoteChoice} from '@/lib/proposal-actions';
 import type {MyVote, ProposalDeps, ProposalPageData} from '@/lib/proposal-loader';
@@ -109,6 +110,7 @@ export function useProposalActions({deps, data, wallet, nowMs, mine, refresh, fi
     const {model} = data;
     const {tx, progressTrack} = useSDKTx();
     const {toast} = useToast();
+    const landedToast = useLandedToast();
     // The denom the fee is really paid in: a saved fee token that can't pay fees right now leaves it at BZE.
     const fee = useTxFeeDenom();
     const native = useBalance(getChainNativeAssetDenom());
@@ -119,11 +121,7 @@ export function useProposalActions({deps, data, wallet, nowMs, mine, refresh, fi
         fingerprint,
         lookupTx,
         isGone: async () => (await deps.chain.getProposal(model.id)) === null,
-        // the signing client stopped waiting for this one, so its success toast never showed
-        onLanded: (hash) => {
-            if (hash) toast.clickableSuccess(TxStatus.Successful, () => openExternalLink(getExplorerTxURL(hash)), 'View on Explorer');
-            else toast.success(TxStatus.Successful);
-        },
+        onLanded: landedToast,
         // each batch had its own toast; the page reloads into the archived view, which does not say what they add up to
         onCleaned: (batches, processed) => {
             if (batches > 1) toast.success('Clean-up finished', `${batches} batches${processed ? `, ${processed} ballots deleted` : ''}`);

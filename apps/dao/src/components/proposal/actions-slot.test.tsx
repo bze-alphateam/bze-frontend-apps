@@ -147,7 +147,7 @@ describe("the proposal's actions", () => {
         expect(toastMock.clickableSuccess).toHaveBeenCalledTimes(1);
         expect(toastMock.clickableSuccess).toHaveBeenCalledWith("Transaction Successful", expect.any(Function), "View on Explorer");
         // the signing client is asked not to call the timeout a failure, so no "Failed" comes before the success
-        expect(txMock.mock.calls[0][1]).toMatchObject({timeoutToast: false});
+        expect(txMock.mock.calls[0][1]).toMatchObject({unconfirmedToast: false});
         const open = vi.spyOn(window, "open").mockImplementation(() => null);
         toastMock.clickableSuccess.mock.calls[0][1]();
         expect(open).toHaveBeenCalledWith(getExplorerTxURL("H9"), "_blank", expect.any(String));

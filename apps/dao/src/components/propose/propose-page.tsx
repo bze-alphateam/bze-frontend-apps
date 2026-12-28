@@ -11,6 +11,7 @@ import {
     buildSubmitProposalMsg, getChainName, getDexApp, getTxEvents, getTxLanding, NotFoundCard, PageContainer, PageState, Shimmer, useBalances, useBZETx, useToast,
 } from '@bze/bze-ui-kit';
 import {useAsync} from '@/hooks/useAsync';
+import {useLandedToast} from '@/hooks/useLandedToast';
 import {useProposalRedirect} from '@/hooks/useProposalRedirect';
 import {useProposalSubmit, type SignAndBroadcast} from '@/hooks/useProposalSubmit';
 import {liveDaoSearch, liveDaoViewDeps, liveNominationChain, liveRelationDeps} from '@/lib/dao-chain';
@@ -68,6 +69,7 @@ const Composer = ({deps, view, relations, wallet, sign, link, onLinkUsed}: Compo
     const router = useRouter();
     const coins = useCoinFormat();
     const {toast} = useToast();
+    const landedToast = useLandedToast();
     const {getBalanceByDenom, isLoading: balancesLoading} = useBalances();
     const storage = useMemo(() => browserStorage(), []);
 
@@ -99,7 +101,7 @@ const Composer = ({deps, view, relations, wallet, sign, link, onLinkUsed}: Compo
     const [drafts, setDrafts] = useState<ActionDraft[]>(opening.draft?.actions ?? []);
     // a form card the user has not added yet: its action is not in the proposal, so nothing is sent while it is open
     const [formOpen, setFormOpen] = useState(false);
-    const {state, submit, check, allowResubmit} = useProposalSubmit({sign, daoId: dao.id, storage, getTxLanding, fetchTxEvents: getTxEvents});
+    const {state, submit, check, allowResubmit} = useProposalSubmit({sign, daoId: dao.id, storage, getTxLanding, fetchTxEvents: getTxEvents, onLanded: landedToast});
 
     const power = useAsync<Part<DaoVotingPowerResponse | null>>(
         wallet ? `${dao.id}:${wallet}` : null,

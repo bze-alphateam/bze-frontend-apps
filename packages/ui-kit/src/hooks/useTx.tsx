@@ -115,11 +115,13 @@ export interface TxOptions {
      */
     successToast?: boolean;
     /**
-     * Show the "Transaction Failed" toast when the wait for the block gave up (stage `timeout`; default
-     * `true`). That transaction may still land, so a caller that shows it as not confirmed yet sets
-     * `false`; `onFailure` is still called, and every other failure keeps its toast.
+     * Show the "Transaction Failed" toast for a transaction that was broadcast but whose fate is not
+     * known (default `true`): the wait for the block gave up (stage `timeout`), or it ended in any other
+     * error without a chain code. That transaction may still land, so a caller that shows it as not
+     * confirmed yet sets `false`; `onFailure` is still called, and every failure whose fate is known
+     * (not signed, refused, failed in a block) keeps its toast.
      */
-    timeoutToast?: boolean;
+    unconfirmedToast?: boolean;
 }
 
 export enum TxStatus {
@@ -519,7 +521,9 @@ const useTx = (chainName: string) => {
                     }
                 } else {
                     setProgressTrack("Transaction failed")
-                    if (showToasts) {
+                    // an answer without a code is no verdict: the transaction may still land
+                    const fateUnknown = !!txHash && resp?.code === undefined
+                    if (showToasts && (!fateUnknown || options?.unconfirmedToast !== false)) {
                         toast.error(TxStatus.Failed, prettyError(resp?.rawLog));
                     }
                     if (options?.onFailure) {
@@ -562,7 +566,9 @@ const useTx = (chainName: string) => {
                     const stage: TxFailureStage = !broadcastHash
                         ? 'sign'
                         : errMsg.includes('not found within timeout') ? 'timeout' : 'chain'
-                    if (showToasts && (stage !== 'timeout' || options?.timeoutToast !== false)) {
+                    // broadcast and not refused with a code: it may still land
+                    const fateUnknown = !!broadcastHash && !refusal
+                    if (showToasts && (!fateUnknown || options?.unconfirmedToast !== false)) {
                         toast.error(TxStatus.Failed, prettyError(errMsg));
                     }
                     if (options?.onFailure) {

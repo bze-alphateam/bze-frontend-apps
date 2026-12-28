@@ -8,6 +8,7 @@ import {Notice, PageState, useSDKTx} from '@bze/bze-ui-kit';
 import type {TxLanding} from '@bze/bze-ui-kit';
 import {useAdminFlow} from '@/hooks/useAdminFlow';
 import {useAsync} from '@/hooks/useAsync';
+import {useLandedToast} from '@/hooks/useLandedToast';
 import type {ActionKind} from '@/hooks/useActionFlow';
 import {consoleRole} from '@/lib/admin/access';
 import {LEDGER_NOTE} from '@/lib/ledger-note';
@@ -57,7 +58,8 @@ export const Console = ({view, relations, wallet, flowWallet, nominationChain, r
     const router = useRouter();
     const {tx, progressTrack} = useSDKTx();
     const storage = useMemo(() => browserStorage(), []);
-    const {flow, run, foreignLock} = useAdminFlow({sign: tx, daoId: dao.id, wallet: flowWallet, storage, refresh, fingerprint, lookupTx});
+    const landedToast = useLandedToast();
+    const {flow, run, foreignLock} = useAdminFlow({sign: tx, daoId: dao.id, wallet: flowWallet, storage, refresh, fingerprint, lookupTx, onLanded: landedToast});
 
     const back = `/dao/${dao.id}`;
     const done = flow.state.phase === 'sent' && flow.state.reread === 'ok';

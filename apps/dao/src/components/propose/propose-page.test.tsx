@@ -5,7 +5,7 @@ import BigNumber from "bignumber.js";
 import type {Dao, DaoControllerResponse, DaoParams} from "@bze/bze-ui-kit";
 
 const nav = vi.hoisted(() => ({push: vi.fn(), replace: vi.fn(), address: undefined as string | undefined}));
-const toast = vi.hoisted(() => ({error: vi.fn(), info: vi.fn()}));
+const toast = vi.hoisted(() => ({error: vi.fn(), info: vi.fn(), success: vi.fn(), clickableSuccess: vi.fn()}));
 
 vi.mock("next/navigation", () => ({useRouter: () => ({push: nav.push, replace: nav.replace}), usePathname: () => "/dao/4/propose"}));
 vi.mock("@interchain-kit/react", () => ({useChain: () => ({address: nav.address})}));
@@ -28,7 +28,8 @@ vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveRelationDeps: {}, li
 import {DAO_ADDRESS, FOURTH, OTHER, PARAMS, SUB_ADDRESS, WALLET} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
 import type {NominationChain} from "@/lib/admin/nomination";
-import {truncateAddress} from "@bze/bze-ui-kit";
+import {getTxLanding, truncateAddress} from "@bze/bze-ui-kit";
+import {pendingKey} from "@/lib/propose/pending";
 import type {DaoViewDeps} from "@/lib/dao-view-loader";
 import type {RelationDeps} from "@/lib/propose/relations";
 import {ProposePage} from "./propose-page";
@@ -105,6 +106,7 @@ beforeEach(() => {
     nav.push.mockReset();
     nav.replace.mockReset();
     toast.info.mockReset();
+    toast.clickableSuccess.mockReset();
     nav.address = WALLET;
     window.localStorage.clear();
 });
@@ -295,6 +297,19 @@ describe("the join / leave shortcuts", () => {
         expect(gate).toHaveTextContent("Ask a member to propose adding you.");
         expect(within(gate).queryAllByRole("link")).toHaveLength(0);
         expect(gate).not.toHaveTextContent(/how to join/i);
+    });
+});
+
+describe("a submit that was not confirmed", () => {
+    it("found on chain by a check: the success toast shows once, with its Explorer link", async () => {
+        window.localStorage.setItem(pendingKey("4"), JSON.stringify({v: 1, hash: "A".repeat(64)}));
+        vi.mocked(getTxLanding).mockResolvedValueOnce("landed");
+        renderPage(pageDao());
+        fireEvent.click(await screen.findByTestId("submit-check"));
+        expect(await screen.findByTestId("submit-done")).toHaveTextContent("The proposal was created.");
+        expect(toast.clickableSuccess).toHaveBeenCalledTimes(1);
+        expect(toast.clickableSuccess).toHaveBeenCalledWith("Transaction Successful", expect.any(Function), "View on Explorer");
+        expect(toast.error).not.toHaveBeenCalled();
     });
 });
 

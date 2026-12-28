@@ -364,41 +364,54 @@ describe('useTx toasts and failure details', () => {
         expect(onFailure).toHaveBeenCalledWith(expect.stringContaining('fee token may not have enough liquidity'), expect.objectContaining({ stage: 'chain', code: 7 }))
     })
 
-    describe('the failure toast of a wait that gave up', () => {
-        const gaveUp = async (options: { timeoutToast?: boolean }) => {
-            signAndBroadcastMock.mockResolvedValue({
-                transactionHash: 'HASH',
-                wait: async () => { throw new Error('Transaction HASH not found within timeout period') },
-            })
+    describe('the failure toast of a transaction whose fate is not known (unconfirmedToast)', () => {
+        const NO_BLOCK = 'Transaction HASH not found within timeout period'
+        const run = async (options: { unconfirmedToast?: boolean }) => {
             const onFailure = vi.fn()
             const { result } = renderHook(() => useBZETx())
             await act(async () => { await result.current.tx([MSG], { fee: FEE, onFailure, ...options }) })
             return onFailure
         }
+        /** Broadcast, then the wait for the block ends this way. */
+        const broadcastThen = (wait: () => Promise<unknown>, broadcastResponse = { code: 0, log: '' }) =>
+            signAndBroadcastMock.mockResolvedValue({ transactionHash: 'HASH', broadcastResponse, wait })
 
-        it('is not shown with timeoutToast: false, and onFailure still hears the timeout', async () => {
-            const onFailure = await gaveUp({ timeoutToast: false })
+        const fateUnknown: [string, () => Promise<unknown>, string][] = [
+            ['the wait gave up', async () => { throw new Error(NO_BLOCK) }, 'timeout'],
+            ['the connection broke while waiting', async () => { throw new Error('socket closed') }, 'chain'],
+            ['the wait answered without a code', async () => ({ txhash: 'HASH' }), 'chain'],
+        ]
+
+        it.each(fateUnknown)('%s: no toast with unconfirmedToast: false, and onFailure still hears it', async (_name, wait, stage) => {
+            broadcastThen(wait)
+            const onFailure = await run({ unconfirmedToast: false })
 
             expect(toastMock.error).not.toHaveBeenCalled()
             expect(toastMock.loading).toHaveBeenCalledTimes(1)
             expect(toastMock.dismiss).toHaveBeenCalledWith('toast-id')
-            expect(onFailure).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ stage: 'timeout', txHash: 'HASH' }))
+            expect(onFailure).toHaveBeenCalledTimes(1)
+            expect(onFailure.mock.calls[0][1]).toMatchObject({ stage, txHash: 'HASH' })
+            expect(onFailure.mock.calls[0][1].code).toBeUndefined()
         })
 
-        it('is shown without the option', async () => {
-            const onFailure = await gaveUp({})
+        it.each(fateUnknown)('%s: the toast shows without the option', async (_name, wait) => {
+            broadcastThen(wait)
+            await run({})
 
             expect(toastMock.error).toHaveBeenCalledTimes(1)
-            expect(toastMock.error).toHaveBeenCalledWith(TxStatus.Failed, expect.any(String))
-            expect(onFailure).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ stage: 'timeout' }))
+            expect(toastMock.error.mock.calls[0][0]).toBe(TxStatus.Failed)
         })
 
-        it('timeoutToast: false keeps the toast of every other failure', async () => {
-            signAndBroadcastMock.mockRejectedValue(new Error('Request rejected'))
-            const { result } = renderHook(() => useBZETx())
-            await act(async () => { await result.current.tx([MSG], { fee: FEE, timeoutToast: false }) })
+        it.each<[string, () => void, string]>([
+            ['rejected in the wallet', () => signAndBroadcastMock.mockRejectedValue(new Error('Request rejected')), 'sign'],
+            ['a broadcast refused with a code', () => broadcastThen(async () => { throw new Error('broadcast failed with code 32') }, { code: 32, log: 'account sequence mismatch' }), 'chain'],
+            ['failed in a block', () => broadcastThen(async () => ({ code: 11, txhash: 'HASH', rawLog: 'out of gas in location', height: 10 })), 'chain'],
+        ])('%s: its fate is known, so unconfirmedToast: false keeps the toast', async (_name, arrange, stage) => {
+            arrange()
+            const onFailure = await run({ unconfirmedToast: false })
 
             expect(toastMock.error).toHaveBeenCalledTimes(1)
+            expect(onFailure.mock.calls[0][1]).toMatchObject({ stage })
         })
     })
 
