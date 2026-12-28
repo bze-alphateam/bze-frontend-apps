@@ -111,14 +111,19 @@ describe("useActionFlow", () => {
             expect(hook.result.current.state.phase).toBe("rechecked");
         });
 
-        it("landed: sent", async () => {
-            const {hook} = await timedOut({lookupTx: async () => "landed"});
+        it("landed: sent, and the caller hears the hash (its success toast never showed)", async () => {
+            const onLanded = vi.fn();
+            const {hook} = await timedOut({lookupTx: async () => "landed", onLanded});
+            expect(onLanded).toHaveBeenCalledTimes(1);
+            expect(onLanded).toHaveBeenCalledWith("H9");
             expect(hook.result.current.state).toMatchObject({phase: "sent", txHash: "H9", reread: "ok"});
             expect(hook.result.current.locked).toBe(false);
         });
 
         it("found and failed: it says nothing happened, actions open", async () => {
-            const {hook} = await timedOut({lookupTx: async () => "failed"});
+            const onLanded = vi.fn();
+            const {hook} = await timedOut({lookupTx: async () => "failed", onLanded});
+            expect(onLanded).not.toHaveBeenCalled();
             expect(hook.result.current.state).toMatchObject({phase: "failed", error: expect.stringContaining("nothing happened")});
             expect(hook.result.current.locked).toBe(false);
         });
@@ -158,12 +163,16 @@ describe("useActionFlow", () => {
 
     it("cleans up in batches until the chain no longer has the proposal, then re-reads it", async () => {
         const gone = [false, true];
-        const {deps, hook} = setup({isGone: async () => gone.shift()!, refresh: vi.fn(async () => "gone" as const)});
+        const onCleaned = vi.fn();
+        const {deps, hook} = setup({isGone: async () => gone.shift()!, refresh: vi.fn(async () => "gone" as const), onCleaned});
         await act(async () => { await hook.result.current.runCleanup(MSGS[0]); });
 
         expect(deps.send).toHaveBeenCalledTimes(2);
         expect(deps.refresh).toHaveBeenCalledTimes(1);
         expect(hook.result.current.state).toMatchObject({phase: "sent", kind: "cleanup", batches: 2});
+        // these batches carried no events: the ballots are not known
+        expect(onCleaned).toHaveBeenCalledTimes(1);
+        expect(onCleaned).toHaveBeenCalledWith(2, null);
     });
 
     it("a clean-up whose chain cannot be read afterwards stops locked and says so, never 'done'", async () => {

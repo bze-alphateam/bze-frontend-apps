@@ -94,15 +94,7 @@ describe("sendDaoTx: the broadcast", () => {
 describe("sendDaoTx: the success toast", () => {
     const ok = () => fake((o) => { o.onSuccess?.({height: 1, txhash: "H1", code: 0}); return true; });
 
-    it("a caller whose panel tells the result drops only the success toast", async () => {
-        const {tx} = ok();
-        await sendDaoTx(tx, MSGS, undefined, {successToast: false});
-        const options = vi.mocked(tx).mock.calls[0][1];
-        expect(options).toMatchObject({...daoTxOptions, successToast: false});
-        expect(options).not.toHaveProperty("toasts", false);
-    });
-
-    it("every other caller keeps ui-kit's default (the composer, the admin console)", async () => {
+    it("every caller keeps ui-kit's default", async () => {
         const plain = ok();
         await sendDaoTx(plain.tx, MSGS);
         expect(vi.mocked(plain.tx).mock.calls[0][1]).not.toHaveProperty("successToast");

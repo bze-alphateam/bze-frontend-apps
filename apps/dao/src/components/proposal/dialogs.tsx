@@ -251,7 +251,7 @@ const CleanupForm = ({actions}: {actions: ProposalActions}) => (
 
 /**
  * The one dialog of the page (E5, E6; a bottom sheet on a phone, I4). Once its transaction starts, the
- * transaction panel (E7) takes the form's place; answers are kept until it is confirmed.
+ * transaction panel (E7) takes the form's place; answers are kept until it is confirmed, which closes the dialog.
  */
 export const ProposalDialogs = ({actions, model, effects, mine, formatWeight, formatCoin, treasuryWarnings, nowMs}: Props) => {
     const {dialog, head} = actions;

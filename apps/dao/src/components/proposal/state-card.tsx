@@ -9,6 +9,7 @@ import type {ProposalModel} from '@/lib/proposal-model';
 import {tallyView} from '@/lib/proposal-tally';
 import {stateCard} from '@/lib/proposal-view';
 import type {TreasuryWarnings} from '@/lib/treasury-check';
+import {plainSuccess} from '@/lib/tx-result';
 import type {ProposalActions} from './actions-slot';
 import {TxPanel} from './tx-panel';
 import {Note, Small} from './ui';
@@ -46,7 +47,7 @@ interface Props {
 /**
  * The top of the main column (E4): what can happen next (settle, settle early, retry, mark expired) as a tinted
  * note with its button, or how a finished proposal ended with the clean-up; and, while no dialog is open, the
- * transaction panel of the last action (it stays while the actions are locked).
+ * transaction panel of the last action (it stays while the actions are locked; a plain success has none).
  */
 export const StateArea = ({actions, model, nowMs, formatCoin, noRetry = '', treasuryWarnings}: Props) => {
     const view = tallyView(model.config, model.tally, model.expedited);
@@ -54,7 +55,7 @@ export const StateArea = ({actions, model, nowMs, formatCoin, noRetry = '', trea
     const settle = actions?.view.settle ?? null;
     const cleanup = actions?.view.cleanup ?? null;
     const locked = actions?.flow.locked ?? false;
-    const tx = actions && !actions.dialog && actions.flow.state.phase !== 'idle'
+    const tx = actions && !actions.dialog && actions.flow.state.phase !== 'idle' && !plainSuccess(actions.flow.state, model.status)
         ? <TxPanel state={actions.flow.state} progress={actions.progress} status={model.status} executionError={model.outcome?.executionError} onRecheck={() => void actions.flow.recheck()} />
         : null;
     if (!card && !tx) return null;

@@ -50,6 +50,10 @@ export interface ActionFlowDeps {
     fingerprint: () => string;
     /** Looks a transaction up on the node by its hash; throws when the node cannot be read. */
     lookupTx: (hash: string) => Promise<TxLanding>;
+    /** A re-check found that a transaction nobody had an answer for is on chain: the signing client never told it landed. */
+    onLanded?: (hash: string) => void;
+    /** A clean-up is finished: how many batches it sent and the ballots they deleted (null when the chain's events did not say). */
+    onCleaned?: (batches: number, processed: number | null) => void;
 }
 
 export interface ActionFlow {
@@ -108,13 +112,18 @@ export function useActionFlow(deps: ActionFlowDeps, initial: FlowState = {phase:
         busy.current = true;
         baselines.current = latest.current.fingerprint();
         setState({phase: 'signing', kind: 'cleanup', batches: 0, processed: null});
+        let deleted: number | null = null;
         try {
             const result = await cleanupProposal({
                 sendBatch: () => latest.current.send([msg]),
                 isGone: () => latest.current.isGone(),
-                onProgress: (batches, processed) => setState({phase: 'signing', kind: 'cleanup', batches, processed}),
+                onProgress: (batches, processed) => {
+                    deleted = processed;
+                    setState({phase: 'signing', kind: 'cleanup', batches, processed});
+                },
             });
             if (result.state === 'completed') {
+                latest.current.onCleaned?.(result.batches, deleted);
                 const reread = await latest.current.refresh();
                 setState({phase: 'sent', kind: 'cleanup', txHash: '', reread: reread === 'failed' ? 'failed' : 'ok', batches: result.batches});
             } else if (result.reason === 'tx') {
@@ -169,7 +178,10 @@ export function useActionFlow(deps: ActionFlowDeps, initial: FlowState = {phase:
             if (guardsResend(current.kind)) return stillLocked('The node does not know the transaction yet. It may still be included: check again in a moment, or look for it in the explorer.');
             setState({phase: 'rechecked', kind: current.kind, txHash: current.txHash});
         }
-        else if (found === 'landed') setState({phase: 'sent', kind: current.kind, txHash: current.txHash, reread: 'ok', batches: current.batches});
+        else if (found === 'landed') {
+            latest.current.onLanded?.(current.txHash);
+            setState({phase: 'sent', kind: current.kind, txHash: current.txHash, reread: 'ok', batches: current.batches});
+        }
         else setState({phase: 'failed', kind: current.kind, error: 'The chain refused the transaction, so nothing happened. You can try again.', batches: current.batches});
     }, []);
 
