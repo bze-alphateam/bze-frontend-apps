@@ -74,6 +74,8 @@ describe("the Treasury tab", () => {
         expect(nav.replace).toHaveBeenLastCalledWith("/dao/2?tab=treasury&category=received&denom=ubze&incoming=1", {scroll: false});
         fireEvent.change(screen.getByTestId("treasury-category"), {target: {value: ""}});
         expect(nav.replace).toHaveBeenLastCalledWith("/dao/2?tab=treasury&denom=ubze", {scroll: false});
+        fireEvent.change(screen.getByTestId("treasury-denom"), {target: {value: "uhoney"}});
+        expect(nav.replace).toHaveBeenLastCalledWith("/dao/2?tab=treasury&category=received&denom=uhoney", {scroll: false});
         fireEvent.click(within(screen.getByTestId("pager-desktop")).getByRole("button", {name: "Page 3", hidden: true}));
         expect(nav.push).toHaveBeenCalledWith("/dao/2?tab=treasury&category=received&denom=ubze&page=3", {scroll: false});
     });
@@ -83,6 +85,14 @@ describe("the Treasury tab", () => {
         await screen.findAllByTestId("treasury-item");
         expect(scan.activity).toHaveBeenCalledWith(DAO, {page: 1}, 20, {category: null, denom: null, incoming: true});
         expect(screen.getByTestId("treasury-incoming")).toBeChecked();
+    });
+
+    it("each filter has a name and announces its value: two dropdowns and a switch", async () => {
+        renderTab(async () => ({items: [], next_cursor: null, total: 0}), "tab=treasury&category=sent");
+        await screen.findByTestId("treasury-empty");
+        expect(screen.getByRole("combobox", {name: "Kind"})).toHaveDisplayValue("Sent");
+        expect(screen.getByRole("combobox", {name: "Token"})).toHaveDisplayValue("All tokens");
+        expect(screen.getByRole("switch", {name: "Money in only"})).not.toBeChecked();
     });
 
     it("the token filter offers the treasury's tokens by ticker", async () => {

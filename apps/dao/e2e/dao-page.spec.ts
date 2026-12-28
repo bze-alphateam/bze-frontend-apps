@@ -2,6 +2,7 @@ import {expect, test} from "./support/mock-network";
 import {connectWallet, installFakeKeplr} from "./support/fake-keplr";
 import daoTwo from "./fixtures/lcd/dao.dao.2.json";
 import daoFour from "./fixtures/lcd/dao.dao.4.json";
+import treasuryPage from "./fixtures/scan/accounts.dao2.activity.page-1.json";
 import daosByAdminTwo from "./fixtures/lcd/dao.daos_by_admin.dao2.json";
 
 // The page of one DAO against hand-written chain and Scan answers (testnet has no DAO yet, see
@@ -162,11 +163,63 @@ test.describe("a static-list DAO", () => {
         await expect(items.nth(1).getByTestId("treasury-amounts")).toContainText("−2");
         await expect(page.getByTestId("pagination")).toContainText("2 transactions");
 
-        // the box follows the URL, so it is clicked, not check()ed
+        // the switch follows the URL, so it is clicked, not check()ed
         await page.getByTestId("treasury-incoming").click();
         await expect(page).toHaveURL(/\/dao\/2\?tab=treasury&incoming=1$/);
         await expect(items).toHaveCount(1);
         await expect(items.first().getByTestId("treasury-title")).toContainText("Received from");
+        await expect(page.getByRole("switch", {name: "Money in only"})).toBeChecked();
+    });
+
+    test("the treasury's kind and token filters change the URL and the list", async ({page, network}) => {
+        const path = `/api/scan/accounts/${DAO_TWO}/activity`;
+        const [received, sent] = treasuryPage.body.items;
+        network.use("scan", {path, query: {category: "received", page: "1", limit: "20"}, status: 200, body: {items: [received], next_cursor: null, total: 1}});
+        network.use("scan", {path, query: {denom: "ubze", page: "1", limit: "20"}, status: 200, body: {items: [sent], next_cursor: null, total: 1}});
+        await page.goto("/dao/2?tab=treasury");
+        const items = page.getByTestId("treasury-item");
+        const kind = page.getByRole("combobox", {name: "Kind"});
+        const token = page.getByRole("combobox", {name: "Token"});
+        await expect(items).toHaveCount(2);
+
+        await kind.selectOption({label: "Received"});
+        await expect(page).toHaveURL(/\/dao\/2\?tab=treasury&category=received$/);
+        await expect(kind).toHaveValue("received");
+        await expect(items).toHaveCount(1);
+        await expect(items.first().getByTestId("treasury-title")).toContainText("Received from");
+
+        await kind.selectOption({label: "All kinds"});
+        await expect(page).toHaveURL(/\/dao\/2\?tab=treasury$/);
+        await expect(items).toHaveCount(2);
+
+        await token.selectOption("ubze");
+        await expect(page).toHaveURL(/\/dao\/2\?tab=treasury&denom=ubze$/);
+        await expect(token).toHaveValue("ubze");
+        await expect(items).toHaveCount(1);
+        await expect(items.first().getByTestId("treasury-title")).toContainText("Sent to");
+    });
+
+    test("the treasury filters line up, and a long token name stays inside its dropdown on a phone", async ({page, network}) => {
+        const denom = `factory/${DAO_TWO}/averyveryveryveryverylongtokenname`;
+        network.use("scan", {path: `/api/scan/accounts/${DAO_TWO}/activity`, query: {denom, page: "1", limit: "20"}, status: 200, body: {items: [], next_cursor: null, total: 0}});
+        const boxes = async () => {
+            const found = await Promise.all(["treasury-category", "treasury-denom", "treasury-incoming"].map((id) => page.getByTestId(id).boundingBox()));
+            return found.map((box) => ({x: Math.round(box!.x), y: Math.round(box!.y), width: Math.round(box!.width), height: Math.round(box!.height)}));
+        };
+        await page.goto(`/dao/2?tab=treasury&denom=${encodeURIComponent(denom)}`);
+        await expect(page.getByTestId("treasury-empty")).toBeVisible();
+        let [kind, token, incoming] = await boxes();
+        expect([kind.height, token.height, incoming.height]).toEqual([40, 40, 40]);
+        expect([token.y, incoming.y]).toEqual([kind.y, kind.y]);
+
+        // two dropdowns side by side, the switch on its own line, all a full touch target
+        await page.setViewportSize({width: 375, height: 812});
+        await expect.poll(async () => (await boxes()).map((box) => box.height)).toEqual([44, 44, 44]);
+        [kind, token, incoming] = await boxes();
+        expect(token.y).toBe(kind.y);
+        expect(Math.abs(token.width - kind.width)).toBeLessThanOrEqual(1);
+        expect(token.x + token.width).toBeLessThanOrEqual(375);
+        expect(incoming.y).toBeGreaterThanOrEqual(kind.y + kind.height);
     });
 });
 
