@@ -165,9 +165,10 @@ test.describe("a stake proposal in voting", () => {
         await expect(page.getByTestId("tally-panel")).toContainText("To settle early");
         await expect(page.getByTestId("tally-panel")).toContainText("At the end of voting");
 
-        await expect(page.getByTestId("money-cost")).toContainText("sent to the DAO's treasury");
-        await expect(page.getByTestId("money-deposit")).toContainText("held by the module");
-        await expect(page.getByTestId("deposit-if-passes")).toContainText("Back to the proposer");
+        await expect(page.getByTestId("money-cost-destination")).toHaveText("To the DAO's treasury");
+        await expect(page.getByTestId("money-cost")).not.toContainText("Never refunded");
+        await expect(page.getByTestId("money-deposit")).not.toContainText("held by the module");
+        await expect(page.getByTestId("deposit-if-passes")).toContainText("Refunded");
         await expect(page.getByTestId("deposit-rule")).toContainText("Burned");
 
         await expect(page.locator('[data-testid="timeline-item"]')).toHaveCount(4);
@@ -279,7 +280,7 @@ test.describe("a proposal whose actions failed", () => {
         await expect(page.locator('[data-kind="retry-until"]')).toHaveCount(0);
         await expect(page.getByTestId("tally-verdict")).toHaveText("The tally passes.");
         // passed: Scan's record of the deposit
-        await expect(page.getByTestId("deposit-released")).toContainText("Back to the proposer");
+        await expect(page.getByTestId("deposit-released")).toContainText("Refunded");
     });
 });
 
@@ -292,7 +293,7 @@ test.describe("a proposal the chain cleaned up", () => {
         await expect(page.getByTestId("settle-banner")).toHaveCount(0);
         await expect(page.getByTestId("proposal-summary")).toContainText("Rejected long ago.");
         await expect(page.getByTestId("tally-verdict")).toHaveText("The tally does not pass.");
-        await expect(page.getByTestId("deposit-released")).toContainText("Kept");
+        await expect(page.getByTestId("deposit-released")).toContainText("Burned");
         await expect(page.getByTestId("archived-note")).toContainText("BZE Scan's record");
         await expect(page.locator('[data-kind="cleaned"]')).toBeVisible();
         await expect(page.getByTestId("vote-row")).toHaveCount(2);
