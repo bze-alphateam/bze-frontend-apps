@@ -6,7 +6,7 @@ import {ctxWith, DAO_ADDRESS, FIFTH, FOURTH, OTHER, STAKE_DAO, THIRD, WALLET} fr
 import {membersEntry} from "@/lib/actions/members";
 import {rulesEntry} from "@/lib/actions/rules";
 import type {ActionContext, ActionFields} from "@/lib/actions/types";
-import {MembersForm, RulesForm} from "./forms";
+import {ElectorateForm, MembersForm, RulesForm} from "./forms";
 
 // DAO members: WALLET and OTHER
 
@@ -44,6 +44,15 @@ const addBox = () => screen.getByRole("textbox", {name: "Addresses to add"}) as 
 const typeAdds = (value: string) => fireEvent.change(addBox(), {target: {value}});
 const addErrors = () => screen.queryAllByTestId("members-add-error").map((e) => e.textContent);
 const importFile = (text: string) => fireEvent.change(screen.getByTestId("import-csv-file"), {target: {files: [{text: async () => text}]}});
+
+it("the voters form says when there is no source, in the names the DAO page uses", () => {
+    render(
+        <ChakraProvider value={defaultSystem}>
+            <ElectorateForm fields={{srIds: "", drDenom: ""}} onChange={vi.fn()} ctx={ctxWith({dao: STAKE_DAO, sources: []})} error={undefined} renderActions={() => null} />
+        </ChakraProvider>,
+    );
+    expect(screen.getByTestId("no-sources")).toHaveTextContent("There is no Simple reward or Compounded reward to vote with.");
+});
 
 describe("the members form: a text box to add, one row per member to remove", () => {
     it("starts with an empty mono add box and no Remove row", () => {

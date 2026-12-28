@@ -8,6 +8,7 @@ import type {DaoProposalScan} from './dao-proposal-scan';
 import {createPagingMemory, isLaterPage, readScanPage, type PagedPage, type PagePosition} from './paged-list';
 import {DaoModuleUnsupported, parseDaoId, type Part} from './dao-view-loader';
 import {modelFromChain, modelFromScan, type ProposalModel} from './proposal-model';
+import {sourceLabel} from './proposal-votes';
 import type {ScanOptionCounts, ScanProposalDetail, ScanVoteList} from './proposal-types';
 import type {SubDaoLookup} from './sub-dao-created';
 import type {CloseTimes} from './close-times';
@@ -350,9 +351,9 @@ export async function loadMyVote(
     return {ballot, eligibleWeight: entry ? entry.eligible_weight : null, currentWeight, notCounted};
 }
 
-/** The line in Your vote for stake that does not count on this proposal. */
+/** The line in Your vote for stake that does not count on this proposal; `source` is its key (`sr/{reward_id}` or `dr/{staking_denom}`). */
 export const notCountedLine = (amount: string, source: string): string =>
-    `Your ${amount} in ${source} doesn't count here: it was added after this proposal started.`;
+    `Your ${amount} in ${source.startsWith('dr/') ? 'the ' : ''}${sourceLabel(source)} doesn't count here: it was added after this proposal started.`;
 
 /** Why a wallet cannot vote with weight 0, for the DAO's kind (`daoName` names it on a member list). */
 export const noWeightReason = (daoType: string | null, daoName?: string | null): string =>

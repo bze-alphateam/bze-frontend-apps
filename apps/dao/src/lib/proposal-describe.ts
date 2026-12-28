@@ -250,11 +250,11 @@ export function subDaoSummary(action: Extract<MsgAction, {type: 'create_sub_dao'
     return [stake ? 'Stakers' : 'Member list', voters, action.rules].join(' · ');
 }
 
-/** The sources an electorate change sets, in words: "Simple reward #17, Compounded reward of HONEY". */
+/** The sources an electorate change sets, in words: "Compounded reward of HONEY, Simple reward #17", in the order of the Who votes board. */
 export function electorateSummary(action: Extract<MsgAction, {type: 'update_electorate'}>): string {
     const names = [
-        ...action.srIds.map((id) => sourceName({kind: 'sr', id})),
         ...(action.drDenom ? [`${sourceName({kind: 'dr'})} of ${action.drToken}`] : []),
+        ...action.srIds.map((id) => sourceName({kind: 'sr', id})),
     ];
     return names.length === 0 ? 'No sources: nobody would be able to vote.' : names.join(', ');
 }

@@ -58,6 +58,10 @@ describe("the voters action", () => {
         expect(electorateEntry.validate(f, ctx())).toMatch(message);
     });
 
+    it("names the two kinds of source as the DAO page does", () => {
+        expect(electorateEntry.description).toBe("Pick the Simple rewards and the Compounded reward whose stakers can vote.");
+    });
+
     it("allows at most max_sr_per_dao staking rewards", () => {
         const many = Array.from({length: 6}, (_, i) => sr(`0000000000${30 + i}`));
         const c = ctx({sources: many, params: {...PARAMS, max_sr_per_dao: "5"}});

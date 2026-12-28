@@ -144,8 +144,11 @@ describe("the proposal's actions", () => {
             ballot: {...ballot("YES"), weight: "5", shares: [{source: `dr/${denom}`, amount: "5"}]},
             notCounted: [{source: `dr/${denom}`, amount: "2"}],
         });
-        expect(screen.getByTestId("my-ballot-share")).toHaveTextContent(/^Compounded reward5 votes$/);
-        expect(screen.getByTestId("not-counted")).toHaveTextContent("Your 2 votes in Compounded reward doesn't count here: it was added after this proposal started.");
+        const row = screen.getByTestId("my-ballot-share");
+        expect(row).toHaveTextContent(/^Compounded reward5 votes$/);
+        // the board's grid: the label takes the free space, the amount keeps its own width
+        expect(getComputedStyle(row).gridTemplateColumns).toBe("minmax(0, 1fr) auto");
+        expect(screen.getByTestId("not-counted")).toHaveTextContent("Your 2 votes in the Compounded reward doesn't count here: it was added after this proposal started.");
         expect(screen.getByTestId("your-vote")).not.toHaveTextContent("factory/");
     });
 

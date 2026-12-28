@@ -102,8 +102,8 @@ export function cardDetail(action: MsgAction, ctx: CardTextContext): Segment[] {
         }
         case 'update_electorate': {
             const parts = [
-                ...(action.srIds.length > 0 ? [plural(action.srIds.length, 'staking reward')] : []),
-                ...(action.drDenom ? ['the Denom Reward'] : []),
+                ...(action.srIds.length > 0 ? [plural(action.srIds.length, 'Simple reward')] : []),
+                ...(action.drDenom ? ['the Compounded reward'] : []),
             ];
             return parts.length === 0 ? [{text: 'No sources'}] : [{text: 'Votes with '}, {text: parts.join(' and '), strong: true}];
         }

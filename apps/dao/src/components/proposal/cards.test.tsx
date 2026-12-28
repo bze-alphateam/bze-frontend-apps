@@ -154,7 +154,7 @@ describe("WhatItDoes", () => {
         const actions = describeMessages(msgs, {daoAddress: "bze1dao", before: null, formatCoin: ctx.formatCoin, tickerOf: (d) => (d === denom ? "ALPHA" : d)});
         wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" {...ctx} />);
         const card = screen.getByTestId("action");
-        expect(card).toHaveTextContent("Simple reward #17, Compounded reward of ALPHA");
+        expect(card).toHaveTextContent("Compounded reward of ALPHA, Simple reward #17");
         expect(card).not.toHaveTextContent(denom);
     });
 

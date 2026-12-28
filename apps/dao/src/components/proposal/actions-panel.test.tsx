@@ -48,7 +48,7 @@ describe("ActionsPanel", () => {
         const actions = describeMessages(msgs, {daoAddress: DAO, before: null, formatCoin, tickerOf: (d) => (d === denom ? "ALPHA" : d)});
         renderPanel(actions, {expanded: true});
         const card = screen.getByTestId("action");
-        expect(card).toHaveTextContent("Simple reward #17, Compounded reward of ALPHA");
+        expect(card).toHaveTextContent("Compounded reward of ALPHA, Simple reward #17");
         expect(card).not.toHaveTextContent(denom);
     });
 

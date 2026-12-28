@@ -104,11 +104,11 @@ export const Note = ({tone, title, children, action, icon, testId}: {tone: PageT
     );
 };
 
-/** Label / value rows with a hairline between them (the Deposit and cost card, the dialogs). */
-export const Rows = ({rows, labelWidth = '140px', size = '14px', py = '12px'}: {rows: {label: ReactNode; value: ReactNode; testId?: string}[]; labelWidth?: string; size?: string; py?: string}) => (
+/** Label / value rows with a hairline between them (the Deposit and cost card, the dialogs). `columns` replaces the whole grid template that `labelWidth` starts. */
+export const Rows = ({rows, labelWidth = '140px', columns = `${labelWidth} 1fr`, size = '14px', py = '12px'}: {rows: {label: ReactNode; value: ReactNode; testId?: string}[]; labelWidth?: string; columns?: string; size?: string; py?: string}) => (
     <chakra.dl m="0" display="flex" flexDirection="column">
         {rows.map((r, i) => (
-            <chakra.div key={i} display="grid" gridTemplateColumns={`${labelWidth} 1fr`} gap="16px" py={py} borderTopWidth={i === 0 ? '0' : '1px'} borderColor="hg.divider" data-testid={r.testId}>
+            <chakra.div key={i} display="grid" gridTemplateColumns={columns} gap="16px" py={py} borderTopWidth={i === 0 ? '0' : '1px'} borderColor="hg.divider" data-testid={r.testId}>
                 <chakra.dt fontSize={size} color="fg.muted" minW="0" overflowWrap="anywhere">{r.label}</chakra.dt>
                 <chakra.dd m="0" fontSize={size} lineHeight="1.5" color="fg" minW="0" overflowWrap="anywhere">{r.value}</chakra.dd>
             </chakra.div>
