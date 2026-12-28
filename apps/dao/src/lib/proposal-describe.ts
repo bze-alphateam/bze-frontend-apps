@@ -2,6 +2,7 @@ import {parseCoins, ratioAtomics, rulesPresetName, truncateDenom, type DaoCoin, 
 import {MAX_EXECUTION_DEPTH} from './actions/execution';
 import {formatDuration, formatRatio} from './format';
 import {fieldName} from './dao-history';
+import {sourceName} from './dao-voters';
 import {secondsOf} from './dao-rules';
 import {snakeKeys, type PinnedConfig} from './proposal-model';
 
@@ -25,7 +26,8 @@ export type MsgAction =
     | {type: 'update_config'; changes: ConfigChange[]; unchanged: boolean}
     | {type: 'update_metadata'; name: string; description: string}
     | {type: 'update_members'; add: string[]; remove: string[]}
-    | {type: 'update_electorate'; srIds: string[]; drDenom: string}
+    /** `drToken` is the name for people (the ticker) of the Denom Reward's token `drDenom`; both '' without one. */
+    | {type: 'update_electorate'; srIds: string[]; drDenom: string; drToken: string}
     /** `daoId` is the DAO whose admin changes: the DAO itself for its own proposal, else the sub-DAO or the nominating DAO. */
     | {type: 'nominate_admin'; daoId: string; nominee: string; toVoters: boolean}
     | {type: 'withdraw_nomination'; daoId: string}
@@ -54,7 +56,7 @@ export interface DescribeContext {
     formatCoin: (coin: DaoCoin) => string;
     /** The rules a DAO has now, by id, for a rules change a sub-DAO runs inside an admin execute; null for one that is not known. */
     beforeOf?: (daoId: string) => PinnedConfig | null;
-    /** A token's ticker by denom, for the token messages; left out, the denom is shortened. */
+    /** A token's ticker by denom, for the token messages and a Denom Reward source; left out, the denom is shortened. */
     tickerOf?: (denom: string) => string;
 }
 
@@ -248,6 +250,15 @@ export function subDaoSummary(action: Extract<MsgAction, {type: 'create_sub_dao'
     return [stake ? 'Stakers' : 'Member list', voters, action.rules].join(' · ');
 }
 
+/** The sources an electorate change sets, in words: "Compounded reward of HONEY, Simple reward #17", in the order of the Who votes board. */
+export function electorateSummary(action: Extract<MsgAction, {type: 'update_electorate'}>): string {
+    const names = [
+        ...(action.drDenom ? [`${sourceName({kind: 'dr'})} of ${action.drToken}`] : []),
+        ...action.srIds.map((id) => sourceName({kind: 'sr', id})),
+    ];
+    return names.length === 0 ? 'No sources: nobody would be able to vote.' : names.join(', ');
+}
+
 /** One message as an action. `depth` counts the `MsgAdminExecute` levels already entered. */
 export function describeMessage(msg: DaoProposalMessage, ctx: DescribeContext, depth = 0, subDao: string | null = null): MsgAction {
     const typeUrl = str(msg['@type']);
@@ -269,7 +280,8 @@ export function describeMessage(msg: DaoProposalMessage, ctx: DescribeContext, d
         case '/bze.dao.MsgUpdateElectorate': {
             const e = field(body, 'electorate');
             const electorate = isObject(e) ? snakeKeys(e) : {};
-            return {type: 'update_electorate', srIds: strings(electorate.sr_ids), drDenom: str(electorate.dr_denom)};
+            const drDenom = str(electorate.dr_denom);
+            return {type: 'update_electorate', srIds: strings(electorate.sr_ids), drDenom, drToken: drDenom ? tickerOf(drDenom) : ''};
         }
         case '/bze.dao.MsgNominateAdmin': {
             const nominee = str(field(body, 'nominee'));

@@ -1,6 +1,6 @@
 'use client';
 
-import {chakra, Flex} from '@chakra-ui/react';
+import {chakra, Flex, type HTMLChakraProps} from '@chakra-ui/react';
 import {LuSearch} from 'react-icons/lu';
 import type {DaoKind} from '@/lib/dao-types';
 import {kindLabel} from '@/lib/home-list';
@@ -90,11 +90,20 @@ export const SearchBox = ({value, onChange}: {value: string; onChange: (value: s
     </chakra.label>
 );
 
+interface FilterSwitchProps {
+    label: string;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+    testId: string;
+    /** The control's height, to match the other filters in its row. */
+    h?: HTMLChakraProps<'button'>['h'];
+}
+
 /**
- * My DAOs: the switch that narrows the table to the wallet's DAOs. A button with the switch
- * role (C1 board): a 32 x 18 track with a 14 px knob, the DAO gradient when on.
+ * An on / off filter: a button with the switch role (C1 board), a 32 x 18 track with a 14 px knob,
+ * the DAO gradient when on.
  */
-export const MineSwitch = ({checked, onChange}: {checked: boolean; onChange: (checked: boolean) => void}) => (
+export const FilterSwitch = ({label, checked, onChange, testId, h = '40px'}: FilterSwitchProps) => (
     <chakra.button
         type="button"
         role="switch"
@@ -103,7 +112,7 @@ export const MineSwitch = ({checked, onChange}: {checked: boolean; onChange: (ch
         display="inline-flex"
         alignItems="center"
         gap={{base: '8px', md: '10px'}}
-        h="40px"
+        h={h}
         ps={{base: '8px', md: '10px'}}
         pe={{base: '12px', md: '14px'}}
         borderRadius="12px"
@@ -117,12 +126,17 @@ export const MineSwitch = ({checked, onChange}: {checked: boolean; onChange: (ch
         cursor="pointer"
         flex="none"
         focusVisibleRing="outside"
-        data-testid="mine-switch"
+        data-testid={testId}
         data-state={checked ? 'checked' : 'unchecked'}
     >
         <chakra.span aria-hidden position="relative" w="32px" h="18px" flex="none" borderRadius="hg.pill" {...(checked ? {bgImage: 'app'} : {bg: 'hg.switchOff'})}>
             <chakra.span position="absolute" top="2px" left={checked ? '16px' : '2px'} boxSize="14px" borderRadius="hg.pill" bg="white" transition="left 0.15s" />
         </chakra.span>
-        My DAOs
+        {label}
     </chakra.button>
+);
+
+/** My DAOs: the switch that narrows the table to the wallet's DAOs. */
+export const MineSwitch = ({checked, onChange}: {checked: boolean; onChange: (checked: boolean) => void}) => (
+    <FilterSwitch label="My DAOs" checked={checked} onChange={onChange} testId="mine-switch" />
 );

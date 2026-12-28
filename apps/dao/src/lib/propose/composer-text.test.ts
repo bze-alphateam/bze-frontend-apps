@@ -53,6 +53,10 @@ describe("cardDetail", () => {
         expect(plain(cardDetail({type: "update_members", add: [WALLET], remove: []}, ctx))).toBe(`Add *${truncateAddress(WALLET)}* (you)`);
         expect(plain(cardDetail({type: "update_members", add: [WALLET, OTHER], remove: [DAO_ADDRESS]}, ctx))).toBe("Add *2 addresses*, remove *Founders*");
     });
+    it("a voters change counts its sources by the names the DAO page uses", () => {
+        expect(plain(cardDetail({type: "update_electorate", srIds: ["1", "2"], drDenom: "uhoney", drToken: "HONEY"}, ctx))).toBe("Votes with *2 Simple rewards and the Compounded reward*");
+        expect(plain(cardDetail({type: "update_electorate", srIds: ["1"], drDenom: "", drToken: ""}, ctx))).toBe("Votes with *1 Simple reward*");
+    });
     it("names DAOs, never numbers them", () => {
         expect(plain(cardDetail({type: "accept_admin", daoId: "9", nominee: DAO_ADDRESS}, ctx))).toBe("Founders's proposals will act for Pollen Fund, its treasury included.");
         expect(plain(cardDetail({type: "admin_execute", daoId: "9", actions: [{type: "withdraw_nomination", daoId: "9"}]}, ctx))).toBe("*1 action* as Pollen Fund");

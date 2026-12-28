@@ -13,7 +13,7 @@ import {membersEntry} from '@/lib/actions/members';
 import {metadataEntry} from '@/lib/actions/metadata';
 import {daoTabHref} from '@/lib/dao-tabs';
 import type {StaleAccept} from '@/lib/proposal-accept';
-import {subDaoSummary, type MsgAction} from '@/lib/proposal-describe';
+import {electorateSummary, subDaoSummary, type MsgAction} from '@/lib/proposal-describe';
 import {acceptLine, TOKEN_RENOUNCE_NOTE, tokenTitle, type TokenAction} from '@/lib/propose/composer-text';
 import {Caption, Card, Pill} from './ui';
 import {truncateAddress} from '@bze/bze-ui-kit';
@@ -197,13 +197,7 @@ function Body({action, ctx, after = null, outcome, created}: {
             );
         }
         case 'update_electorate':
-            return (
-                <span>
-                    {action.srIds.length === 0 && !action.drDenom
-                        ? 'No sources: nobody would be able to vote.'
-                        : [...action.srIds.map((id) => `Staking reward ${Number(id) || id}`), ...(action.drDenom ? [`Denom Reward of ${action.drDenom}`] : [])].join(', ')}
-                </span>
-            );
+            return <span>{electorateSummary(action)}</span>;
         case 'nominate_admin':
             return action.toVoters
                 ? <span>The admin steps down and no outside account controls it.</span>

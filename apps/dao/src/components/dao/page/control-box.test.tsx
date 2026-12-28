@@ -14,7 +14,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     useAssetsValue: () => ({denomUsdValue: () => new BigNumber(0)}),
 }));
 
-import {DAO_ADDRESS, OTHER, OTHER_DAO_ADDRESS, THIRD, WALLET} from "@/test/composer-fixtures";
+import {DAO_ADDRESS, OTHER, OTHER_DAO_ADDRESS, THIRD} from "@/test/composer-fixtures";
 import {pageDao, pageView} from "@/test/dao-page-fixtures";
 import type {SubDaoDeps} from "@/lib/dao-subdaos";
 import type {ScanDao, ScanDaoDetail, ScanDaoList} from "@/lib/dao-types";
@@ -47,19 +47,22 @@ function renderBox({view = pageView(), wallet = null as string | null, detail = 
 
 const admin = () => screen.getByTestId("control-admin");
 
-describe("the Admin cell", () => {
-    it("no admin: the DAO owns itself, every change needs a passed proposal", () => {
+describe("Admin", () => {
+    it("no admin: 'Nobody' with the check, and neither a card title nor prose", () => {
         renderBox();
         expect(admin()).toHaveAttribute("data-kind", "none");
-        expect(admin()).toHaveTextContent("No admin");
-        expect(admin()).toHaveTextContent("needs a passed proposal");
+        expect(admin()).toHaveTextContent(/^AdminNobody$/);
+        expect(within(admin()).getByTestId("control-check")).toHaveAttribute("aria-hidden", "true");
+        expect(screen.queryByRole("heading")).toBeNull();
+        expect(screen.getByTestId("control-panel")).not.toHaveTextContent(/Who controls it|passed proposal/);
     });
 
-    it("an account: amber, it can act without a vote", () => {
+    it("an account: its address, without the check or prose", () => {
         const dao = pageDao({admin: THIRD});
         renderBox({view: pageView(dao, {controller: walk(THIRD, "ACCOUNT", [DAO_ADDRESS])}), wallet: OTHER});
         expect(admin()).toHaveAttribute("data-kind", "account");
-        expect(admin()).toHaveTextContent("One account. It can run any action as the DAO and change its rules without a vote.");
+        expect(screen.queryByTestId("control-check")).toBeNull();
+        expect(admin()).not.toHaveTextContent("without a vote");
         expect(within(admin()).getByTestId("control-headline")).toHaveTextContent(THIRD.slice(0, 6));
     });
 
@@ -73,27 +76,28 @@ describe("the Admin cell", () => {
         expect(within(admin()).getByRole("link", {name: "Explorer"})).toHaveAttribute("href", expect.stringContaining(`/accounts/${THIRD}`));
     });
 
-    it("the connected wallet is the admin: 'You', and the Admin console tab is named", () => {
+    it("the connected wallet is the admin: 'You' and the short address, no check", () => {
         const dao = pageDao({admin: THIRD});
         renderBox({view: pageView(dao, {controller: walk(THIRD, "ACCOUNT", [DAO_ADDRESS])}), wallet: THIRD});
         expect(admin()).toHaveAttribute("data-kind", "you");
-        expect(admin()).toHaveTextContent("You");
-        expect(admin()).toHaveTextContent("from the Admin console tab");
+        expect(admin()).toHaveTextContent(`AdminYou ${THIRD.slice(0, 6)}…${THIRD.slice(-5)}`);
+        expect(screen.queryByTestId("control-check")).toBeNull();
     });
 
-    it("another DAO: its name links to it, as the parent DAO whose proposals act here without a vote, and no DAO number", () => {
+    it("another DAO: its name links to it, marked as the parent DAO, no check and no DAO number", () => {
         const dao = pageDao({admin: OTHER_DAO_ADDRESS});
         const knownDaos = new Map([[DAO_ADDRESS, {id: "4", name: "Founders"}], [OTHER_DAO_ADDRESS, {id: "9", name: "Hive Council"}]]);
         renderBox({view: pageView(dao, {knownDaos, controller: walk(OTHER_DAO_ADDRESS, "SELF_OWNED", [DAO_ADDRESS, OTHER_DAO_ADDRESS])})});
         expect(admin()).toHaveAttribute("data-kind", "dao");
         expect(within(admin()).getByTestId("control-headline")).toHaveAttribute("href", "/dao/9");
         expect(within(admin()).getByTestId("control-headline")).toHaveTextContent("Hive Council");
-        expect(admin()).toHaveTextContent("Its parent DAO. Its proposals can act for this DAO and change its rules without a vote here.");
+        expect(admin()).toHaveTextContent(/^AdminHive CouncilParent DAO$/);
+        expect(screen.queryByTestId("control-check")).toBeNull();
         expect(admin()).not.toHaveTextContent(/#9|DAO #/);
         expect(screen.queryByTestId("control-chain")).toBeNull();
     });
 
-    it("a parent DAO run by an account: the whole chain is shown, ending at that account, with the warning", () => {
+    it("a parent DAO run by an account: the whole chain is shown, ending at that account", () => {
         const dao = pageDao({admin: OTHER_DAO_ADDRESS});
         const knownDaos = new Map([[DAO_ADDRESS, {id: "4", name: "Founders"}], [OTHER_DAO_ADDRESS, {id: "9", name: "Hive Council"}]]);
         renderBox({view: pageView(dao, {knownDaos, controller: walk(THIRD, "ACCOUNT", [DAO_ADDRESS, OTHER_DAO_ADDRESS])})});
@@ -101,7 +105,6 @@ describe("the Admin cell", () => {
         expect(chain).toHaveTextContent("Founders");
         expect(chain).toHaveTextContent("Hive Council");
         expect(chain).toHaveTextContent(`${THIRD.slice(0, 6)}…${THIRD.slice(-5)}`);
-        expect(admin()).toHaveTextContent("external admin");
     });
 
     it("the chain cannot tell what the admin is, but Scan's label says it is a DAO: shown by Scan's name", () => {
@@ -118,21 +121,22 @@ describe("the Admin cell", () => {
         const dao = pageDao({admin: OTHER_DAO_ADDRESS});
         renderBox({view: pageView(dao, {controller: {ok: false}, unresolved: new Set([OTHER_DAO_ADDRESS])})});
         expect(admin()).toHaveAttribute("data-kind", "unknown");
-        expect(admin()).toHaveTextContent("could not be checked right now");
+        expect(admin()).toHaveTextContent("It could not be checked right now whether this is an account or a DAO.");
+        expect(screen.queryByTestId("control-check")).toBeNull();
     });
 
-    it("a pending nomination is said in the cell", () => {
+    it("a pending nomination is said under the admin", () => {
         const dao = pageDao({admin: THIRD, pending_admin: OTHER});
         renderBox({view: pageView(dao, {controller: walk(THIRD, "ACCOUNT", [DAO_ADDRESS])})});
-        expect(screen.getByTestId("control-pending")).toHaveTextContent("is nominated as the new admin");
+        expect(screen.getByTestId("control-pending")).toHaveTextContent(/is nominated as the new admin\.$/);
     });
 
-    it("a self-owned DAO that nominated another DAO: No admin, then an amber Pending box waiting for its voters", () => {
+    it("a self-owned DAO that nominated another DAO: Nobody, then an amber Pending box waiting for its voters", () => {
         const dao = pageDao({pending_admin: OTHER_DAO_ADDRESS});
         const knownDaos = new Map([[dao.address, {id: dao.id, name: dao.name}], [OTHER_DAO_ADDRESS, {id: "3", name: "Hive Council"}]]);
         renderBox({view: pageView(dao, {knownDaos})});
         expect(admin()).toHaveAttribute("data-kind", "none");
-        expect(screen.getByTestId("control-headline")).toHaveTextContent("No admin");
+        expect(screen.getByTestId("control-headline")).toHaveTextContent("Nobody");
         const pending = screen.getByTestId("control-pending");
         expect(pending).toHaveTextContent("Nominated Hive Council");
         expect(screen.getByTestId("control-pending-pill")).toHaveTextContent("Pending");
@@ -141,19 +145,30 @@ describe("the Admin cell", () => {
     });
 });
 
-describe("the Voters cell", () => {
-    it("a member list: the member count and one line", () => {
-        renderBox();
-        expect(screen.getByTestId("control-voters")).toHaveTextContent("2 members");
-        expect(screen.getByTestId("control-voters")).toHaveTextContent("A member list, one vote each.");
+describe("Voters", () => {
+    const voters = () => screen.getByTestId("control-voters");
+    const stakeDao = (sources: DaoView["sources"]) => pageView(pageDao({type: "DAO_TYPE_STAKE", members: [], electorate: {sr_ids: ["000000000017"], dr_denom: ""}}), {sources});
+    const source = (id: string, stakingDenom: string) => ({kind: "sr" as const, id, stakingDenom, lockDays: 7, staked: "1", own: "0"});
+
+    it("a member list: only the member count", () => {
+        const {unmount} = renderBox();
+        expect(voters()).toHaveTextContent(/^Voters2 members$/);
+        unmount();
+        renderBox({view: pageView(pageDao({members: [OTHER]}))});
+        expect(voters()).toHaveTextContent(/^Voters1 member$/);
     });
 
-    it("stakers: the staked token", () => {
-        const dao = pageDao({type: "DAO_TYPE_STAKE", members: [], electorate: {sr_ids: ["000000000017"], dr_denom: ""}});
-        const sources = {ok: true as const, value: [{kind: "sr" as const, id: "000000000017", stakingDenom: "ubze", lockDays: 7, staked: "1", own: "0"}]};
-        renderBox({view: pageView(dao, {sources})});
-        expect(screen.getByTestId("control-voters")).toHaveTextContent("BZE stakers");
-        expect(screen.getByTestId("control-voters")).toHaveTextContent("voting power = stake");
+    it("stakers: only the staked tokens, each named once", () => {
+        const {unmount} = renderBox({view: stakeDao({ok: true, value: [source("17", "ubze"), source("18", "ubze")]})});
+        expect(voters()).toHaveTextContent(/^VotersBZE Stakers$/);
+        unmount();
+        renderBox({view: stakeDao({ok: true, value: [source("17", "ubze"), source("18", "uhoney")]})});
+        expect(voters()).toHaveTextContent(/^VotersBZE, uhoney Stakers$/);
+    });
+
+    it("sources that could not be read: Stakers", () => {
+        renderBox({view: stakeDao({ok: false})});
+        expect(voters()).toHaveTextContent(/^VotersStakers$/);
     });
 });
 
@@ -246,31 +261,7 @@ describe("the SubDAOs", () => {
     });
 });
 
-describe("the governance rules", () => {
-    it("are hidden until 'See governance rules' expands them inside the box", () => {
-        renderBox();
-        const toggle = screen.getByTestId("rules-toggle");
-        expect(toggle).toHaveTextContent("See governance rules");
-        expect(toggle).toHaveAttribute("aria-expanded", "false");
-        expect(screen.queryByTestId("rules-list")).toBeNull();
-
-        fireEvent.click(toggle);
-        expect(toggle).toHaveAttribute("aria-expanded", "true");
-        expect(toggle).toHaveTextContent("Hide governance rules");
-        const rules = screen.getByTestId("rules-list");
-        expect(within(screen.getByTestId("control-panel")).getByTestId("rules-list")).toBe(rules);
-        expect(within(rules).getByTestId("rule-quorum")).toHaveTextContent("40% of members must vote");
-        expect(within(rules).getByTestId("rule-deposit")).toHaveTextContent("None");
-
-        fireEvent.click(toggle);
-        expect(screen.queryByTestId("rules-list")).toBeNull();
-    });
-
-    it("free proposals get no warning", () => {
-        renderBox({wallet: WALLET});
-        fireEvent.click(screen.getByTestId("rules-toggle"));
-        expect(within(screen.getByTestId("rules-list")).getByTestId("rule-cost")).toHaveTextContent("None");
-        expect(screen.queryByText(/Proposals are free here/)).toBeNull();
-        expect(screen.queryByText("Free proposals")).toBeNull();
-    });
+it("the governance rules are not in this card", () => {
+    renderBox();
+    expect(screen.queryByTestId("rules-toggle")).toBeNull();
 });

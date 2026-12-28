@@ -2,6 +2,7 @@ import {expect, test} from "./support/mock-network";
 import {connectWallet, installFakeKeplr} from "./support/fake-keplr";
 import daoTwo from "./fixtures/lcd/dao.dao.2.json";
 import daoFour from "./fixtures/lcd/dao.dao.4.json";
+import treasuryPage from "./fixtures/scan/accounts.dao2.activity.page-1.json";
 import daosByAdminTwo from "./fixtures/lcd/dao.daos_by_admin.dao2.json";
 
 // The page of one DAO against hand-written chain and Scan answers (testnet has no DAO yet, see
@@ -11,7 +12,7 @@ const WALLET = "bze1qqqpkg3fxqmnu32v2ddxz6r0we7cfzuju395lw";
 const DAO_TWO = daoTwo.body.dao.address;
 
 test.describe("a static-list DAO", () => {
-    test("the header, who controls it, the treasury and the members", async ({page}) => {
+    test("the header, the admin and voters, the treasury and the members", async ({page}) => {
         await page.goto("/dao/2");
 
         await expect(page.getByTestId("dao-back")).toHaveAttribute("href", "/");
@@ -27,7 +28,9 @@ test.describe("a static-list DAO", () => {
         await expect(page.getByTestId("proposals-counter")).toHaveAttribute("title", "1 voting now, 3 proposals in all");
 
         await expect(page.getByTestId("control-admin")).toHaveAttribute("data-kind", "none");
-        await expect(page.getByTestId("control-headline")).toHaveText("No admin");
+        await expect(page.getByTestId("control-headline")).toHaveText("Nobody");
+        await expect(page.getByTestId("control-check")).toBeVisible();
+        await expect(page.getByText("Who controls it")).toHaveCount(0);
         await expect(page.getByTestId("control-voters")).toContainText("2 members");
         await expect(page.getByTestId("subdaos")).toHaveCount(0);
         await expect(page.getByTestId("treasury-row")).toContainText("BZE");
@@ -46,13 +49,14 @@ test.describe("a static-list DAO", () => {
         await expect(page.getByRole("link", {name: "New proposal"})).toHaveCount(0);
     });
 
-    test("the governance rules open inside the box, without a warning about free proposals", async ({page}) => {
+    test("the governance rules open inside Who votes, without a warning about free proposals", async ({page}) => {
         await page.goto("/dao/2");
 
         await expect(page.getByTestId("rules-list")).toHaveCount(0);
         await page.getByTestId("rules-toggle").click();
-        const rules = page.getByTestId("control-panel").getByTestId("rules-list");
-        await expect(rules.getByTestId("rule-quorum")).toContainText("40% of members must vote");
+        const rules = page.getByTestId("voters-panel").getByTestId("rules-list");
+        await expect(rules.getByTestId("rule-quorum")).toHaveText("Turnout40%");
+        await expect(rules).not.toContainText("Changed only by");
         await expect(rules.getByTestId("rule-cost")).toContainText("None");
         await expect(rules.getByTestId("rule-deposit")).toContainText("None");
         await expect(page.getByText("Proposals are free here")).toHaveCount(0);
@@ -162,11 +166,63 @@ test.describe("a static-list DAO", () => {
         await expect(items.nth(1).getByTestId("treasury-amounts")).toContainText("−2");
         await expect(page.getByTestId("pagination")).toContainText("2 transactions");
 
-        // the box follows the URL, so it is clicked, not check()ed
+        // the switch follows the URL, so it is clicked, not check()ed
         await page.getByTestId("treasury-incoming").click();
         await expect(page).toHaveURL(/\/dao\/2\?tab=treasury&incoming=1$/);
         await expect(items).toHaveCount(1);
         await expect(items.first().getByTestId("treasury-title")).toContainText("Received from");
+        await expect(page.getByRole("switch", {name: "Money in only"})).toBeChecked();
+    });
+
+    test("the treasury's kind and token filters change the URL and the list", async ({page, network}) => {
+        const path = `/api/scan/accounts/${DAO_TWO}/activity`;
+        const [received, sent] = treasuryPage.body.items;
+        network.use("scan", {path, query: {category: "received", page: "1", limit: "20"}, status: 200, body: {items: [received], next_cursor: null, total: 1}});
+        network.use("scan", {path, query: {denom: "ubze", page: "1", limit: "20"}, status: 200, body: {items: [sent], next_cursor: null, total: 1}});
+        await page.goto("/dao/2?tab=treasury");
+        const items = page.getByTestId("treasury-item");
+        const kind = page.getByRole("combobox", {name: "Kind"});
+        const token = page.getByRole("combobox", {name: "Token"});
+        await expect(items).toHaveCount(2);
+
+        await kind.selectOption({label: "Received"});
+        await expect(page).toHaveURL(/\/dao\/2\?tab=treasury&category=received$/);
+        await expect(kind).toHaveValue("received");
+        await expect(items).toHaveCount(1);
+        await expect(items.first().getByTestId("treasury-title")).toContainText("Received from");
+
+        await kind.selectOption({label: "All kinds"});
+        await expect(page).toHaveURL(/\/dao\/2\?tab=treasury$/);
+        await expect(items).toHaveCount(2);
+
+        await token.selectOption("ubze");
+        await expect(page).toHaveURL(/\/dao\/2\?tab=treasury&denom=ubze$/);
+        await expect(token).toHaveValue("ubze");
+        await expect(items).toHaveCount(1);
+        await expect(items.first().getByTestId("treasury-title")).toContainText("Sent to");
+    });
+
+    test("the treasury filters line up, and a long token name stays inside its dropdown on a phone", async ({page, network}) => {
+        const denom = `factory/${DAO_TWO}/averyveryveryveryverylongtokenname`;
+        network.use("scan", {path: `/api/scan/accounts/${DAO_TWO}/activity`, query: {denom, page: "1", limit: "20"}, status: 200, body: {items: [], next_cursor: null, total: 0}});
+        const boxes = async () => {
+            const found = await Promise.all(["treasury-category", "treasury-denom", "treasury-incoming"].map((id) => page.getByTestId(id).boundingBox()));
+            return found.map((box) => ({x: Math.round(box!.x), y: Math.round(box!.y), width: Math.round(box!.width), height: Math.round(box!.height)}));
+        };
+        await page.goto(`/dao/2?tab=treasury&denom=${encodeURIComponent(denom)}`);
+        await expect(page.getByTestId("treasury-empty")).toBeVisible();
+        let [kind, token, incoming] = await boxes();
+        expect([kind.height, token.height, incoming.height]).toEqual([40, 40, 40]);
+        expect([token.y, incoming.y]).toEqual([kind.y, kind.y]);
+
+        // two dropdowns side by side, the switch on its own line, all a full touch target
+        await page.setViewportSize({width: 375, height: 812});
+        await expect.poll(async () => (await boxes()).map((box) => box.height)).toEqual([44, 44, 44]);
+        [kind, token, incoming] = await boxes();
+        expect(token.y).toBe(kind.y);
+        expect(Math.abs(token.width - kind.width)).toBeLessThanOrEqual(1);
+        expect(token.x + token.width).toBeLessThanOrEqual(375);
+        expect(incoming.y).toBeGreaterThanOrEqual(kind.y + kind.height);
     });
 });
 
@@ -220,21 +276,26 @@ test.describe("a stake DAO", () => {
         // Scan's detail here has the open count but no total (an older Scan): just the open count
         await expect(page.getByTestId("proposals-counter")).toHaveText("1");
         await expect(page.getByTestId("control-admin")).toHaveAttribute("data-kind", "account");
-        await expect(page.getByTestId("control-admin")).toContainText("It can run any action as the DAO and change its rules without a vote");
+        await expect(page.getByTestId("control-admin").getByRole("link", {name: "Explorer"})).toBeVisible();
+        await expect(page.getByTestId("control-check")).toHaveCount(0);
         await expect(page.getByTestId("control-pending")).toContainText("is nominated as the new admin");
-        await expect(page.getByTestId("control-voters")).toContainText("stakers");
+        await expect(page.getByTestId("control-voters")).toContainText("BZE Stakers");
 
         await page.getByTestId("rules-toggle").click();
-        await expect(page.getByTestId("rule-cost")).toContainText("treasury");
-        await expect(page.getByTestId("rule-deposit")).toContainText("back only if the proposal passes");
-        await expect(page.getByTestId("rule-expedited")).toContainText("at the earliest 1 day after submission");
+        await expect(page.getByTestId("rule-cost")).toContainText("BZE");
+        await expect(page.getByTestId("rule-deposit-refund")).toContainText("Only if it passes");
+        await expect(page.getByTestId("rule-kept-deposit")).toContainText("Burned");
+        await expect(page.getByTestId("rule-who-proposes")).toContainText("Only stakers");
+        await expect(page.getByTestId("rule-expedited")).toContainText("Yes");
+        await expect(page.getByTestId("rule-expedite-earliest")).toContainText("1 day after submission");
 
         await expect(page.getByTestId("voters-kind")).toHaveText("Stakers");
+        await expect(page.getByTestId("voters-panel")).not.toContainText("Anyone staking");
         await expect(page.getByTestId("source-row")).toContainText("Simple reward #17");
         await expect(page.getByTestId("source-row")).toContainText("-day unstaking lock");
         await expect(page.getByTestId("total-power")).toContainText("Total voting power");
         await expect(page.getByTestId("total-power")).toContainText("BZE");
-        await expect(page.getByTestId("total-power")).toContainText("the DAO's own stake never counts");
+        await expect(page.getByTestId("total-power")).toContainText("excl. the DAO's own stake");
         await expect(page.getByTestId("source-link")).toHaveAttribute("href", /\/staking\/details\?id=simple%3A000000000017$/);
         await expect(page.getByTestId("join-rules")).toHaveCount(0);
     });
@@ -314,7 +375,7 @@ test("with Scan down the live parts render and the Scan parts offer a retry", as
     network.use("scan", {path: "/api/scan/daos/2/history", query: {include: "proposals", page: "1", limit: "20"}, status: 502, body: {error: "BZE Scan unavailable"}});
     await page.goto("/dao/2");
 
-    await expect(page.getByTestId("control-headline")).toHaveText("No admin");
+    await expect(page.getByTestId("control-headline")).toHaveText("Nobody");
     await expect(page.getByTestId("treasury-row")).toContainText("BZE");
     await expect(page.getByTestId("dao-header").getByTestId("scan-retry")).toContainText("Scan is down");
     await expect(page.getByTestId("dao-header").getByTestId("scan-retry")).toContainText("We couldn't reach BZE Scan");
@@ -332,7 +393,7 @@ test("a node on v8.2.x shows the not-supported state", async ({page, network}) =
     await expect(page.getByText("DAOs arrive with the v8.3.0 network upgrade")).toBeVisible();
 });
 
-test("on a phone: voting power first, then who controls it, and no sideways scroll", async ({page}) => {
+test("on a phone: voting power first, then the admin and voters, and no sideways scroll", async ({page}) => {
     await installFakeKeplr(page, WALLET);
     await page.goto("/dao/4");
     await connectWallet(page);

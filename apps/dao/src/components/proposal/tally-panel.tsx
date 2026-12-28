@@ -1,11 +1,10 @@
 'use client';
 
 import type {ReactNode} from 'react';
-import {DAO_RULE_NAMES} from '@bze/bze-ui-kit';
 import {Box, chakra, Flex, SimpleGrid} from '@chakra-ui/react';
 import {tallyView, type TallyBar} from '@/lib/proposal-tally';
 import type {ProposalModel} from '@/lib/proposal-model';
-import {membersCount} from '@/lib/proposal-view';
+import {barLabel, barNeed, membersCount} from '@/lib/proposal-view';
 import {Caption, Card, Note, OPTION_COLOR, Pill, Swatch} from './ui';
 
 interface Props {
@@ -13,44 +12,23 @@ interface Props {
     formatWeight: (amount: string) => string;
 }
 
-/** A bar's name on the board: the expedite pair names its whole ("of all members", "of all voting power"). */
-function labelOf(bar: TallyBar, memberList: boolean): string {
-    switch (bar.id) {
-        case 'quorum':
-        case 'expedite-quorum':
-            return DAO_RULE_NAMES.turnout;
-        case 'threshold':
-            return DAO_RULE_NAMES.yes;
-        case 'expedite-yes':
-            return memberList ? 'Yes of all members' : 'Yes of all voting power';
-    }
-}
+/** The captions of an expedited proposal's two groups. */
+const EARLY = 'To settle early';
+const AT_END = 'At the end of voting';
 
 /** What the bar has reached: a share, or on a member list "2 of 5" for the bars counted against every member. */
 function valueOf(bar: TallyBar, memberList: boolean): string {
     return memberList && bar.id !== 'threshold' ? `${bar.part} of ${bar.whole}` : bar.achieved;
 }
 
-/** The line under the meter: what it needs, and of what. */
-function needOf(bar: TallyBar, memberList: boolean, denominator: string): string {
-    const need = `Needs ${bar.comparison} ${bar.required}`;
-    switch (bar.id) {
-        case 'threshold':
-            return `${need} of yes + no`;
-        case 'quorum':
-            return memberList ? `${need} of members` : `${need} of ${denominator}`;
-        case 'expedite-quorum':
-            return need;
-        case 'expedite-yes':
-            return memberList ? `${need}, so ${bar.needed} of ${bar.whole}` : `${need} of ${denominator}`;
-    }
-}
-
-/** `verdict` false (a cancelled proposal): the value only, no Met / Not met. */
-const Meter = ({bar, memberList, denominator, open, verdict}: {bar: TallyBar; memberList: boolean; denominator: string; open: boolean; verdict: boolean}) => {
-    const label = labelOf(bar, memberList);
+/**
+ * `verdict` false (a cancelled proposal): the value only, no Met / Not met. `group` is the caption the bar is under,
+ * read out before its name since both groups have a Turnout and a Yes.
+ */
+const Meter = ({bar, group, memberList, denominator, open, verdict}: {bar: TallyBar; group?: string; memberList: boolean; denominator: string; open: boolean; verdict: boolean}) => {
+    const label = barLabel(bar);
     const value = valueOf(bar, memberList);
-    const need = needOf(bar, memberList, denominator);
+    const need = barNeed(bar, memberList, denominator);
     return (
         <Flex direction="column" gap="8px" data-testid={`bar-${bar.id}`} data-met={bar.met}>
             <Flex justify="space-between" gap="12px" fontSize="14px">
@@ -64,7 +42,7 @@ const Meter = ({bar, memberList, denominator, open, verdict}: {bar: TallyBar; me
                     )}
                 </Flex>
             </Flex>
-            <Box position="relative" h="10px" borderRadius="999px" bg="hg.inset" overflow="visible" role="img" aria-label={`${label}: ${value}, ${need.charAt(0).toLowerCase()}${need.slice(1)}`}>
+            <Box position="relative" h="10px" borderRadius="999px" bg="hg.inset" overflow="visible" role="img" aria-label={`${group ? `${group}, ` : ''}${label}: ${value}, ${need.charAt(0).toLowerCase()}${need.slice(1)}`}>
                 <Box position="absolute" left="0" top="0" bottom="0" w={`${bar.widthHundredths / 100}%`} borderRadius="999px" bgImage="app" />
                 <Box position="absolute" top="-5px" w="2px" h="20px" borderRadius="2px" bg="fg" left={`${bar.markerHundredths / 100}%`} />
             </Box>
@@ -92,9 +70,7 @@ export const TallyPanel = ({model, formatWeight}: Props) => {
     const open = model.status === 'VOTING';
     const verdict = model.status !== 'CANCELLED';
     const denominator = tally ? (memberList ? membersCount(tally.denominator) : formatWeight(tally.denominator)) : '';
-    // "against all 5 members", but "against the 1 member"
-    const againstAll = memberList && tally?.denominator === '1' ? `the ${denominator}` : `all ${denominator}`;
-    const meter = (bar: TallyBar) => <Meter key={bar.id} bar={bar} memberList={memberList} denominator={denominator} open={open} verdict={verdict} />;
+    const meter = (bar: TallyBar, group?: string) => <Meter key={bar.id} bar={bar} group={group} memberList={memberList} denominator={denominator} open={open} verdict={verdict} />;
     const regular = view?.bars.filter((b) => b.id === 'quorum' || b.id === 'threshold') ?? [];
     // the board leads the expedite pair with the yes bar
     const fast = (['expedite-yes', 'expedite-quorum'] as const).map((id) => view?.bars.find((b) => b.id === id)).filter((b): b is TallyBar => !!b);
@@ -129,24 +105,23 @@ export const TallyPanel = ({model, formatWeight}: Props) => {
             {tally && !view && <chakra.p m="0" fontSize="14px" color="fg.muted" data-testid="bars-missing">The voting rules pinned at submission are not known, so the bars cannot be drawn.</chakra.p>}
             {view && model.expedited && fast.length > 0 && (
                 <>
-                    <Group caption={`To settle early (expedite bars, against ${againstAll})`}>{fast.map(meter)}</Group>
-                    <Group caption="At the end of voting (regular bars)">{regular.map(meter)}</Group>
+                    <Group caption={EARLY}>{fast.map((b) => meter(b, EARLY))}</Group>
+                    <Group caption={AT_END}>{regular.map((b) => meter(b, AT_END))}</Group>
                 </>
             )}
-            {view && !model.expedited && <Group>{regular.map(meter)}</Group>}
+            {view && !model.expedited && <Group>{regular.map((b) => meter(b))}</Group>}
             {view && tally && (
                 <Note tone={!verdict ? 'neutral' : view.passesRegular ? 'success' : 'warning'}>
-                    {verdict && (
+                    {verdict ? (
                         <span data-testid="tally-verdict">
                             {!open
-                                ? view.passesRegular ? 'The tally meets the regular bars.' : 'The tally does not meet the regular bars.'
+                                ? view.passesRegular ? 'The tally passes.' : 'The tally does not pass.'
                                 : model.votingEnded
                                     // settling checks exactly these regular bars
                                     ? <>{"When it's settled, this proposal will "}<strong>{view.passesRegular ? 'pass' : 'not pass'}</strong>.</>
                                     : <>If voting ended now, this proposal would <strong>{view.passesRegular ? 'pass' : 'not pass'}</strong>.</>}
                         </span>
-                    )}
-                    {`${verdict ? ' ' : ''}Counted against ${denominator}, the voting power when it was submitted, and the rules it started with.`}
+                    ) : `Counted against ${denominator}, as of submission.`}
                 </Note>
             )}
         </Card>

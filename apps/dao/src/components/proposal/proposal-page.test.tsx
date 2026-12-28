@@ -121,7 +121,7 @@ describe("ProposalPage", () => {
     it("tells a staker which stake does not count, because it was added after the proposal started", async () => {
         wallet.address = ME;
         renderPage(deps());
-        expect(await screen.findByTestId("not-counted")).toHaveTextContent(/^Your 12(\.0+)? BZE in Staking reward 17 doesn't count here: it was added after this proposal started\.$/);
+        expect(await screen.findByTestId("not-counted")).toHaveTextContent(/^Your 12(\.0+)? BZE in Simple reward #17 doesn't count here: it was added after this proposal started\.$/);
     });
 
     it("after a top-up the stake held before still counts and only the added part is explained", async () => {
@@ -131,7 +131,7 @@ describe("ProposalPage", () => {
             getVotingPower: vi.fn(async () => ({current: "12500000", proposals: [{proposal_id: "7", eligible_weight: "12000000", shares: [{source: "sr/000000000017", amount: "12000000"}]}]})),
         }));
         expect(await screen.findByTestId("vote-weight-note")).toHaveTextContent(/Your vote counts for\s*12/);
-        expect(screen.getByTestId("not-counted")).toHaveTextContent(/^Your 0\.50* BZE in Staking reward 17 doesn't count here: it was added after this proposal started\.$/);
+        expect(screen.getByTestId("not-counted")).toHaveTextContent(/^Your 0\.50* BZE in Simple reward #17 doesn't count here: it was added after this proposal started\.$/);
     });
 
     it("says nothing about it when the stake joined before the proposal", async () => {

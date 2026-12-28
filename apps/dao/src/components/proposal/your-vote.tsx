@@ -79,7 +79,7 @@ export const YourVoteCard = ({actions, model, mine, formatWeight, onConnect}: Pr
     const ballot = mine.data?.ballot ?? null;
     const memberList = model.daoType === 'DAO_TYPE_STATIC_LIST';
 
-    const notCountedLines = notCounted.map((n) => <Small key={n.source} testId="not-counted">{notCountedLine(formatWeight(n.amount), sourceLabel(n.source))}</Small>);
+    const notCountedLines = notCounted.map((n) => <Small key={n.source} testId="not-counted">{notCountedLine(formatWeight(n.amount), n.source)}</Small>);
     const ledger = wallet && <Small testId="ledger-note">{LEDGER_NOTE}</Small>;
     const cancel = view.cancel && (
         <chakra.button type="button" alignSelf="flex-start" fontSize="13px" fontWeight="600" color="hg.danger.text" cursor="pointer" disabled={!view.cancel.enabled || locked} _disabled={{opacity: 0.5, cursor: 'not-allowed'}} onClick={() => actions.open({kind: 'cancel'})} data-testid="cancel-button">
@@ -88,7 +88,7 @@ export const YourVoteCard = ({actions, model, mine, formatWeight, onConnect}: Pr
     );
     const ballotRows = ballot && (
         <Rows
-            labelWidth="1fr"
+            columns="minmax(0, 1fr) auto"
             size="13px"
             py="5px"
             rows={[

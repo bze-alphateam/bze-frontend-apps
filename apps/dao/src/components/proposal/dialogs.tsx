@@ -3,13 +3,13 @@
 import {useState, type ReactNode} from 'react';
 import {Button, chakra, CloseButton, Dialog, Flex, Portal} from '@chakra-ui/react';
 import {LuCheck, LuRotateCw} from 'react-icons/lu';
-import {DAO_RULE_NAMES, hgVariant, Notice, type DaoCoin} from '@bze/bze-ui-kit';
+import {hgVariant, Notice, type DaoCoin} from '@bze/bze-ui-kit';
 import type {AsyncValue} from '@/hooks/useAsync';
 import {cancelNotice, VOTE_CHOICES, type VoteChoice} from '@/lib/proposal-actions';
 import {optionLabel, type MyVote} from '@/lib/proposal-loader';
 import type {ProposalModel} from '@/lib/proposal-model';
-import {tallyView} from '@/lib/proposal-tally';
-import {deadlineOf, dayOf, membersCount, tallyWithYes} from '@/lib/proposal-view';
+import {tallyView, type TallyBar} from '@/lib/proposal-tally';
+import {barLabel, barNeed, deadlineOf, dayOf, membersCount, tallyWithYes} from '@/lib/proposal-view';
 import type {TreasuryWarnings} from '@/lib/treasury-check';
 import type {ProposalActions} from './actions-slot';
 import {SettleButton} from './state-card';
@@ -133,7 +133,8 @@ const VoteSettleForm = ({actions, model, mine, formatWeight, effects, warnings}:
     const bars = tallyView(model.config, after, true)?.bars ?? [];
     const yes = bars.find((b) => b.id === 'expedite-yes');
     const turnout = bars.find((b) => b.id === 'expedite-quorum');
-    const tick = (met: boolean) => (met ? ' ✓' : '');
+    const denominator = after ? (memberList ? membersCount(after.denominator) : formatWeight(after.denominator)) : '';
+    const need = (bar: TallyBar) => `· ${barNeed(bar, memberList, denominator)}${bar.met ? ' ✓' : ''}`;
 
     return (
         <Flex direction="column" gap="16px" data-testid="vote-and-settle-dialog">
@@ -145,8 +146,8 @@ const VoteSettleForm = ({actions, model, mine, formatWeight, effects, warnings}:
                         size="13px"
                         py="6px"
                         rows={[
-                            {label: memberList ? 'Yes of all members' : 'Yes of all voting power', value: <>{yes.achieved} <chakra.span color="hg.success.text">{`· needs more than ${yes.required}${tick(yes.met)}`}</chakra.span></>},
-                            {label: DAO_RULE_NAMES.turnout, value: <>{turnout.achieved} <chakra.span color="hg.success.text">{`· needs ${turnout.required}${tick(turnout.met)}`}</chakra.span></>},
+                            {label: barLabel(yes), value: <>{yes.achieved} <chakra.span color="hg.success.text">{need(yes)}</chakra.span></>},
+                            {label: barLabel(turnout), value: <>{turnout.achieved} <chakra.span color="hg.success.text">{need(turnout)}</chakra.span></>},
                         ]}
                     />
                 </Flex>

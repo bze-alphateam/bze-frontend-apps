@@ -46,7 +46,7 @@ describe("actionPhrase", () => {
     it("members, rules, voters and raw messages", () => {
         expect(actionPhrase({type: "update_members", add: [ADDRESS], remove: ["bze1a", "bze1b"]}, ctx)).toBe("add bze1gr…0a77k and remove 2 members");
         expect(actionPhrase({type: "update_config", changes: [{field: "a", label: "A", before: "1", after: "2"}], unchanged: false} as MsgAction, ctx)).toBe("change 1 voting rule");
-        expect(actionPhrase({type: "update_electorate", srIds: ["1"], drDenom: ""}, ctx)).toBe("change its voters");
+        expect(actionPhrase({type: "update_electorate", srIds: ["1"], drDenom: "", drToken: ""}, ctx)).toBe("change its voters");
         expect(actionPhrase({type: "other", typeUrl: "/x.MsgY", title: "MsgY", json: "{}"}, ctx)).toBe('send "MsgY"');
     });
 });
