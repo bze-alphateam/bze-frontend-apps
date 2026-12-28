@@ -85,7 +85,7 @@ function renderConsole(dao: Dao, over: {wallet?: string | null; relations?: Rela
 
 const landed = () => txMock.mockImplementation(async (_msgs, o) => { o.onBroadcast("H1"); o.onSuccess({height: 5, txhash: "H1", code: 0}); return true; });
 const administered = full({admin: WALLET});
-const LEDGER = "DAO transactions are signed in direct mode, which a Ledger can't approve yet. Use a software wallet.";
+const LEDGER = "Ledger isn't supported yet. Use a software wallet.";
 
 beforeEach(() => {
     txMock.mockReset();

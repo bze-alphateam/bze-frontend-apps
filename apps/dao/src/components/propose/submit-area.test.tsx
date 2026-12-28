@@ -12,26 +12,25 @@ vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
 }));
 
 const ROWS: CostRow[] = [
-    {label: "Deposit", text: "9 BZE, held while voting", short: "9 BZE"},
-    {label: "Back to you", text: "Only if it passes; otherwise it is burned", short: "Only if it passes"},
-    {label: "Cost", text: "None", short: "None"},
+    {label: "Deposit", value: "9 BZE", detail: "Refunded only if it passes · else burned"},
+    {label: "Cost", value: "5 BZE", detail: "To the DAO's treasury"},
 ];
 
-const area = (over: {status?: ProposerStatus | null; wallet?: string | null; requirements?: Requirement[]; slots?: string | null; stakeHref?: string | null; stakeTicker?: string | null; rows?: CostRow[]} = {}) => render(
+const area = (over: {status?: ProposerStatus | null; wallet?: string | null; requirements?: Requirement[]; slots?: {open: number; max: number} | null; stakeHref?: string | null; stakeTicker?: string | null; rows?: CostRow[]} = {}) => render(
     <ChakraProvider value={defaultSystem}>
         <SubmitArea
             dao={DAO}
             wallet={over.wallet === undefined ? "bze1me" : over.wallet}
-            status={over.status === undefined ? {kind: "allowed", reason: "You can propose: you're a member of this DAO."} : over.status}
+            status={over.status === undefined ? {kind: "allowed"} : over.status}
             ready
             short={false}
             problem={undefined}
             state={{phase: "idle"}}
             rows={over.rows ?? ROWS}
-            requirements={over.requirements ?? [{denom: "ubze", needed: "9", balance: "12", short: false}]}
+            requirements={over.requirements ?? [{denom: "ubze", needed: "9", balance: "12", short: false, missing: null}]}
             balancesKnown
             formatCoin={(c) => `${c.amount} BZE`}
-            slots={over.slots === undefined ? "2 of 10 proposal slots are in use." : over.slots}
+            slots={over.slots === undefined ? {open: 2, max: 10} : over.slots}
             stakeHref={over.stakeHref ?? null}
             stakeTicker={over.stakeTicker ?? null}
             onSubmit={() => {}}
@@ -42,28 +41,40 @@ const area = (over: {status?: ProposerStatus | null; wallet?: string | null; req
 );
 
 describe("Before you submit", () => {
-    it("lists the deposit, what comes back, the cost and what the wallet holds, then the slots and the button", () => {
+    it("lists the deposit, the cost, what the wallet holds and the open proposals, then the button", () => {
         area();
-        const panel = screen.getByTestId("submit-panel");
-        expect(panel).toHaveTextContent("Before you submit");
-        expect(screen.getByTestId("proposer-note")).toHaveTextContent("You can propose: you're a member of this DAO.");
-        expect(within(screen.getByTestId("cost-deposit")).getByTestId("cost-full")).toHaveTextContent(/^9 BZE, held while voting$/);
-        expect(within(screen.getByTestId("cost-back")).getByTestId("cost-full")).toHaveTextContent("Only if it passes; otherwise it is burned");
-        expect(within(screen.getByTestId("cost-cost")).getByTestId("cost-full")).toHaveTextContent(/^None$/);
-        // the phone's short values (board I5)
-        expect(within(screen.getByTestId("cost-deposit")).getByTestId("cost-short")).toHaveTextContent(/^9 BZE$/);
-        expect(within(screen.getByTestId("cost-back")).getByTestId("cost-short")).toHaveTextContent(/^Only if it passes$/);
+        expect(screen.getByTestId("submit-panel")).toHaveTextContent("Before you submit");
+        const deposit = within(screen.getByTestId("cost-deposit"));
+        expect(deposit.getByTestId("cost-value").textContent).toBe("9 BZE");
+        expect(deposit.getByTestId("cost-detail").textContent).toBe("Refunded only if it passes · else burned");
+        const cost = within(screen.getByTestId("cost-cost"));
+        expect(cost.getByTestId("cost-value").textContent).toBe("5 BZE");
+        expect(cost.getByTestId("cost-detail").textContent).toBe("To the DAO's treasury");
         expect(screen.getByTestId("cost-balance")).toHaveTextContent("You hold12 BZE ✓");
-        expect(screen.getByTestId("proposal-slots")).toHaveTextContent("2 of 10 proposal slots are in use.");
+        expect(screen.getByTestId("proposal-slots").textContent).toBe("Open proposals2 of 10");
+        expect(screen.getByTestId("submit-panel")).not.toHaveTextContent(/Back to you|never swapped|network fee/);
         expect(screen.getByTestId("submit-proposal")).not.toBeDisabled();
     });
 
-    it("a balance below the need says how much is needed", () => {
-        area({requirements: [{denom: "ubze", needed: "14", balance: "12", short: true}]});
-        expect(screen.getByTestId("cost-balance")).toHaveTextContent("12 BZE · not enough, you need 14 BZE");
+    it("no deposit, no cost: None, with nothing beneath", () => {
+        area({rows: [{label: "Deposit", value: "None"}, {label: "Cost", value: "None"}]});
+        expect(screen.getByTestId("cost-deposit").textContent).toBe("DepositNone");
+        expect(screen.getByTestId("cost-cost").textContent).toBe("CostNone");
+        expect(screen.queryByTestId("cost-detail")).toBeNull();
     });
 
-    it("no slots line while the open proposals are unknown", () => {
+    it.each<ProposerStatus>([{kind: "allowed"}, {kind: "maybe"}, {kind: "unknown"}])("a wallet that is not blocked ($kind) gets the button and no note", (status) => {
+        area({status});
+        expect(screen.getByTestId("submit-proposal")).toBeInTheDocument();
+        expect(within(screen.getByTestId("submit-panel")).queryByRole("note")).toBeNull();
+    });
+
+    it("a balance below the need names what is missing", () => {
+        area({requirements: [{denom: "ubze", needed: "14", balance: "12", short: true, missing: "2"}]});
+        expect(screen.getByTestId("cost-balance").textContent).toBe("You hold12 BZE · 2 BZE missing");
+    });
+
+    it("no Open proposals row while the open proposals are unknown", () => {
         area({slots: null});
         expect(screen.queryByTestId("proposal-slots")).toBeNull();
     });
@@ -72,7 +83,8 @@ describe("Before you submit", () => {
         area({status: {kind: "not-a-voter", cause: "not-member", message: "Proposals here are for members. Ask a member to propose adding you."}});
         const gate = screen.getByTestId("gate-not-a-voter");
         expect(gate).toHaveTextContent("Only members can propose");
-        expect(gate).toHaveTextContent("Ask a member to propose adding you.");
+        expect(gate).toHaveTextContent(/Ask a member to propose adding you\.$/);
+        expect(gate).not.toHaveTextContent("Proposals here are for members.");
         expect(within(gate).queryAllByRole("link")).toHaveLength(0);
         expect(screen.queryByTestId("submit-proposal")).toBeNull();
     });
@@ -81,25 +93,24 @@ describe("Before you submit", () => {
         area({status: {kind: "not-a-voter", cause: "no-stake", message: "Proposals here are for stakers."}, stakeHref: "https://dex.test/staking/details?id=simple%3A17", stakeTicker: "HONEY"});
         const gate = screen.getByTestId("gate-not-a-voter");
         expect(gate).toHaveTextContent("Only stakers can propose");
-        expect(gate).toHaveTextContent("Proposals here are for stakers. Stake HONEY in one of its rewards on the DEX; you can propose from the next block on.");
+        expect(gate).toHaveTextContent("Stake HONEY in one of its rewards on the DEX, then propose from the next block on.");
+        expect(gate).not.toHaveTextContent("Proposals here are for stakers.");
         expect(within(gate).getByTestId("stake-on-dex")).toHaveAttribute("href", "https://dex.test/staking/details?id=simple%3A17");
     });
 
     it("no voters and every slot in use are warnings with their titles", () => {
         const none = area({status: {kind: "blocked", cause: "no-voters", message: "This DAO has nobody who can vote yet."}});
-        expect(screen.getByTestId("gate-blocked")).toHaveTextContent("Nobody can vote here yet");
+        expect(screen.getByTestId("gate-blocked").textContent).toBe("Nobody can vote here yetIts admin has to set up its voters first.");
         none.unmount();
         area({status: {kind: "blocked", cause: "full", message: "10 of 10 proposal slots are in use. Wait for one to be settled."}});
-        expect(screen.getByTestId("gate-blocked")).toHaveTextContent("Every proposal slot is in use");
-        expect(screen.getByTestId("gate-blocked")).toHaveTextContent("Wait for one to be settled.");
+        expect(screen.getByTestId("gate-blocked").textContent).toBe("Every proposal slot is in useWait for one to be settled.");
         expect(screen.queryByTestId("submit-proposal")).toBeNull();
     });
 
-    it("keeps its sentence about the chain's check, then the app's one Ledger note", () => {
+    it("the closing line is only the short Ledger note", () => {
         area();
-        const note = screen.getByText(/^Before anything is signed/);
-        expect(note.textContent).toBe("Before anything is signed, the chain checks the proposal: if it would be refused, you see why and nothing is sent. DAO transactions are signed in direct mode, which a Ledger can't approve yet. Use a software wallet.");
-        expect(screen.queryByText(/Ledger devices/)).toBeNull();
+        expect(screen.getByTestId("ledger-note").textContent).toBe("Ledger isn't supported yet. Use a software wallet.");
+        expect(screen.getByTestId("submit-panel")).not.toHaveTextContent(/Before anything is signed|direct mode/);
     });
 
     it("without a wallet asks to connect one", () => {
