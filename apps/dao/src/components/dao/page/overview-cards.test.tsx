@@ -205,6 +205,16 @@ describe("Who votes", () => {
         expect(screen.getByTestId("voters-panel")).toHaveTextContent("could not be read");
         fireEvent.click(within(screen.getByTestId("voters-panel")).getByTestId("rules-toggle"));
         expect(screen.getByTestId("rule-expedite-earliest")).toHaveTextContent("12 hours after submission");
+        expect(screen.queryByTestId("rules-note")).toBeNull();
+    });
+
+    it("an expedited vote that can never settle early shows one line instead of its bars", () => {
+        const dao = pageDao({type: "DAO_TYPE_STAKE", members: []});
+        // 6 hours of voting, 12 hours before an early settle
+        wrap(<VotersPanel dao={{...dao, config: {...dao.config, allow_expedite: true, expedited_period: "21600s"}}} params={params} sources={{ok: true, value: []}} nameOf={() => undefined} />);
+        fireEvent.click(screen.getByTestId("rules-toggle"));
+        expect(screen.getByTestId("rules-section-expedited")).toHaveTextContent(/^ExpeditedAllowedYesVoting time6 hoursCan't settle early: the normal turnout and yes apply$/);
+        expect(screen.queryByTestId("rules-caption")).toBeNull();
     });
 });
 

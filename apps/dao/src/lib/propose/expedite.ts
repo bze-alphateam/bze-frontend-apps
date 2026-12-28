@@ -1,5 +1,5 @@
 import type {Dao} from '@bze/bze-ui-kit';
-import {canSettleEarly, secondsOf, SETTLES_EARLY_WHEN} from '../dao-rules';
+import {canSettleEarly, CANT_SETTLE_EARLY, secondsOf, SETTLES_EARLY_WHEN} from '../dao-rules';
 import {formatDuration, formatRatio} from '../format';
 
 export interface ExpeditedLine {
@@ -21,7 +21,7 @@ export function expeditedLines(dao: Pick<Dao, 'type' | 'config'>, minExpediteDel
     const lines: ExpeditedLine[] = seconds === null ? [] : [{text: `Voting time: ${formatDuration(seconds)}`}];
 
     if (!canSettleEarly(dao.type, c, minExpediteDelay)) {
-        return [...lines, {text: "Can't settle early: the normal turnout and yes apply"}];
+        return [...lines, {text: CANT_SETTLE_EARLY}];
     }
 
     lines.push(

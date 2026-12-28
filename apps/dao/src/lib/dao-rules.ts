@@ -17,6 +17,8 @@ export interface RulesSection {
     /** The caption above the rows; the first section has none. */
     title: string | null;
     rows: RuleRow[];
+    /** One line under the rows. */
+    note?: string;
 }
 
 export interface RulesView {
@@ -35,6 +37,9 @@ export function secondsOf(duration: string): number | null {
 
 /** Above the expedited bars: they only decide whether a vote settles early. At the end of its voting time the normal bars apply. */
 export const SETTLES_EARLY_WHEN = 'Settles early when';
+
+/** Instead of the expedited bars when `canSettleEarly` says no. */
+export const CANT_SETTLE_EARLY = "Can't settle early: the normal turnout and yes apply";
 
 /**
  * Whether an expedited vote can settle before its voting time ends. A stake DAO's can't during its first
@@ -71,11 +76,13 @@ export function describeRules(
     ];
 
     const expedited: RuleRow[] = [{id: 'expedited', label: 'Allowed', value: config.allow_expedite ? 'Yes' : 'No'}];
+    const early = canSettleEarly(type, config, params?.min_expedite_delay ?? null);
     if (config.allow_expedite) {
-        const early = canSettleEarly(type, config, params?.min_expedite_delay ?? null);
+        expedited.push({id: 'expedited-period', label: DAO_RULE_NAMES.votingTime, value: durationText(config.expedited_period)});
+    }
+    if (config.allow_expedite && early) {
         expedited.push(
-            {id: 'expedited-period', label: DAO_RULE_NAMES.votingTime, value: durationText(config.expedited_period)},
-            {id: 'expedite-quorum', label: DAO_RULE_NAMES.turnout, value: formatRatio(config.expedite_quorum), ...(early ? {caption: SETTLES_EARLY_WHEN} : {})},
+            {id: 'expedite-quorum', label: DAO_RULE_NAMES.turnout, value: formatRatio(config.expedite_quorum), caption: SETTLES_EARLY_WHEN},
             {id: 'expedite-threshold', label: DAO_RULE_NAMES.yes, value: `More than ${formatRatio(config.expedite_threshold)} of all ${stake ? 'voting power' : 'members'}`},
         );
         // only a stake DAO waits before an early settle
@@ -102,7 +109,7 @@ export function describeRules(
     return {
         sections: [
             {id: 'voting', title: null, rows: voting},
-            {id: 'expedited', title: 'Expedited', rows: expedited},
+            {id: 'expedited', title: 'Expedited', rows: expedited, ...(config.allow_expedite && !early ? {note: CANT_SETTLE_EARLY} : {})},
             {id: 'proposals', title: 'Proposals', rows: proposals},
         ],
     };

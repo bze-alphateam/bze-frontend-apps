@@ -58,9 +58,21 @@ describe("describeRules", () => {
             expect(captions(describeRules("DAO_TYPE_STAKE", c, null, fmt))).toEqual([["expedite-quorum", "Settles early when"]]);
         });
 
-        it("not when a stake DAO's vote ends before it may settle early, nor when expedited is not allowed", () => {
-            expect(captions(describeRules("DAO_TYPE_STAKE", c, PARAMS, fmt))).toEqual([]);
-            expect(captions(describeRules("DAO_TYPE_STATIC_LIST", config(), PARAMS, fmt))).toEqual([]);
+        const notes = (rules: Rules) => rules.sections.flatMap((s) => (s.note ? [[s.id, s.note]] : []));
+
+        it("a stake DAO's vote that ends before it may settle early: one line in place of the bars and the earliest settle", () => {
+            const never = describeRules("DAO_TYPE_STAKE", c, PARAMS, fmt);
+            expect(rowsOf(never, "expedited")).toEqual([["Allowed", "Yes"], ["Voting time", "6 hours"]]);
+            expect(captions(never)).toEqual([]);
+            expect(notes(never)).toEqual([["expedited", "Can't settle early: the normal turnout and yes apply"]]);
+        });
+
+        it("no such line when it can settle early, or when expedited is not allowed", () => {
+            expect(notes(describeRules("DAO_TYPE_STATIC_LIST", c, PARAMS, fmt))).toEqual([]);
+            expect(notes(describeRules("DAO_TYPE_STAKE", c, {min_expedite_delay: "21600s"}, fmt))).toEqual([]);
+            const off = describeRules("DAO_TYPE_STAKE", config(), PARAMS, fmt);
+            expect(captions(off)).toEqual([]);
+            expect(notes(off)).toEqual([]);
         });
     });
 

@@ -147,6 +147,7 @@ export const RulesRows = ({dao, params}: {dao: Pick<Dao, 'type' | 'config'>; par
                             <Dl wide rows={group.rows.map((row) => ({key: row.id, label: row.label, value: row.value, testId: `rule-${row.id}`}))} />
                         </Fragment>
                     ))}
+                    {section.note && <chakra.span pt="8px" fontSize={{base: '13px', md: '14px'}} lineHeight="1.5" color="fg.muted" borderTopWidth="1px" borderColor="hg.divider" data-testid="rules-note">{section.note}</chakra.span>}
                 </Flex>
             ))}
         </Flex>
