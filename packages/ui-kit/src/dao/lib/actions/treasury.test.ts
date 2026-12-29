@@ -41,6 +41,7 @@ describe("a list that burns more than its other actions leave", () => {
     it("a payment and a burn too, in either order", () => {
         expect(errors([pay("600"), burn("600")])).toEqual([undefined, OVER]);
         expect(errors([burn("600"), pay("600")])).toEqual([undefined, OVER]);
+        expect(errors([pay("1200"), burn("100")])).toEqual(["This takes more ALPHA than the treasury holds.", undefined]);
     });
 
     it("keeps the proposal and the admin's run from being ready", () => {

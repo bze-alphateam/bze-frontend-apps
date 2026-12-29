@@ -41,6 +41,6 @@ export function composeActions(
     for (const draft of drafts) composed.push(compose(draft, contextAfter(composed.flatMap((c) => (c.msg ? [c.msg] : [])), ctx)));
     const over = firstOverspend(composed.map((c) => c.msg), ctx);
     if (!over) return composed;
-    const error = `Together with the actions before it, this takes more ${ctx.ticker(over.denom)} than the treasury holds.`;
+    const error = `${over.index === 0 ? 'This' : 'Together with the actions before it, this'} takes more ${ctx.ticker(over.denom)} than the treasury holds.`;
     return composed.map((c, i) => (i === over.index ? {key: c.key, warnings: [], error} : c));
 }
