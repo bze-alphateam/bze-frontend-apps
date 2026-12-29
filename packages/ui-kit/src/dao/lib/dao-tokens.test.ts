@@ -1,7 +1,7 @@
 import BigNumber from "bignumber.js";
 import {describe, expect, it, vi} from "vitest";
 import {ALPHA, DAO_ADDRESS, OTHER, THIRD, tokenWith} from "../test/composer-fixtures";
-import {loadAdminTokens, loadTokenAuthorities, type TokenAdminChain} from "./dao-tokens";
+import {loadAdminTokens, loadTokenAuthorities, rememberAuthorities, type TokenAdminChain, type TokenAuthority} from "./dao-tokens";
 
 const FEES = {communityPool: "", transferFee: new BigNumber("0.01"), gasSurcharge: new BigNumber(0)};
 const BETA = `factory/${OTHER}/beta`;
@@ -59,5 +59,43 @@ describe("loadAdminTokens", () => {
     it("a renounced token is nobody's, not even an empty account's", async () => {
         const c = chain();
         await expect(loadAdminTokens(c, await loadTokenAuthorities(c), [""])).resolves.toEqual([]);
+    });
+});
+
+describe("rememberAuthorities", () => {
+    const list = (admin: string): TokenAuthority[] => [{denom: ALPHA, admin, mintable: true, metadata: metadataOf(ALPHA)}];
+
+    it("reads once a minute, and shares a read under way", async () => {
+        let now = 0;
+        const read = vi.fn(async () => list(DAO_ADDRESS));
+        const kept = rememberAuthorities(read, () => now);
+        await Promise.all([kept.load(), kept.load()]);
+        now = 59_999;
+        await expect(kept.load()).resolves.toEqual(list(DAO_ADDRESS));
+        expect(read).toHaveBeenCalledTimes(1);
+        now = 60_000;
+        await kept.load();
+        expect(read).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not keep a failure", async () => {
+        const read = vi.fn<() => Promise<TokenAuthority[]>>().mockRejectedValueOnce(new Error("HTTP 500")).mockResolvedValue(list(DAO_ADDRESS));
+        const kept = rememberAuthorities(read, () => 0);
+        await expect(kept.load()).rejects.toThrow("HTTP 500");
+        await expect(kept.load()).resolves.toHaveLength(1);
+    });
+
+    it("forgets when told to, also what a read under way will answer", async () => {
+        const answers: ((tokens: TokenAuthority[]) => void)[] = [];
+        const kept = rememberAuthorities(() => new Promise((resolve) => { answers.push(resolve); }), () => 0);
+        const before = kept.load();
+        kept.invalidate();
+        const after = kept.load();
+        answers[1](list(OTHER));
+        await after;
+        answers[0](list(DAO_ADDRESS));
+        await before;
+        await expect(kept.load()).resolves.toEqual(list(OTHER));
+        expect(answers).toHaveLength(2);
     });
 });

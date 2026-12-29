@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {truncateDenom} from "../../utils/denom";
 import type {DaoCoin, DaoProposalMessage} from "../../types/dao";
-import {daoIdsOf, type MsgAction, configValueText, describeMessage, describeMessages, MAX_NESTING, subDaoSummary, titleOfType, type DescribeContext} from "./proposal-describe";
+import {daoIdsOf, metadataDenomsOf, type MsgAction, configValueText, describeMessage, describeMessages, MAX_NESTING, subDaoSummary, titleOfType, type DescribeContext} from "./proposal-describe";
 import {CONFIG} from "../test/proposal-fixtures";
 
 const fmt = (c: DaoCoin) => `${Number(c.amount) / 1e6} ${c.denom === "ubze" ? "BZE" : c.denom}`;
@@ -239,6 +239,26 @@ describe("describeMessage: the tokenfactory messages a token's admin signs", () 
             type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Honey", symbol: "HONEY", description: "Sweet", uri: "https://example.org/honey.png",
         });
         expect(describeMessage(msg("/bze.tokenfactory.MsgSetDenomMetadata", {creator: "bze1dao"}), tickers)).toMatchObject({type: "other"});
+    });
+
+    it("a metadata change says it is the texts only when nothing else differs from what the token has now", () => {
+        const now = {base: HONEY, display: "honey", name: "Honey", symbol: "HONEY", description: "", uri: "", uri_hash: "", denom_units: [{denom: HONEY, exponent: 0, aliases: []}, {denom: "honey", exponent: 6, aliases: []}]};
+        const read = (metadata: Record<string, unknown>, metadataOf?: DescribeContext["metadataOf"]) =>
+            describeMessage(msg("/bze.tokenfactory.MsgSetDenomMetadata", {creator: "bze1dao", metadata}), {...tickers, metadataOf});
+        const known = () => now;
+        expect(read({...now, name: "Sweet honey"}, known)).toMatchObject({textsOnly: true});
+        // the wallet's JSON leaves defaults out and can be camelCase
+        expect(read({base: HONEY, display: "honey", name: "Sweet", symbol: "HONEY", denomUnits: [{denom: HONEY}, {denom: "honey", exponent: 6}]}, known)).toMatchObject({textsOnly: true});
+        for (const over of [{symbol: "HNY"}, {display: HONEY}, {uri: "ipfs://x"}, {denom_units: [now.denom_units[0], {denom: "honey", exponent: 9, aliases: []}]}]) {
+            expect(read({...now, ...over}, known)).not.toHaveProperty("textsOnly");
+        }
+        for (const unread of [undefined, () => undefined, () => null]) expect(read({...now, name: "Sweet honey"}, unread)).not.toHaveProperty("textsOnly");
+    });
+
+    it("metadataDenomsOf finds the tokens, also inside an admin execute", () => {
+        const change = (base: string) => ({"@type": "/bze.tokenfactory.MsgSetDenomMetadata", creator: "bze1dao", metadata: {base}});
+        const actions = describeMessages([msg(change(HONEY)["@type"], change(HONEY)), msg("/bze.dao.MsgAdminExecute", {dao_id: "9", msgs: [change("factory/bze1x/b"), change(HONEY)]})], tickers);
+        expect(metadataDenomsOf(actions)).toEqual([HONEY, "factory/bze1x/b"]);
     });
 
     it("turning minting off names the token", () => {

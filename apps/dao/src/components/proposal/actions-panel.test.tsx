@@ -108,11 +108,13 @@ describe("ActionsPanel: token messages", () => {
             `Make ${truncateAddress(DESK)} the admin of HONEY`,
             `Mint 500 ${HONEY} to the DAO`,
             `Burn 20 ${HONEY} from the DAO`,
-            "Change HONEY's name and description",
+            "Change HONEY's name / logo / description",
             "Give up the admin of HONEY",
         ]);
         expect(screen.queryByTestId("action-raw")).toBeNull();
+        expect(cards[3]).toHaveTextContent("It replaces the token's whole metadata");
         expect(cards[3]).toHaveTextContent("Name: Honey");
+        expect(cards[3]).toHaveTextContent("Symbol: HONEY");
         expect(cards[3]).toHaveTextContent("URI: https://example.org/h.png");
         expect(cards[4]).toHaveTextContent("Ends minting for good, and every other change");
         expect(JSON.parse(screen.getByTestId("raw-messages-json").textContent ?? "null")).toHaveLength(5);

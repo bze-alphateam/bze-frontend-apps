@@ -159,6 +159,16 @@ describe("the tokens it is the admin of", () => {
         expect((await loadRelations({...deps(), tokens: tokens({authority})}, me)).tokens).toBeNull();
     });
 
+    it("come from the remembered list when there is one; one that fails is unreadable too", async () => {
+        const allMetadata = vi.fn(tokens().allMetadata);
+        const {metadata} = tokenWith();
+        const authorities = {load: vi.fn(async () => [{denom: ALPHA, admin: DAO_ADDRESS, mintable: true, metadata}]), invalidate: vi.fn()};
+        expect((await loadRelations({...deps(), tokens: tokens({allMetadata}), authorities}, me)).tokens).toMatchObject([{denom: ALPHA, supply: "1"}]);
+        expect(allMetadata).not.toHaveBeenCalled();
+        authorities.load.mockRejectedValue(new Error("HTTP 500"));
+        expect((await loadRelations({...deps(), tokens: tokens(), authorities}, me)).tokens).toBeNull();
+    });
+
     it("are absent when no token chain is given", async () => {
         expect(await loadRelations(deps(), me)).not.toHaveProperty("tokens");
     });

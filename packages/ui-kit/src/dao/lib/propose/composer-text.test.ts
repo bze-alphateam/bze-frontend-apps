@@ -73,7 +73,8 @@ describe("the token messages, read back in words (not as raw JSON)", () => {
     const burn: TokenAction = {type: "token_burn", coin: {denom: HONEY, amount: "20"}, from: DAO_ADDRESS, subDao: null};
     const stop: TokenAction = {type: "token_disable_minting", denom: HONEY, token: "HONEY"};
     const fees: TokenAction = {type: "token_set_fees", denom: HONEY, token: "HONEY", fees: {communityPool: "", transferFeePct: "1", gasSurchargePct: "0"}};
-    const metadata: TokenAction = {type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Honey", symbol: "HONEY", description: "", uri: ""};
+    const metadata: TokenAction = {type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Honey", symbol: "HONEY", description: "", uri: "", textsOnly: true};
+    const replaced: TokenAction = {...metadata, textsOnly: undefined};
 
     it("cardDetail names the account, the amount and the token", () => {
         expect(plain(cardDetail(admin, ctx))).toBe(`Make ${truncateAddress(OTHER)} the admin of HONEY`);
@@ -93,6 +94,7 @@ describe("the token messages, read back in words (not as raw JSON)", () => {
         expect(tokenTitle(stop, fmt, who)).toBe("Turn off minting of HONEY for good");
         expect(tokenTitle(fees, fmt, who)).toBe("Change HONEY's fees");
         expect(tokenTitle(metadata, fmt, who)).toBe("Change HONEY's name and description");
+        expect(tokenTitle(replaced, fmt, who)).toBe("Change HONEY's name / logo / description");
     });
 
     it("what a SubDAO runs names the SubDAO, by its account when its name is not known", () => {
@@ -107,6 +109,8 @@ describe("the token messages, read back in words (not as raw JSON)", () => {
         expect(tokenDetail(stop)).toBe("Nobody can mint it again");
         expect(tokenDetail(burn)).toBeNull();
         expect(tokenDetail(metadata)).toBe("Name: Honey");
+        expect(tokenDetail(replaced)).toBe("It replaces the token's whole metadata");
+        expect(tokenDetail(mint, {supply: "210322", decimals: null, fees: null})).toBeNull();
         expect(tokenDetail(mint)).toBeNull();
         expect(tokenDetail(mint, {supply: null, decimals: 0, fees: null})).toBeNull();
         expect(tokenDetail(mint, {supply: "210322", decimals: 0, fees: null})).toBe("Supply 210,322 → 215,322");
