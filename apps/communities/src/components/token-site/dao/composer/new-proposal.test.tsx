@@ -4,7 +4,7 @@ import {render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {WalletState} from "@interchain-kit/core";
 import BigNumber from "bignumber.js";
-import {type Asset, BRANDING_TEMPLATES, type Dao} from "@bze/bze-ui-kit";
+import {type Asset, AssetsContext, type AssetsContextType, BRANDING_TEMPLATES, type Dao, DEFAULT_DENOM_BRANDING} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
 import {ALPHA, ALPHA_ASSET, CREW, daoReads, daoWrapper, type DaoWorld, proposal, ROOT, WALLET} from "@/test-support/dao";
@@ -58,9 +58,20 @@ vi.mock("next/navigation", async (importOriginal) => ({
     useSearchParams: () => new URLSearchParams({denom: ALPHA, ...query}),
 }));
 
+vi.mock("@/components/ui/color-mode", () => ({
+    useColorMode: () => ({colorMode: "dark", setColorMode: vi.fn(), toggleColorMode: vi.fn()}),
+}));
+
+// The wizard of a new SubDAO reads the tokens from the app's own context.
+const assetsContext = {assetsMap: new Map(ASSETS.map((asset) => [asset.denom, asset])), isLoading: false} as unknown as AssetsContextType;
+// The frame has its own tests; the dialogs need its theme.
 vi.mock("../../activity/inner-site", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../activity/inner-site")>()),
-    InnerSite: ({children}: { children: (asset: Asset) => ReactNode }) => <>{children(ALPHA_ASSET)}</>,
+    InnerSite: ({children}: { children: (asset: Asset) => ReactNode }) => (
+        <AssetsContext.Provider value={assetsContext}>
+            <TokenSiteTheme kit={DEFAULT_DENOM_BRANDING}>{children(ALPHA_ASSET)}</TokenSiteTheme>
+        </AssetsContext.Provider>
+    ),
 }));
 
 let root: Dao = ROOT;
@@ -69,6 +80,7 @@ vi.mock("@/hooks/token-site/useTokenDao", async (importOriginal) => ({
     useTokenDao: () => ({tokenDao: {status: "qualifies", dao: root}, isLoading: false, reload: vi.fn()}),
 }));
 
+import {TokenSiteTheme} from "../../kit";
 import {DaoPage} from "../dao-page";
 
 forbidNetwork();

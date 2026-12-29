@@ -32,7 +32,7 @@ describe("the voting-rules action", () => {
         expect(msg.typeUrl).toBe("/bze.dao.MsgUpdateDaoConfig");
         expect(msg.value).toMatchObject({authority: DAO_ADDRESS, daoId: 4n});
         expect(packDaoMsgs([msg])).toHaveLength(1);
-        expect(described(c, edit(c, {quorumPct: "45"})).changes).toEqual([{field: "min_quorum", label: "quorum", before: "40%", after: "45%"}]);
+        expect(described(c, edit(c, {quorumPct: "45"})).changes).toEqual([{field: "min_quorum", label: "turnout", before: "40%", after: "45%"}]);
     });
 
     it("shows every changed field before and after", () => {

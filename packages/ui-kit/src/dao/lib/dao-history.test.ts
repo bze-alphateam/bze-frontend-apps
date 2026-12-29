@@ -61,6 +61,11 @@ describe("describeDaoEvent", () => {
         expect(e).toMatchObject({title: "Rules changed", details: ["Changed: turnout, voting time, some new field"], icon: "rules"});
     });
 
+    it("keeps the capital of the Yes rules, so a changed rule never reads as an answer", () => {
+        const {details} = describe1("EventDaoConfigUpdated", {id: "1", fields: ["threshold", "min_quorum", "expedite_threshold", "expedite_quorum", "expedited_period"]});
+        expect(details).toEqual(["Changed: Yes, turnout, Expedited yes, expedited turnout, expedited voting time"]);
+    });
+
     it("EventDaoMetadataUpdated", () => {
         expect(describe1("EventDaoMetadataUpdated", {id: "1"})).toMatchObject({title: "Name and description changed", details: [], icon: "metadata"});
     });

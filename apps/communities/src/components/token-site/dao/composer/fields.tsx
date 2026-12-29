@@ -149,11 +149,11 @@ export const Fact = ({label, children}: { label: string; children: React.ReactNo
     </Flex>
 );
 
-/** The first problem of a form. */
 /** What to know before an action is sent; none of it stops the action. */
 export const Warnings = ({texts, ...props}: { texts: readonly string[] } & Omit<React.ComponentProps<typeof TsNotice>, "tone" | "children">) =>
     texts.map((text) => <TsNotice key={text} tone="warning" data-testid="action-warning" overflowWrap="anywhere" {...props}>{text}</TsNotice>);
 
+/** The first problem of a form. */
 export const Problem = ({children}: { children: string | undefined }) => (
     children ? <chakra.p role="alert" m="0" fontSize="14px" color={ts.danger} overflowWrap="anywhere">{children}</chakra.p> : null
 );

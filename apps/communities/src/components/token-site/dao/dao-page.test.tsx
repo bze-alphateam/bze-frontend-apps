@@ -1,13 +1,13 @@
 import type {ReactNode} from "react";
 import {beforeEach, describe, expect, it, vi} from "vitest";
-import {act, render, screen, waitFor, within} from "@testing-library/react";
+import {render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {WalletState} from "@interchain-kit/core";
 import BigNumber from "bignumber.js";
 import type {Asset, TokenDao} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
-import type {DaoReads} from "@/hooks/token-site/useDaoReads";
+import {type DaoReads, useDaoView} from "@/hooks/token-site/useDaoReads";
 import {activityRow, ALPHA, ALPHA_ASSET, CREW, daoReads, daoWrapper, type DaoWorld, GRANTS, NESTED, proposal, ROOT, STRANGER, WALLET} from "@/test-support/dao";
 
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
@@ -395,13 +395,13 @@ describe("the ways to a new proposal", () => {
 
     it("leads nowhere when nobody votes in the DAO above either", async () => {
         const daos = [ROOT, GRANTS, {...NESTED, admin: GRANTS.address, members: []}];
-        const getDao = vi.fn(async (id: string) => daos.find((dao) => dao.id === id) ?? null);
-        renderPage({dao: NESTED.id}, {daos, chain: {getDao}});
+        // Reads the DAO above through the page's own cache: once this says so, the page has it too.
+        const AboveRead = () => <>{useDaoView(GRANTS.id).view && <span>The DAO above is read</span>}</>;
+        query = {dao: NESTED.id};
+        render(<><DaoPage/><AboveRead/></>, {wrapper: daoWrapper(daoReads({daos}))});
 
         expect(await screen.findByText("Nobody votes here yet.")).toBeInTheDocument();
-        await waitFor(() => expect(getDao).toHaveBeenCalledWith(GRANTS.id));
-        // Time for that read to reach the page: links that depend on it would be there by then.
-        await act(async () => { await new Promise((done) => setTimeout(done, 50)); });
+        expect(await screen.findByText("The DAO above is read")).toBeInTheDocument();
         expect(screen.getByText("Nobody votes here yet.")).toBeInTheDocument();
         expect(screen.queryByRole("link", {name: /^Propose/})).not.toBeInTheDocument();
     });

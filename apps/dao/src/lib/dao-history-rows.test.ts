@@ -86,6 +86,8 @@ describe("a change a proposal made", () => {
     it("reads the new values from the proposal's messages, for this DAO only", () => {
         const d = describeHistoryRow(row("EventDaoConfigUpdated", {fields: ["min_quorum"]}, {message: {sender: "bze1s", proposal_id: "9"}, proposal_id: 9}), ctx, msgs);
         expect(d).toMatchObject({details: ["Changed: turnout → 25%"], proposalId: "9"});
+        const both = describeHistoryRow(row("EventDaoConfigUpdated", {fields: ["threshold", "min_quorum"]}, {message: {sender: "bze1s", proposal_id: "9"}, proposal_id: 9}), ctx, msgs);
+        expect(both.details).toEqual(["Changed: Yes → 50%, turnout → 25%"]);
     });
 
     it("without the proposal's messages (not read yet, or unreadable) keeps the plain words", () => {

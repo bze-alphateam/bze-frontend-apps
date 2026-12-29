@@ -287,6 +287,8 @@ test("a new proposal takes actions and waits for a wallet", async ({page, networ
 test("a proposal that acts for a SubDAO opens from the SubDAOs tab", async ({page, network}) => {
     answerWithDaos(network);
     answerComposer(network);
+    // The form looks up whether the nominee is a DAO: this one is a plain account.
+    network.use("lcd", {path: `/bze/dao/dao_by_address/${MEMBERS[1]}`, status: 404, body: {code: 5, message: "dao not found: key not found", details: []}});
     await page.goto(daoPage({tab: "subdaos"}));
     await page.getByRole("link", {name: "Manage NOAD Dev Crew by proposal"}).click();
 

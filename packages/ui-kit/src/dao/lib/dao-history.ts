@@ -26,9 +26,17 @@ export interface HistoryContext {
     creator?: string | null;
 }
 
-/** The proto names of a config's fields, as people say them; the voting rules by their names, inside a sentence. */
+/**
+ * The proto names of a config's fields, as people say them inside a sentence. The two "yes" rules keep their capital:
+ * a lower-case "yes" reads as an answer, not as a name.
+ */
 const CONFIG_FIELDS: Record<string, string> = {
-    ...Object.fromEntries(Object.entries(DAO_RULE_SENTENCE_NAMES).map(([field, name]) => [field, name.toLowerCase()])),
+    min_quorum: DAO_RULE_SENTENCE_NAMES.min_quorum.toLowerCase(),
+    threshold: DAO_RULE_SENTENCE_NAMES.threshold,
+    voting_period: DAO_RULE_SENTENCE_NAMES.voting_period.toLowerCase(),
+    expedited_period: DAO_RULE_SENTENCE_NAMES.expedited_period.toLowerCase(),
+    expedite_quorum: DAO_RULE_SENTENCE_NAMES.expedite_quorum.toLowerCase(),
+    expedite_threshold: DAO_RULE_SENTENCE_NAMES.expedite_threshold,
     allow_expedite: 'expedited voting',
     open_submission: 'who can propose',
     proposal_cost: 'proposal cost',
