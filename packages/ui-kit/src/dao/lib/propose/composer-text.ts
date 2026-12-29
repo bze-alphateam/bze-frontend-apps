@@ -57,7 +57,7 @@ export function tokenTitle(action: TokenAction, formatCoin: (coin: DaoCoin) => s
         case 'token_set_branding':
             return `${action.branding ? 'Change' : 'Remove'} ${action.token}'s brand kit`;
         case 'token_set_metadata':
-            return `Change ${action.token}'s name and description`;
+            return action.textsOnly ? `Change ${action.token}'s name and description` : `Change ${action.token}'s name / logo / description`;
     }
 }
 
@@ -70,7 +70,7 @@ export function tokenDetail(action: TokenAction, facts?: TokenFacts): string | n
         case 'token_change_admin':
             return action.newAdmin ? `The DAO leaves ${action.token}'s page` : 'Ends minting for good, and every other change';
         case 'token_mint':
-            return facts?.supply ? `Supply ${supplyChangeText(facts.supply, action.coin.amount, facts.decimals)}` : null;
+            return facts?.supply && facts.decimals !== null ? `Supply ${supplyChangeText(facts.supply, action.coin.amount, facts.decimals)}` : null;
         case 'token_burn':
             return null;
         case 'token_disable_minting':
@@ -88,6 +88,7 @@ export function tokenDetail(action: TokenAction, facts?: TokenFacts): string | n
         case 'token_set_branding':
             return action.branding ? `${brandingFont(action.branding.font)?.label ?? action.branding.font} · light and dark colours` : null;
         case 'token_set_metadata':
+            if (!action.textsOnly) return "It replaces the token's whole metadata";
             return action.name ? `Name: ${action.name}` : null;
     }
 }

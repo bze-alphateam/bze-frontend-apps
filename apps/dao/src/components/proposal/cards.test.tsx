@@ -380,18 +380,30 @@ describe("WhatItDoes: token messages", () => {
             `Make ${truncateAddress(BOB)} the admin of HONEY`,
             "Mint 500 HONEY to the DAO",
             "Burn 20 HONEY from the DAO",
-            "Change HONEY's name and description",
+            "Change HONEY's name / logo / description",
         ]);
         expect(screen.queryByTestId("action-raw")).toBeNull();
         expect(cards[0]).toHaveTextContent("The DAO leaves HONEY's page");
+        // a burn's title says it all: the amount and whose tokens they are, with no line under it
+        expect(cards[2]).toHaveTextContent("Burn 20 HONEY from the DAO");
+        expect(within(cards[2]).queryByTestId("token-detail")).toBeNull();
+        expect(cards[3]).toHaveTextContent("It replaces the token's whole metadata");
         expect(cards[3]).toHaveTextContent("Name: Honey");
-        // the ticker is the token's own: nothing changes, nothing is said
-        expect(cards[3]).not.toHaveTextContent("Symbol:");
+        expect(cards[3]).toHaveTextContent("Symbol: HONEY");
         expect(cards[3]).toHaveTextContent("URI: https://example.org/h.png");
         expect(cards[3]).toHaveTextContent("Sweet as it gets");
         // the URI is text: never loaded or linked
         expect(cards[3].querySelector("a, img")).toBeNull();
         expect(JSON.parse(screen.getByTestId("raw-messages-json").textContent ?? "null")).toHaveLength(4);
+    });
+
+    it("a metadata change of the texts alone says only those", () => {
+        const actions: MsgAction[] = [{type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Sweet", symbol: "HONEY", description: "", uri: "https://example.org/h.png", textsOnly: true}];
+        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} />);
+        const card = screen.getByTestId("action");
+        expect(card).toHaveTextContent("Change HONEY's name and description");
+        expect(card).toHaveTextContent("Name: Sweet");
+        expect(card).not.toHaveTextContent(/Symbol:|URI:|whole metadata/);
     });
 
     it("a metadata message that changes the symbol says so", () => {

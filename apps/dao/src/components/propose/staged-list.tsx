@@ -6,7 +6,7 @@ import {
     LuArrowUp, LuCode, LuGitBranchPlus, LuNetwork, LuPencil, LuPlus, LuSend, LuSlidersHorizontal, LuTrash2, LuUndo2, LuUserCheck, LuUserPlus, LuUsers, LuUserX, LuVote,
 } from 'react-icons/lu';
 import {
-    hgVariant, Notice, truncateAddress, composeAction, availableActions, findAction, ACCEPT_ID, NOMINATE_ID, WITHDRAW_ID, CREATE_SUB_DAO_ID, creationFeeText,
+    hgVariant, Notice, truncateAddress, composeActions, contextAfter, tokenMetadataIn, availableActions, findAction, ACCEPT_ID, NOMINATE_ID, WITHDRAW_ID, CREATE_SUB_DAO_ID, creationFeeText,
     treasurySpend, CUSTOM_ID, ELECTORATE_ID, MEMBERS_ID, METADATA_ID, PAY_ID, RULES_ID, innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, cardDetail, isTokenAction, adminTokenTicker, daoAdminSubtitle,
     startingFields, TOKEN_ACTION_IDS, TOKEN_BRAND_KIT_ID, TOKEN_BURN_ID, TOKEN_FEES_ID, TOKEN_GROUP, TOKEN_METADATA_ID, TOKEN_MINT_ID, TOKEN_RENOUNCE_ID, TOKEN_STOP_MINTING_ID,
     TOKEN_TRANSFER_ID, tokenActionGroups, tokenDenomOf, tokenDetail, tokenFactsOf, tokenFormTitle, tokenOfFields, tokensOf,
@@ -133,7 +133,7 @@ interface CardProps {
 const ActionCard = ({index, draft, composed, ctx, nested, formatCoin, text, locked, onMoveUp, onEdit, onRemove}: CardProps) => {
     const entry = findAction(draft.type);
     if (!entry) return null;
-    const read = composed?.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker) : null;
+    const read = composed?.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker, tokenMetadataIn(ctx)) : null;
     const action: MsgAction | null = read?.ok ? read.action : null;
     // a token action, picked or written as a custom message: the proposal page's title, detail and icon
     const token = action && isTokenAction(action) ? action : null;
@@ -210,6 +210,8 @@ interface EditorProps {
     /** The list's wording, handed on to a SubDAO's inner list. */
     wording: ActionsListProps['wording'];
     draft: ActionDraft;
+    /** The draft composed at its place in the list, and the context of that place. */
+    composed: ComposedAction;
     ctx: ActionContext;
     nested: boolean;
     editing: boolean;
@@ -222,7 +224,7 @@ interface EditorProps {
 }
 
 /** The form card of one action (board F2/F3): its header, its form, the problems, then Cancel / Add to proposal. */
-const ActionEditor = ({commitLabel, wording, draft, ctx, nested, editing, formatCoin, wallet, entries, onChange, onCancel, onCommit}: EditorProps) => {
+const ActionEditor = ({commitLabel, wording, draft, composed, ctx, nested, editing, formatCoin, wallet, entries, onChange, onCancel, onCommit}: EditorProps) => {
     const [tried, setTried] = useState(false);
     // a SubDAO's inner list with its own form card open: this card waits for it
     const [innerOpen, setInnerOpen] = useState(false);
@@ -230,7 +232,6 @@ const ActionEditor = ({commitLabel, wording, draft, ctx, nested, editing, format
     const Form = ACTION_FORMS[draft.type];
     if (!entry || !Form) return null;
 
-    const composed = composeAction(draft, ctx, findAction);
     // an untouched form is not an error yet; an attempt to add it is
     const dirty = tried || JSON.stringify(draft.fields) !== JSON.stringify(startingFields(entry, ctx, draft.fields.denom));
     const sub = SUB_IDS.includes(draft.type) ? ctx.subDaos?.find((s) => s.dao.id === draft.fields.daoId) : undefined;
@@ -240,7 +241,7 @@ const ActionEditor = ({commitLabel, wording, draft, ctx, nested, editing, format
     // the DAO's own admin, not the token's ("Transfer token admin")
     const subtitle = draft.type === NOMINATE_ID ? daoAdminSubtitle(ctx.dao.name, tokensOf(ctx).map((t) => adminTokenTicker(t, ctx))) : null;
     const tag = sub ? `${ctx.dao.name} is its admin` : copy?.tag;
-    const read = draft.type === CUSTOM_ID && composed.msg && !composed.error ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker) : null;
+    const read = draft.type === CUSTOM_ID && composed.msg && !composed.error ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker, tokenMetadataIn(ctx)) : null;
     const rules = draft.type === RULES_ID && composed.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos) : null;
     const changes = rules?.ok && rules.action.type === 'update_config' ? rules.action.changes : null;
 
@@ -455,6 +456,9 @@ const ClearAllDialog = ({open, count, onKeep, onClear}: {open: boolean; count: n
     </Dialog.Root>
 );
 
+/** The messages of the actions that are complete. */
+const builtOf = (composed: ComposedAction[]) => composed.flatMap((c) => (c.msg ? [c.msg] : []));
+
 const newKey = (): string => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 /**
@@ -474,7 +478,7 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
         setEditorState(next);
     };
     const entries = availableActions(ctx.dao, ctx);
-    const composed = given ?? drafts.map((draft) => composeAction(draft, ctx, findAction));
+    const composed = given ?? composeActions(drafts, ctx, findAction);
     const full = drafts.length >= maxActions;
     const text: CardTextContext = {
         formatCoin,
@@ -488,12 +492,13 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
         const entry = findAction(type);
         if (!entry) return;
         setPicking(false);
+        const at = contextAfter(builtOf(composed), ctx);
         // F7: an accept picked for one nomination has nothing to fill in: its card joins the list at once
         if (type === ACCEPT_ID && preset.daoId) {
             onChange([...drafts, {key: nextKey(), type, fields: {...entry.initialFields(ctx), ...preset}}]);
             return;
         }
-        setEditor({draft: {key: nextKey(), type, fields: {...entry.initialFields(ctx), ...preset}}, index: null});
+        setEditor({draft: {key: nextKey(), type, fields: {...entry.initialFields(at), ...preset}}, index: null});
     };
     const commitDraft = (draft: ActionDraft) => {
         if (!editor) return;
@@ -523,11 +528,17 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
         onChange(next);
     };
 
+    // the open form is checked where it will run: after the actions before it, and together with the rest of the list
+    const inList = (draft: ActionDraft, index: number) => {
+        const list = composeActions([...drafts.slice(0, index), draft, ...drafts.slice(index + 1)], ctx, findAction);
+        return {composed: list[index], ctx: contextAfter(builtOf(list.slice(0, index)), ctx)};
+    };
+
     const editorCard = editor && !wizard && (
         <ActionEditor
             key={editor.draft.key}
             draft={editor.draft}
-            ctx={ctx}
+            {...inList(editor.draft, editor.index ?? drafts.length)}
             nested={nested}
             commitLabel={nested ? wording?.nestedCommit ?? 'Add to the list' : wording?.commit ?? 'Add to proposal'}
             wording={wording}

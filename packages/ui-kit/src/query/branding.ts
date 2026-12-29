@@ -26,6 +26,26 @@ export async function getDenomBranding(denom: string): Promise<DenomBranding | n
     }
 }
 
+/**
+ * The brand kit of `denom` for a caller that is about to replace it: `null` only when the chain says
+ * there is none (NotFound). An answer without a valid kit throws, like any other failure: taken for
+ * "no kit", it would let an edit overwrite the one the token has.
+ */
+export async function readDenomBrandKit(denom: string): Promise<DenomBranding | null> {
+    try {
+        const client = await getRestClient();
+        const response = await client.bze.tokenfactory.denomBranding({denom});
+        const kit = readDenomBranding(response?.branding);
+        if (!kit) throw new Error(`the brand kit of ${denom} could not be read`);
+        return kit;
+    } catch (e) {
+        if (isNotFound(e)) {
+            return null;
+        }
+        throw e;
+    }
+}
+
 /** Every stored brand kit; records that are not a valid kit are dropped. Throws when the query fails. */
 export async function getAllDenomBranding(): Promise<DenomBrandingRecord[]> {
     const client = await getRestClient();

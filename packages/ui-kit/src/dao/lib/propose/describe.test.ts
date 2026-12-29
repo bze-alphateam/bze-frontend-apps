@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {packDaoMsgs} from "../../../utils/dao/msgs";
 import {buildUpdateDaoConfigMsg, buildUpdateDaoMembersMsg} from "../../../utils/dao/msgs";
-import {CONFIG, DAO, DAO_ADDRESS, OTHER} from "../../test/composer-fixtures";
+import {CONFIG, DAO, DAO_ADDRESS, OTHER, tokenWith} from "../../test/composer-fixtures";
 import {payEntry} from "../actions/pay";
 import {customEntry} from "../actions/custom";
 import {ctxWith} from "../../test/composer-fixtures";
@@ -84,6 +84,23 @@ describe("a token message typed as a custom message", () => {
             .toEqual({type: "token_burn", coin: {denom: HONEY, amount: "3"}, from: DAO_ADDRESS, subDao: null});
         expect(describeBuilt(built({"@type": "/bze.tokenfactory.MsgChangeAdmin", creator: DAO_ADDRESS, denom: HONEY, newAdmin: OTHER}), DAO, fmt, null, ticker))
             .toEqual({type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: OTHER});
+    });
+
+    it("turning minting off and new fees", () => {
+        expect(describeBuilt(built({"@type": "/bze.tokenfactory.MsgDisableMinting", creator: DAO_ADDRESS, denom: HONEY}), DAO, fmt, null, ticker))
+            .toEqual({type: "token_disable_minting", denom: HONEY, token: "HONEY"});
+        const fees = {"@type": "/bze.tokenfactory.MsgSetDenomConfig", creator: DAO_ADDRESS, denom: HONEY, community_pool: OTHER, transfer_fee: "0.010000000000000000", gas_surcharge: "0.500000000000000000"};
+        expect(describeBuilt(built(fees), DAO, fmt, null, ticker))
+            .toEqual({type: "token_set_fees", denom: HONEY, token: "HONEY", fees: {communityPool: OTHER, transferFeePct: "1", gasSurchargePct: "50"}});
+    });
+
+    it("new metadata: only the texts, or more than that", () => {
+        const now = tokenWith({denom: HONEY}).metadata;
+        const read = (over: Partial<typeof now>, metadataOf?: () => typeof now) =>
+            describeBuilt(built({"@type": "/bze.tokenfactory.MsgSetDenomMetadata", creator: DAO_ADDRESS, metadata: {...now, ...over}}), DAO, fmt, null, ticker, metadataOf);
+        expect(read({name: "Sweet"}, () => now)).toMatchObject({type: "token_set_metadata", token: "HONEY", name: "Sweet", textsOnly: true});
+        expect(read({name: "Sweet", symbol: "SWEET"}, () => now)).not.toHaveProperty("textsOnly");
+        expect(read({name: "Sweet"})).not.toHaveProperty("textsOnly");
     });
 
     it("tryDescribe passes the ticker lookup on", () => {

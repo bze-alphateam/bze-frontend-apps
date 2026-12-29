@@ -13,7 +13,7 @@ vi.mock('./client', () => ({
     }),
 }))
 
-import { getAllDenomBranding, getDenomBranding } from './branding'
+import { getAllDenomBranding, getDenomBranding, readDenomBrandKit } from './branding'
 
 const FACTORY_DENOM = 'factory/bze1creator/mytoken'
 
@@ -77,6 +77,33 @@ describe('getDenomBranding', () => {
         denomBrandingMock.mockRejectedValue(httpError(501, 12))
 
         await expect(getDenomBranding(FACTORY_DENOM)).rejects.toThrow('501')
+    })
+})
+
+describe('readDenomBrandKit', () => {
+    beforeEach(() => { denomBrandingMock.mockReset() })
+
+    it('returns the stored kit, and null only when the chain says there is none', async () => {
+        denomBrandingMock.mockResolvedValueOnce({ branding: KIT }).mockRejectedValueOnce(httpError(404, 5))
+
+        expect(await readDenomBrandKit(FACTORY_DENOM)).toEqual(KIT)
+        expect(await readDenomBrandKit(FACTORY_DENOM)).toBeNull()
+    })
+
+    it.each([
+        ['an empty answer', {}],
+        ['no kit', { branding: null }],
+        ['a kit that is not valid', { branding: { ...KIT, light: { ...KIT.light, primary: 'red' } } }],
+    ])('throws on %s: it is not "no brand kit"', async (_, answer) => {
+        denomBrandingMock.mockResolvedValue(answer)
+
+        await expect(readDenomBrandKit(FACTORY_DENOM)).rejects.toThrow('could not be read')
+    })
+
+    it('throws on any other failure', async () => {
+        denomBrandingMock.mockRejectedValue(httpError(501, 12))
+
+        await expect(readDenomBrandKit(FACTORY_DENOM)).rejects.toThrow('501')
     })
 })
 

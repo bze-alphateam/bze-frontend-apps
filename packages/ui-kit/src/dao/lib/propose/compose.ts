@@ -1,7 +1,7 @@
 import type {EncodeObject} from '@bze/bzejs/types';
 import {daoMsgsSize, packDaoMsgs} from '../../../utils/dao/msgs';
 import {validateDaoProposalContent} from '../../../utils/dao/validate';
-import {composeAction, type ComposedAction} from '../actions/compose-action';
+import {composeActions, type ComposedAction} from '../actions/compose-action';
 import {findAction} from '../actions/registry';
 import type {ActionContext, ActionDraft} from '../actions/types';
 
@@ -34,7 +34,7 @@ export interface Composition {
  * their boundaries without a page.
  */
 export function composeProposal(input: ComposerInput, ctx: ActionContext): Composition {
-    const actions = input.actions.map((draft) => composeAction(draft, ctx, findAction));
+    const actions = composeActions(input.actions, ctx, findAction);
 
     const built = actions.flatMap((a) => (a.msg ? [a.msg] : []));
     let size = 0;

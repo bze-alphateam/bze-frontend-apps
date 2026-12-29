@@ -42,6 +42,8 @@ export const AdminPage = ({id, deps = liveDaoViewDeps, relationDeps = liveRelati
     }, [view]);
 
     const refresh = useCallback(async (): Promise<'ok' | 'failed'> => {
+        // what ran may have changed a token's admin, minting or metadata
+        relationDeps.authorities?.invalidate();
         try {
             const next = await loadDaoView(deps, id);
             if (next.state !== 'ok') return 'failed';
@@ -51,7 +53,7 @@ export const AdminPage = ({id, deps = liveDaoViewDeps, relationDeps = liveRelati
         } catch {
             return 'failed';
         }
-    }, [deps, id, key]);
+    }, [deps, id, key, relationDeps]);
     const fingerprint = useCallback(() => (latest.current ? controlFingerprint(latest.current.dao) : ''), []);
 
     // the wallet the console's flow belongs to: the last one connected, so a disconnect (a failed signing can cause one) keeps what the flow shows.

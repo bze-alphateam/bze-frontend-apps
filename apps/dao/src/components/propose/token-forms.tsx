@@ -7,7 +7,7 @@ import {
     adminTokenDecimals, adminTokenFees, adminTokenTicker, DEFAULT_FEE_SETTINGS, feeValueText, findAction, heldOf, InfoTip, MAX_GAS_SURCHARGE_PCT,
     MAX_TOKEN_DESCRIPTION_LENGTH, MAX_TOKEN_NAME_LENGTH, MAX_TRANSFER_FEE_PCT, renounceTokenText, startingFields, stopMintingText, supplyPreview,
     TOKEN_BRAND_KIT_ID, TOKEN_BURN_ID, TOKEN_FEES_ID, TOKEN_METADATA_ID, TOKEN_MINT_ID, TOKEN_RENOUNCE_ID, TOKEN_STOP_MINTING_ID, TOKEN_TRANSFER_ID, tokenAmountText,
-    tokenFeeChanges, tokenFeeTips, tokenOfFields, tokensOf, transferTokenText, truncateDenom, type AdminToken,
+    tokenFeeChanges, tokenFeeTips, tokenOfFields, tokensOf, transferTokenText, truncateDenom, unknownDecimalsText, type AdminToken,
 } from '@bze/bze-ui-kit';
 import {BrandKitBody} from './brand-kit-form';
 import {inputProps, monoProps, textareaProps, type ActionFormProps} from './forms';
@@ -109,8 +109,9 @@ const tokenForm = (id: string, Body: (props: TokenFormProps) => ReactNode) => {
     return TokenForm;
 };
 
-const Amount = ({fields, onChange, ticker}: TokenFormProps) => (
-    <UnitField name="How many?" value={fields.amount ?? ''} unit={ticker} placeholder="0" testId="token-amount" onChange={(amount) => onChange({...fields, amount})} />
+const Amount = ({fields, onChange, ctx, token, ticker}: TokenFormProps) => (adminTokenDecimals(token, ctx) === null
+    ? <chakra.p m="0" fontSize="13px" color="hg.text.secondary" data-testid="token-decimals-unknown">{unknownDecimalsText(ticker)}</chakra.p>
+    : <UnitField name="How many?" value={fields.amount ?? ''} unit={ticker} placeholder="0" testId="token-amount" onChange={(amount) => onChange({...fields, amount})} />
 );
 
 const MintBody = (props: TokenFormProps) => {
@@ -130,13 +131,22 @@ const BurnBody = (props: TokenFormProps) => {
     const {fields, ctx, token, ticker} = props;
     const supply = supplyPreview('burn', fields, ctx);
     const held = heldOf(token.denom, ctx);
+    const decimals = adminTokenDecimals(token, ctx);
+    // an earlier action of the list mints it: the balance is what there will be when this one runs
+    const minted = ctx.minted?.some((c) => c.denom === token.denom);
     return (
         <>
             <Flex direction="column" gap="6px">
                 <Amount {...props} />
-                <chakra.span fontSize="13px" color="hg.text.secondary" data-testid="token-held">
-                    {held === null ? 'The treasury could not be read right now.' : `The treasury holds ${tokenAmountText(held, adminTokenDecimals(token, ctx))} ${ticker}`}
-                </chakra.span>
+                {decimals !== null && (
+                    <chakra.span fontSize="13px" color="hg.text.secondary" data-testid="token-held">
+                        {held === null
+                            ? 'The treasury could not be read right now.'
+                            : minted
+                                ? `The treasury will hold ${tokenAmountText(held, decimals)} ${ticker} by then, with what this list mints`
+                                : `The treasury holds ${tokenAmountText(held, decimals)} ${ticker}`}
+                    </chakra.span>
+                )}
             </Flex>
             <Box>
                 <Row name="Taken from" value="The DAO's treasury" />
@@ -148,15 +158,16 @@ const BurnBody = (props: TokenFormProps) => {
 
 const StopMintingBody = ({ctx, token, ticker}: TokenFormProps) => {
     const {ends, stays} = stopMintingText(ticker);
+    const decimals = adminTokenDecimals(token, ctx);
     return (
         <Box>
             <Effects title="Ends for good" lines={ends} ends testId="token-ends" />
             <Rule />
             <Effects title="Stays the same" lines={stays} testId="token-stays" />
-            {token.supply !== null && (
+            {token.supply !== null && decimals !== null && (
                 <>
                     <Rule />
-                    <Row name="Supply, fixed" value={`${tokenAmountText(token.supply, adminTokenDecimals(token, ctx))} ${ticker}`} testId="token-supply" />
+                    <Row name="Supply, fixed" value={`${tokenAmountText(token.supply, decimals)} ${ticker}`} testId="token-supply" />
                 </>
             )}
         </Box>

@@ -52,6 +52,8 @@ export interface ActionContext {
     tokens?: AdminToken[] | null;
     /** The treasury's coins; null when they could not be read. */
     treasury: DaoCoin[] | null;
+    /** What earlier actions of the same list mint into the treasury, already counted in `treasury`; absent when they mint nothing. */
+    minted?: DaoCoin[];
     /** The exponent of a token; null when the app does not know the token. */
     decimalsOf: (denom: string) => number | null;
     ticker: (denom: string) => string;

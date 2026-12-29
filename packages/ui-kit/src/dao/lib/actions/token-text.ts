@@ -54,12 +54,13 @@ export const supplyChangeText = (supply: string, delta: string | BigNumber, deci
 
 /**
  * The supply line of a mint or burn form: "210,322 → 220,322" while the amount can be sent, today's supply
- * otherwise; null when the supply is not known.
+ * otherwise; null when the supply or the decimals are not known.
  */
 export function supplyPreview(kind: 'mint' | 'burn', fields: ActionFields, ctx: ActionContext): string | null {
     const token = tokenOfFields(fields, ctx);
     if (!token || token.supply === null) return null;
     const decimals = adminTokenDecimals(token, ctx);
+    if (decimals === null) return null;
     const entry = kind === 'mint' ? tokenMintEntry : tokenBurnEntry;
     if (entry.validate(fields, ctx)) return tokenAmountText(token.supply, decimals);
     const amount = new BigNumber(fields.amount.trim()).shiftedBy(decimals);
@@ -73,7 +74,8 @@ export const feeValueText = (key: keyof FeeSettings, value: string): string => (
 export interface TokenFacts {
     /** Base units; null when unknown. */
     supply: string | null;
-    decimals: number;
+    /** Null when unknown. */
+    decimals: number | null;
     fees: FeeSettings | null;
 }
 

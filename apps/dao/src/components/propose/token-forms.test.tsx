@@ -2,7 +2,7 @@ import {useState} from "react";
 import {describe, expect, it, vi} from "vitest";
 import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import {composeAction, DEFAULT_DENOM_BRANDING, findAction, truncateAddress, type ActionContext, type ActionDraft} from "@bze/bze-ui-kit";
+import {composeActions, DEFAULT_DENOM_BRANDING, findAction, loadRelations, truncateAddress, type ActionContext, type ActionDraft, type RelationDeps} from "@bze/bze-ui-kit";
 import {ALPHA, ctxWith, DAO, OTHER, SUB_ADDRESS, SUB_DAO, tokenCtx, tokenWith} from "@/test/composer-fixtures";
 import {ActionsList} from "./actions-list";
 
@@ -23,7 +23,7 @@ const Harness = ({ctx, onDrafts = () => {}, staged = true}: {ctx: ActionContext;
     return (
         <ChakraProvider value={defaultSystem}>
             <ActionsList
-                staged={staged} drafts={drafts} composed={drafts.map((d) => composeAction(d, ctx, findAction))} ctx={ctx} maxActions={16} formatCoin={formatCoin}
+                staged={staged} drafts={drafts} composed={composeActions(drafts, ctx, findAction)} ctx={ctx} maxActions={16} formatCoin={formatCoin}
                 onChange={(next) => { setDrafts(next); onDrafts(next); }}
             />
         </ChakraProvider>
@@ -67,6 +67,32 @@ describe("the Token group of the picker", () => {
         expect(within(await openPicker()).queryByTestId("picker-group-token")).toBeNull();
     });
 
+    it("is not there when one token's admin could not be read", async () => {
+        const deps = (failing: boolean) => ({
+            chain: {getDao: async () => null, getDaosByAdmin: async () => ({items: [], nextKey: null}), getBalances: async () => [], getStakeOptions: async () => []},
+            scan: {daosNominating: async () => []},
+            tokens: {
+                allMetadata: async () => [tokenWith().metadata, beta().metadata],
+                authority: async (denom: string) => {
+                    if (failing && denom === BETA) throw new Error("HTTP 500");
+                    return {admin: denom === ALPHA ? DAO.address : OTHER, mintable: true};
+                },
+                supply: async () => "1",
+                fees: async () => tokenWith().fees!,
+                brandKit: async () => null,
+            },
+        }) satisfies RelationDeps;
+        const groups = async (failing: boolean) => {
+            const {tokens} = await loadRelations(deps(failing), DAO);
+            const {unmount} = render(<Harness ctx={tokenCtx({tokens})} />);
+            const found = within(await openPicker()).queryAllByTestId("picker-group-token").length;
+            unmount();
+            return found;
+        };
+        expect(await groups(false)).toBe(1);
+        expect(await groups(true)).toBe(0);
+    });
+
     it("the inline list has the same group", async () => {
         const onDrafts = vi.fn();
         render(<Harness ctx={tokenCtx({tokens: [tokenWith(), beta()]})} staged={false} onDrafts={onDrafts} />);
@@ -104,6 +130,40 @@ describe("the token forms", () => {
         expect(screen.getByTestId("token-supply")).toHaveTextContent("210,322 → 209,322");
         commit();
         expect(title()).toBe("Burn 1000 ALPHA from the DAO");
+    });
+
+    it("burn: what the rest of the list takes and mints counts", async () => {
+        render(<Harness ctx={tokenCtx()} />);
+        await choose("token-burn");
+        type("token-amount", "10000");
+        commit();
+        await choose("token-burn");
+        type("token-amount", "10000");
+        expect(screen.getByTestId("action-error")).toHaveTextContent("Together with the actions before it, this takes more ALPHA than the treasury holds.");
+        commit();
+        // still open: it was not added
+        fireEvent.click(screen.getByTestId("action-cancel"));
+        expect(screen.getAllByTestId("action-row")).toHaveLength(1);
+
+        await choose("token-mint");
+        type("token-amount", "5000");
+        commit();
+        await choose("token-burn");
+        expect(screen.getByTestId("token-held")).toHaveTextContent("The treasury will hold 20,000 ALPHA by then, with what this list mints");
+        type("token-amount", "10000");
+        commit();
+        expect(screen.getAllByTestId("action-row")).toHaveLength(3);
+        expect(screen.queryByTestId("action-error")).toBeNull();
+    });
+
+    it("a token whose decimals nobody knows takes no amount", async () => {
+        const token = tokenWith();
+        render(<Harness ctx={tokenCtx({tokens: [{...token, metadata: {...token.metadata, display: ""}}], decimalsOf: () => null})} />);
+        await choose("token-mint");
+        expect(screen.getByTestId("token-decimals-unknown")).toHaveTextContent("The decimals of ALPHA are not known");
+        expect(screen.queryByTestId("token-amount")).toBeNull();
+        commit();
+        expect(screen.queryByTestId("action-row")).toBeNull();
     });
 
     it("turn off minting: what ends, what stays, no phrase to type", async () => {
@@ -176,6 +236,16 @@ describe("the token forms", () => {
         commit();
         expect(title()).toBe("Remove ALPHA's brand kit");
         expect(screen.queryByTestId("action-preview")).toBeNull();
+    });
+
+    it("brand kit: one that could not be read can be neither edited nor removed", async () => {
+        render(<Harness ctx={tokenCtx({tokens: [tokenWith({brandKit: null})]})} />);
+        await choose("token-brand-kit");
+        expect(screen.getByTestId("brand-kit-unread")).toHaveTextContent("The brand kit of ALPHA could not be read.");
+        expect(screen.queryByTestId("brand-kit-mode")).toBeNull();
+        expect(screen.queryByTestId("brand-dark-primary")).toBeNull();
+        commit();
+        expect(screen.queryByTestId("action-row")).toBeNull();
     });
 
     it("transfer and renounce the token's admin", async () => {

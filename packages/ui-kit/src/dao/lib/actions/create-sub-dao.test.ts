@@ -3,7 +3,8 @@ import type {CreateDaoArgs} from "../../../utils/dao/create";
 import {ctxWith, DAO, DAO_ADDRESS, OTHER, PARAMS, WALLET} from "../../test/composer-fixtures";
 import {composeAction} from "./compose-action";
 import {findAction} from "./registry";
-import {CREATE_SUB_DAO_ID, createSubDaoEntry, draftFromField, subDaoFields, treasurySpend} from "./create-sub-dao";
+import {CREATE_SUB_DAO_ID, createSubDaoEntry, draftFromField, subDaoFields} from "./create-sub-dao";
+import {treasurySpend} from "./treasury";
 import {payEntry} from "./pay";
 
 const ARGS: CreateDaoArgs = {

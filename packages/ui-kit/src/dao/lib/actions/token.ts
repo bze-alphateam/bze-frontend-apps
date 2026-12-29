@@ -10,7 +10,7 @@ import {
     communityPoolError, denomConfigValue, feeSettingChanges, feeSettingsFromConfig, gasSurchargeError, transferFeeError, type FeeSettings,
 } from '../../../utils/token/fees';
 import {checkTokenIdentity, validateTokenDescription, validateTokenName} from '../../../utils/token/identity';
-import {buildUpdatedMetadata, tokenMetadataChanges} from '../../../utils/token/metadata';
+import {bankMetadataProblem, buildUpdatedMetadata, tokenMetadataChanges} from '../../../utils/token/metadata';
 import {mintAmountError, supplyCoins} from '../../../utils/token/supply';
 import type {AdminToken} from '../dao-tokens';
 import {nomineeProblem} from './admin';
@@ -38,15 +38,18 @@ export const tokenOfFields = (fields: ActionFields, ctx: ActionContext): AdminTo
 export const adminTokenTicker = (token: AdminToken, ctx: ActionContext): string =>
     (ctx.decimalsOf(token.denom) !== null ? ctx.ticker(token.denom) : token.metadata.symbol) || truncateDenom(token.denom);
 
-/** The token's exponent, as the app knows it, else as its own metadata says. */
-export const adminTokenDecimals = (token: AdminToken, ctx: ActionContext): number =>
-    ctx.decimalsOf(token.denom) ?? Number(token.metadata.denom_units.find((u) => u.denom === token.metadata.display)?.exponent ?? 0);
+/** The token's exponent, as its own metadata says, else as the app knows it; null when neither does (never a guess). */
+export const adminTokenDecimals = (token: AdminToken, ctx: ActionContext): number | null =>
+    token.metadata.denom_units.find((u) => u.denom === token.metadata.display)?.exponent ?? ctx.decimalsOf(token.denom);
 
 /** The token's fees as the form holds them; null when they could not be read. */
 export const adminTokenFees = (token: AdminToken): FeeSettings | null => (token.fees ? feeSettingsFromConfig(token.fees) : null);
 
 /** What the treasury holds of a token, in base units; null when the treasury could not be read. */
 export const heldOf = (denom: string, ctx: ActionContext): string | null => (ctx.treasury === null ? null : ctx.treasury.find((c) => c.denom === denom)?.amount ?? '0');
+
+/** The metadata a token has now, for reading a message that replaces it; undefined for a token the relations did not read. */
+export const tokenMetadataIn = (ctx: ActionContext) => (denom: string): AdminToken['metadata'] | undefined => ctx.tokens?.find((t) => t.denom === denom)?.metadata;
 
 /** The context with one of its tokens only: what an entry offers and starts with for that token. */
 const onlyToken = (ctx: ActionContext, denom: string): ActionContext => ({...ctx, tokens: ctx.tokens?.filter((t) => t.denom === denom)});
@@ -99,6 +102,22 @@ const tokenEntry = ({id, label, description, offered = () => true, initial, prob
 
 const mintingIsOff = (token: AdminToken, ctx: ActionContext) => (token.mintable ? undefined : `Minting ${adminTokenTicker(token, ctx)} is off for good.`);
 
+/** What an amount form says when the token's exponent is not known: no amount can be turned into base units. */
+export const unknownDecimalsText = (ticker: string): string => `The decimals of ${ticker} are not known, so an amount can't be entered.`;
+
+/** The first problem of a typed amount. */
+const amountProblem = (token: AdminToken, fields: ActionFields, ctx: ActionContext): string => {
+    const decimals = adminTokenDecimals(token, ctx);
+    return decimals === null ? unknownDecimalsText(adminTokenTicker(token, ctx)) : mintAmountError(fields.amount ?? '', decimals);
+};
+
+/** The `coins` of a mint or burn. */
+const coinsField = (token: AdminToken, fields: ActionFields, ctx: ActionContext): string => {
+    const decimals = adminTokenDecimals(token, ctx);
+    if (decimals === null) throw new Error(unknownDecimalsText(adminTokenTicker(token, ctx)));
+    return supplyCoins(fields.amount, decimals, token.denom);
+};
+
 /** Mint to the DAO's own account: the chain always mints to the signer. */
 export const tokenMintEntry = tokenEntry({
     id: TOKEN_MINT_ID,
@@ -106,10 +125,10 @@ export const tokenMintEntry = tokenEntry({
     description: "Create new tokens in the DAO's treasury.",
     offered: (token) => token.mintable,
     initial: () => ({amount: ''}),
-    problem: (token, fields, ctx) => mintingIsOff(token, ctx) ?? mintAmountError(fields.amount ?? '', adminTokenDecimals(token, ctx)),
+    problem: (token, fields, ctx) => mintingIsOff(token, ctx) ?? amountProblem(token, fields, ctx),
     message: (token, fields, ctx) => ({
         typeUrl: '/bze.tokenfactory.MsgMint',
-        value: {creator: ctx.dao.address, coins: supplyCoins(fields.amount, adminTokenDecimals(token, ctx), token.denom)},
+        value: {creator: ctx.dao.address, coins: coinsField(token, fields, ctx)},
     }),
 });
 
@@ -122,19 +141,18 @@ export const tokenBurnEntry = tokenEntry({
     problem: (token, fields, ctx) => {
         const held = heldOf(token.denom, ctx);
         if (held === null) return 'The treasury could not be read, so what it can burn is not known. Try again in a moment.';
-        const decimals = adminTokenDecimals(token, ctx);
-        const error = mintAmountError(fields.amount ?? '', decimals);
+        const error = amountProblem(token, fields, ctx);
         if (error) return error;
-        return new BigNumber(fields.amount.trim()).shiftedBy(decimals).gt(held) ? 'The treasury holds less than this.' : undefined;
+        return new BigNumber(fields.amount.trim()).shiftedBy(adminTokenDecimals(token, ctx) ?? 0).gt(held) ? 'The treasury holds less than this.' : undefined;
     },
     message: (token, fields, ctx) => ({
         typeUrl: '/bze.tokenfactory.MsgBurn',
-        value: {creator: ctx.dao.address, coins: supplyCoins(fields.amount, adminTokenDecimals(token, ctx), token.denom)},
+        value: {creator: ctx.dao.address, coins: coinsField(token, fields, ctx)},
     }),
 });
 
 /** Turn minting off: the chain has no way back. */
-export const tokenStopMintingEntry = tokenEntry({
+const tokenStopMintingEntry = tokenEntry({
     id: TOKEN_STOP_MINTING_ID,
     label: 'Turn off minting for good',
     description: 'Nobody can mint it again.',
@@ -145,17 +163,27 @@ export const tokenStopMintingEntry = tokenEntry({
 
 const metadataForm = (fields: ActionFields) => ({name: fields.name ?? '', description: fields.description ?? ''});
 
+/** The whole metadata an edit sends back. The token always has some: its denom is read from it. */
+const editedMetadata = (token: AdminToken, fields: ActionFields, ctx: ActionContext) => buildUpdatedMetadata(
+    token.metadata,
+    {denom: token.denom, ticker: adminTokenTicker(token, ctx), decimals: adminTokenDecimals(token, ctx) ?? 0},
+    metadataForm(fields),
+);
+
 /** Edit the name and the description. The chain replaces the whole metadata, so everything else goes back as it is. */
-export const tokenMetadataEntry = tokenEntry({
+const tokenMetadataEntry = tokenEntry({
     id: TOKEN_METADATA_ID,
     label: 'Edit name and description',
     description: "The ticker can't change.",
     initial: (token) => ({name: token.metadata.name, description: token.metadata.description}),
-    problem: (token, fields) => {
+    problem: (token, fields, ctx) => {
         const form = metadataForm(fields);
+        // what else the token has goes back as it is: when the chain refuses that, no edit can pass
+        const invalid = bankMetadataProblem(editedMetadata(token, fields, ctx));
         return validateTokenName(form.name)
             || validateTokenDescription(form.description)
             || checkTokenIdentity(form.name, '', [], token.denom).nameError
+            || (invalid && `This can't be changed: the token's metadata on the chain is not valid (${invalid}).`)
             || (tokenMetadataChanges(token.metadata, form).length === 0 ? 'Change the name or the description: both are the same as today.' : undefined);
     },
     warnings: (token, fields, ctx) => (metadataForm(fields).name.trim() === token.metadata.name
@@ -165,11 +193,7 @@ export const tokenMetadataEntry = tokenEntry({
         typeUrl: '/bze.tokenfactory.MsgSetDenomMetadata',
         value: {
             creator: ctx.dao.address,
-            metadata: buildUpdatedMetadata(
-                token.metadata,
-                {denom: token.denom, ticker: adminTokenTicker(token, ctx), decimals: adminTokenDecimals(token, ctx)},
-                metadataForm(fields),
-            ),
+            metadata: editedMetadata(token, fields, ctx),
         },
     }),
 });
@@ -208,7 +232,7 @@ const brandKitError = (kit: DenomBranding): string | undefined => {
 };
 
 /** The font and both palettes, always sent whole; `mode` "remove" sends no kit, which deletes the stored one. */
-export const tokenBrandKitEntry = tokenEntry({
+const tokenBrandKitEntry = tokenEntry({
     id: TOKEN_BRAND_KIT_ID,
     label: 'Edit brand kit',
     description: 'The font and colours apps show the token in.',
@@ -251,7 +275,7 @@ export function tokenFeeChanges(fields: ActionFields, ctx: ActionContext) {
 }
 
 /** The three fee settings. The message carries all of them, so an untouched one is sent exactly as the token has it. */
-export const tokenFeesEntry = tokenEntry({
+const tokenFeesEntry = tokenEntry({
     id: TOKEN_FEES_ID,
     label: 'Fees and community pool',
     description: 'The transfer fee, the gas surcharge and who receives them.',
@@ -273,7 +297,7 @@ const changeAdmin = (token: AdminToken, ctx: ActionContext, newAdmin: string): E
     ({typeUrl: '/bze.tokenfactory.MsgChangeAdmin', value: {creator: ctx.dao.address, denom: token.denom, newAdmin}});
 
 /** Hand the token to another account. It takes effect at once: the chain asks nobody to accept. */
-export const tokenTransferEntry = tokenEntry({
+const tokenTransferEntry = tokenEntry({
     id: TOKEN_TRANSFER_ID,
     label: 'Transfer token admin',
     description: 'Hand the token to a wallet or another DAO.',
@@ -286,7 +310,7 @@ export const tokenTransferEntry = tokenEntry({
 });
 
 /** Give the token up: an empty admin, which also turns minting off for good. */
-export const tokenRenounceEntry = tokenEntry({
+const tokenRenounceEntry = tokenEntry({
     id: TOKEN_RENOUNCE_ID,
     label: 'Renounce token admin',
     description: 'Ends minting for good, and every other change.',

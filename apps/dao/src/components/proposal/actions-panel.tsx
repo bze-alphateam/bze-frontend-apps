@@ -224,13 +224,14 @@ const SUMMARY: Record<MsgAction['type'], string> = {
     token_disable_minting: 'Turn off minting for good',
     token_set_fees: "Change a token's fees",
     token_set_branding: "Change a token's brand kit",
-    token_set_metadata: "Change a token's name and description",
+    token_set_metadata: "Change a token's metadata",
     other: 'Other action',
 };
 
 const summaryOf = (action: MsgAction): string => {
     if (action.type === 'other') return action.title;
     if (action.type === 'nominate_admin' && action.toVoters) return `${nominateEntry.label} to its own voters`;
+    if (action.type === 'token_set_metadata' && action.textsOnly) return "Change a token's name and description";
     if (action.type === 'token_set_branding' && !action.branding) return "Remove a token's brand kit";
     return SUMMARY[action.type];
 };

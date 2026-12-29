@@ -4,10 +4,11 @@ export {NOMINATE_ID, WITHDRAW_ID, ACCEPT_ID, isSelfOwned, nomineeProblem, nomina
 export type {NomineeRules} from './lib/actions/admin';
 export {parseTokenAmount} from './lib/actions/amount';
 export type {ParsedAmount} from './lib/actions/amount';
-export {composeAction} from './lib/actions/compose-action';
+export {composeAction, composeActions} from './lib/actions/compose-action';
+export {contextAfter, treasurySpend} from './lib/actions/treasury';
 export type {ComposedAction, FindAction} from './lib/actions/compose-action';
 export {
-    CREATE_SUB_DAO_ID, CREATE_DAO_TYPE_URL, draftFromField, subDaoFields, creationFeeText, createSubDaoEntry, treasurySpend,
+    CREATE_SUB_DAO_ID, CREATE_DAO_TYPE_URL, draftFromField, subDaoFields, creationFeeText, createSubDaoEntry,
 } from './lib/actions/create-sub-dao';
 export type {CreateSubDaoFields} from './lib/actions/create-sub-dao';
 export {CUSTOM_ID, MAX_CUSTOM_JSON_CHARS, firstMismatch, parseCustomMessage, customPlaceholder, customEntry} from './lib/actions/custom';
@@ -27,7 +28,7 @@ export {RULES_ID, CURRENT_RULES, rulesToFields, rulesFromFields, rulesConfig, ru
 export type {RulesPresetId, RulesConfig} from './lib/actions/rules';
 export {
     TOKEN_MINT_ID, TOKEN_BURN_ID, TOKEN_STOP_MINTING_ID, TOKEN_METADATA_ID, TOKEN_BRAND_KIT_ID, TOKEN_FEES_ID, TOKEN_TRANSFER_ID, TOKEN_RENOUNCE_ID, TOKEN_ACTION_IDS,
-    TOKEN_ENTRIES, tokensOf, tokenOfFields, adminTokenTicker, adminTokenDecimals, adminTokenFees, heldOf, tokenFeeChanges, startingFields, tokenActionGroups,
+    TOKEN_ENTRIES, tokensOf, tokenOfFields, adminTokenTicker, adminTokenDecimals, adminTokenFees, unknownDecimalsText, tokenMetadataIn, heldOf, tokenFeeChanges, startingFields, tokenActionGroups,
     brandKitMode, brandKitToFields, brandKitFromFields,
 } from './lib/actions/token';
 export type {TokenActionGroup, BrandKitMode} from './lib/actions/token';
@@ -36,8 +37,8 @@ export {
     removeBrandKitText,
 } from './lib/actions/token-text';
 export type {EndsAndStays, TokenFacts} from './lib/actions/token-text';
-export {loadTokenAuthorities, loadAdminTokens} from './lib/dao-tokens';
-export type {AdminToken, TokenFees, TokenAdminChain, TokenAuthority} from './lib/dao-tokens';
+export {loadTokenAuthorities, loadAdminTokens, rememberAuthorities} from './lib/dao-tokens';
+export type {AdminToken, TokenFees, TokenAdminChain, TokenAuthority, TokenAuthorities} from './lib/dao-tokens';
 export {signersOf} from './lib/actions/signers';
 export type {Signers} from './lib/actions/signers';
 export {
@@ -109,7 +110,7 @@ export type {
 } from './lib/proposal-actions';
 export {MAX_CLEANUP_BATCHES, cleanupProposal} from './lib/proposal-cleanup';
 export type {CleanupDeps, CleanupResult} from './lib/proposal-cleanup';
-export {MAX_NESTING, titleOfType, configValueText, subDaoSummary, electorateSummary, describeMessage, describeMessages, daoIdsOf} from './lib/proposal-describe';
+export {MAX_NESTING, titleOfType, configValueText, subDaoSummary, electorateSummary, describeMessage, describeMessages, daoIdsOf, metadataDenomsOf} from './lib/proposal-describe';
 export type {ConfigChange, MsgAction, DescribeContext} from './lib/proposal-describe';
 export {
     PROPOSAL_FILTERS, PROPOSALS_PAGE, parseProposalFilter, segmentCounts, isActiveRow, activeRuleAfter, yesShare, turnoutShare, rowStatus, resultLine,
@@ -204,7 +205,7 @@ export {showLandedToast} from './lib/landed-toast';
 export type {LandedToaster} from './lib/landed-toast';
 export {
     liveDaoScan, liveDaoViewChain, liveDaoViewDeps, liveTreasuryScan, liveProposalChain, liveSubDaoLookup, liveProposalDeps, liveRelationChain,
-    liveSubDaoDeps, liveRelationDeps, liveTokenAdminChain, liveNominationChain, liveDaoSearch,
+    liveSubDaoDeps, liveRelationDeps, liveTokenAdminChain, liveTokenAuthorities, liveNominationChain, liveDaoSearch,
 } from './lib/dao-chain';
 export {useDaoCoinFormat} from './hooks/useDaoCoinFormat';
 export type {CoinKnowledge} from './hooks/useDaoCoinFormat';

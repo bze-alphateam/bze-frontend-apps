@@ -68,3 +68,34 @@ export function tokenMetadataChanges(current: TokenMetadataForm, form: TokenMeta
     }
     return diff
 }
+
+/** A denom as the chain accepts it (cosmos-sdk `ValidateDenom`). */
+const DENOM = /^[a-zA-Z][a-zA-Z0-9/:._-]{2,127}$/
+
+/**
+ * Why the chain would refuse this metadata (the bank module's `Metadata.Validate`), in a few words, or '' when
+ * it takes it. Tokens made before these checks can hold metadata that no longer passes them.
+ */
+export function bankMetadataProblem(metadata: Metadata): string {
+    if (metadata.name.trim() === '') return 'no name'
+    if (metadata.symbol.trim() === '') return 'no ticker'
+    if (!DENOM.test(metadata.base)) return 'no valid base denom'
+    if (!DENOM.test(metadata.display)) return 'no valid display unit'
+
+    const units = metadata.denomUnits
+    if (units.length > 0 && (units[0].denom !== metadata.base || units[0].exponent !== 0)) return 'its first unit is not the base denom'
+    for (const [i, unit] of units.entries()) {
+        if (i > 0 && unit.exponent <= units[i - 1].exponent) return 'its units are out of order'
+        if (!DENOM.test(unit.denom) || units.findIndex(u => u.denom === unit.denom) !== i) return 'a unit has no valid denom'
+        const aliases = unit.aliases ?? []
+        if (aliases.some(a => a.trim() === '') || new Set(aliases).size !== aliases.length) return 'a unit has invalid aliases'
+    }
+    return units.some(u => u.denom === metadata.display) ? '' : 'its display unit is not listed'
+}
+
+const unitsOf = (metadata: MetadataSDKType) => (metadata.denom_units ?? []).map(u => [u.denom, Number(u.exponent ?? 0), ...(u.aliases ?? [])])
+
+/** Whether `next` leaves everything but the name and the description as `current` has it. A field left out is its default. */
+export const onlyTextsChange = (current: MetadataSDKType, next: MetadataSDKType): boolean =>
+    (['base', 'display', 'symbol', 'uri', 'uri_hash'] as const).every(key => (current[key] ?? '') === (next[key] ?? ''))
+    && JSON.stringify(unitsOf(current)) === JSON.stringify(unitsOf(next))
