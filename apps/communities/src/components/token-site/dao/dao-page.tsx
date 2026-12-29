@@ -1,12 +1,12 @@
 'use client';
 
-import React, {Suspense} from "react";
+import React, {Suspense, useState} from "react";
 import {useSearchParams} from "next/navigation";
 import {chakra, Flex} from "@chakra-ui/react";
 import {type Asset, type Dao, DEFAULT_DENOM_BRANDING, parseDaoId, truncateAddress} from "@bze/bze-ui-kit";
 
 import {tokenPagePath, useDenomParam} from "@/hooks/useNavigation";
-import {useDaoReads, useDaoView, useReloadDaos} from "@/hooks/token-site/useDaoReads";
+import {useDaoReads, useDaoView, useProposalCount, useReloadDaos} from "@/hooks/token-site/useDaoReads";
 import {useSubDaos} from "@/hooks/token-site/useSubDaos";
 import {useTokenDao} from "@/hooks/token-site/useTokenDao";
 import {useLiveStaked} from "@/hooks/token-site/useTokenLiveUpdates";
@@ -19,6 +19,8 @@ import {TokenSiteTheme, TsLink, ts} from "../kit";
 import {Muted, Unread} from "./bits";
 import {DaoHero} from "./dao-hero";
 import {Overview} from "./overview";
+import {NotThisDaosProposal, ProposalView} from "./proposal/proposal-view";
+import {ProposalsTab} from "./proposals-tab";
 import {SubDaosTab} from "./subdaos-tab";
 import {TreasuryTab} from "./treasury-tab";
 import type {DaoPageModel} from "./types";
@@ -28,7 +30,7 @@ interface TabsProps {
     /** The SubDAO on the page; undefined for the token's own DAO. */
     dao: string | undefined;
     current: DaoTab;
-    counts: Partial<Record<DaoTab, number>>;
+    counts: Partial<Record<DaoTab, number | string>>;
 }
 
 /** The page's tabs: links, so each one has its own address. */
@@ -73,6 +75,21 @@ function DaoTabs({denom, dao, current, counts}: TabsProps) {
     );
 }
 
+/** The tabs with how many of each thing there are. */
+function CountedTabs({model, subDaos, current}: { model: DaoPageModel; subDaos: Dao[] | undefined; current: DaoTab }) {
+    const {asset, view, parent} = model;
+    const proposals = useProposalCount(view);
+
+    return (
+        <DaoTabs
+            denom={asset.denom}
+            dao={parent ? view.dao.id : undefined}
+            current={current}
+            counts={{proposals, ...(parent ? {} : {subdaos: subDaos?.length})}}
+        />
+    );
+}
+
 /** A page without a DAO to show: the way back, a heading and what there is to say. */
 function DaoMessage({back, title, children}: { back: { href: string; label: string }; title: string; children?: React.ReactNode }) {
     return (
@@ -103,9 +120,16 @@ interface DaoContentProps {
     /** The DAO on the page: `root` or one below it. */
     id: string;
     tab: DaoTab;
+    /** The proposal asked for, as the address has it; null for the DAO itself. */
+    proposal: string | null;
+    /** A transaction was sent from this proposal's page: it stays on screen whatever that did to the DAOs. */
+    kept: boolean;
+    /** `root` was the token's DAO and no longer is. */
+    rootLeft: boolean;
+    onSend: () => void;
 }
 
-function DaoContent({asset, root, id, tab}: DaoContentProps) {
+function DaoContent({asset, root, id, tab, proposal, kept, rootLeft, onSend}: DaoContentProps) {
     const isRoot = id === root.id;
     const {directSubDaos} = useDaoReads();
     const {view, isError, reload} = useDaoView(id);
@@ -128,18 +152,25 @@ function DaoContent({asset, root, id, tab}: DaoContentProps) {
     const {dao, controller, knownDaos} = view;
     // Only the DAOs below the token's own belong to its site.
     let above: string[] = [root.address];
+    let left: DaoPageModel["left"];
     if (!isRoot) {
-        if (!controller.ok || !controller.value) return unread;
-        const lineage = lineageTo(controller.value.path, root.address);
-        if (!lineage) return notFound;
-        above = lineage;
+        const read = controller.ok ? controller.value : null;
+        if (!read && !kept) return unread;
+        const lineage = read && lineageTo(read.path, root.address);
+        if (read && !lineage) {
+            if (!kept) return notFound;
+            left = {text: `${dao.name} is no longer one of ${asset.ticker}'s DAOs.`, back: rootPage};
+        }
+        above = lineage ?? above;
     }
+    if (rootLeft) left = {text: `${root.name} is no longer ${asset.ticker}'s DAO.`, back: {href: tokenPagePath(asset.denom), label: asset.name}};
 
     const parentId = dao.admin === root.address ? undefined : knownDaos.get(dao.admin)?.id;
     const parentName = dao.admin === root.address ? root.name : knownDaos.get(dao.admin)?.name;
     const model: DaoPageModel = {
         asset,
         view,
+        left,
         reload,
         parent: isRoot ? undefined : {
             name: parentName ?? truncateAddress(dao.admin),
@@ -147,6 +178,11 @@ function DaoContent({asset, root, id, tab}: DaoContentProps) {
             href: parentName ? tokenDaoPath(asset.denom, {dao: parentId}) : tokenHolderPath(asset.denom, dao.admin),
         },
     };
+    if (proposal !== null) {
+        const proposalId = parseDaoId(proposal);
+        return proposalId ? <ProposalView key={proposalId} model={model} id={proposalId} onSend={onSend}/> : <NotThisDaosProposal model={model}/>;
+    }
+
     // Two DAOs can administer each other: the ones above this one are not listed below it again.
     const subDaos = found?.filter((sub) => !above.includes(sub.address));
     const list = {model, subDaos, isError: subDaosFailed, onRetry: () => void reloadSubDaos()};
@@ -154,8 +190,9 @@ function DaoContent({asset, root, id, tab}: DaoContentProps) {
     return (
         <>
             <DaoHero model={model} tab={tab}/>
-            <DaoTabs denom={asset.denom} dao={isRoot ? undefined : id} current={tab} counts={isRoot ? {subdaos: subDaos?.length} : {}}/>
+            <CountedTabs model={model} subDaos={subDaos} current={tab}/>
             {tab === "overview" && <Overview key={id} {...list}/>}
+            {tab === "proposals" && <ProposalsTab key={id} model={model}/>}
             {tab === "treasury" && <TreasuryTab model={model}/>}
             {tab === "subdaos" && <SubDaosTab {...list}/>}
         </>
@@ -166,23 +203,44 @@ function DaoLoader({asset}: { asset: Asset }) {
     const params = useSearchParams();
     const {tokenDao, reload} = useTokenDao(asset.denom);
     const back = {href: tokenPagePath(asset.denom), label: asset.name};
+    // The address a transaction was sent from, with the token's DAO as it was then: a settle can take the
+    // DAO away from the token, and must not take its own page off the screen.
+    const [sent, setSent] = useState<{ address: string; root: Dao } | null>(null);
+    const address = params.toString();
+    const kept = sent?.address === address ? sent : null;
+    const own = tokenDao?.status === "qualifies" && (!kept || tokenDao.dao.id === kept.root.id) ? tokenDao.dao : undefined;
+    const root = own ?? kept?.root;
 
-    if (!tokenDao) return <PageSkeleton/>;
-    if (tokenDao.status === "unknown") {
-        return (
-            <DaoMessage back={back} title={`${asset.ticker}'s DAO`}>
-                <Unread what={`${asset.ticker}'s DAO`} onRetry={() => void reload()}/>
-            </DaoMessage>
-        );
+    if (!root) {
+        if (!tokenDao) return <PageSkeleton/>;
+        if (tokenDao.status === "unknown") {
+            return (
+                <DaoMessage back={back} title={`${asset.ticker}'s DAO`}>
+                    <Unread what={`${asset.ticker}'s DAO`} onRetry={() => void reload()}/>
+                </DaoMessage>
+            );
+        }
+        return <DaoMessage back={back} title={`${asset.ticker} has no DAO`}/>;
     }
-    if (tokenDao.status !== "qualifies") return <DaoMessage back={back} title={`${asset.ticker} has no DAO`}/>;
 
     const asked = params.get("dao");
-    const id = asked ? parseDaoId(asked) : tokenDao.dao.id;
+    const id = asked ? parseDaoId(asked) : root.id;
     if (!id) {
-        return <DaoMessage back={{href: tokenDaoPath(asset.denom), label: tokenDao.dao.name}} title={`This is not one of ${asset.ticker}'s DAOs`}/>;
+        return <DaoMessage back={{href: tokenDaoPath(asset.denom), label: root.name}} title={`This is not one of ${asset.ticker}'s DAOs`}/>;
     }
-    return <DaoContent key={id} asset={asset} root={tokenDao.dao} id={id} tab={parseDaoTab(params.get("tab"))}/>;
+    return (
+        <DaoContent
+            key={id}
+            asset={asset}
+            root={root}
+            id={id}
+            tab={parseDaoTab(params.get("tab"))}
+            proposal={params.get("proposal")}
+            kept={kept !== null}
+            rootLeft={!own && tokenDao !== undefined && tokenDao.status !== "unknown"}
+            onSend={() => setSent({address, root})}
+        />
+    );
 }
 
 function DaoPageContent() {
@@ -191,7 +249,7 @@ function DaoPageContent() {
     return <InnerSite denom={denom} current={DAO_SECTION_ID}>{(asset) => <DaoLoader asset={asset}/>}</InnerSite>;
 }
 
-/** `/token/dao?denom=&dao=&tab=`: the token's DAO, or one of the DAOs it runs, inside the token's site. */
+/** `/token/dao?denom=&dao=&tab=&proposal=`: the token's DAO, one of the DAOs it runs or a proposal of either, inside the token's site. */
 export function DaoPage() {
     return (
         <Suspense fallback={<TokenSiteTheme kit={DEFAULT_DENOM_BRANDING}><div/></TokenSiteTheme>}>

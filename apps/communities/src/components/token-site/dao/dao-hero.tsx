@@ -3,7 +3,7 @@
 import React from "react";
 import {Box, chakra, Flex} from "@chakra-ui/react";
 import {LuCheck, LuCopy} from "react-icons/lu";
-import {type DaoView, describeControl, linkify, truncateAddress} from "@bze/bze-ui-kit";
+import {type DaoView, describeControl, truncateAddress} from "@bze/bze-ui-kit";
 
 import {tokenPagePath} from "@/hooks/useNavigation";
 import {useCoinFormat} from "@/hooks/token-site/useCoinFormat";
@@ -13,7 +13,7 @@ import {type DaoTab, hasNoVoters, votersText} from "@/lib/token-site/dao";
 import {InnerHero} from "../activity/inner-site";
 import {useCopy} from "../activity/parts";
 import {TsLink, ts} from "../kit";
-import {mono} from "./bits";
+import {mono, OwnWords} from "./bits";
 import type {DaoPageModel} from "./types";
 
 /** A label and its value on the hero's line of facts. */
@@ -65,15 +65,6 @@ function Admin({view, denom}: { view: DaoView; denom: string }) {
         : <TsLink href={tokenHolderPath(denom, dao.admin)} title={dao.admin} {...mono} color={ts.fg}>{truncateAddress(dao.admin)}</TsLink>;
 }
 
-/** The DAO's own words as plain text; a web address in them opens in a new tab. */
-const Description = ({text}: { text: string }) => (
-    <chakra.p m="0" fontSize="16px" lineHeight="1.55" color={ts.muted} maxW="760px" whiteSpace="pre-line" overflowWrap="anywhere">
-        {linkify(text).map((segment, i) => (segment.kind === "link"
-            ? <chakra.a key={i} href={segment.href} target="_blank" rel="noopener noreferrer nofollow" color={ts.pri}>{segment.text}</chakra.a>
-            : segment.text))}
-    </chakra.p>
-);
-
 /** The top of a DAO's page: the way back, its name and text, who controls it and who votes. */
 export function DaoHero({model, tab}: { model: DaoPageModel; tab: DaoTab }) {
     const coins = useCoinFormat();
@@ -98,7 +89,7 @@ export function DaoHero({model, tab}: { model: DaoPageModel; tab: DaoTab }) {
         >
             {/* A phone keeps the text and the facts to the Overview. */}
             <Box display={tab === "overview" ? "flex" : {base: "none", md: "flex"}} flexDirection="column" gap="12px">
-                {dao.description && <Description text={dao.description}/>}
+                {dao.description && <OwnWords text={dao.description} fontSize="16px" lineHeight="1.55" color={ts.muted} maxW="760px"/>}
                 <Box display="flex" flexWrap="wrap" flexDirection={{base: "column", md: "row"}} alignItems={{base: "flex-start", md: "center"}} gap={{base: "8px", md: "28px"}} fontSize="14px">
                     {parent
                         ? <Fact label="Run by"><TsLink href={parent.href} color={ts.fg} fontWeight={700} overflowWrap="anywhere">{parent.name}</TsLink></Fact>

@@ -1,7 +1,7 @@
 import {ScanUnavailableError} from './dao-scan';
 import {ScanRefusedError} from './dao-proposal-scan';
 import {createPagingMemory, isLaterPage, readScanPage, type PagedPage, type PagePosition} from './paged-list';
-import {slicePage} from './pagination';
+import {parsePageParam, slicePage} from './pagination';
 import type {ProposalDeps} from './proposal-loader';
 import {rowFromChain, rowFromScan, type ProposalRow, type ProposalTally} from './proposal-model';
 import {isOpenStatus} from './proposal-status';
@@ -37,6 +37,19 @@ const LEGACY_READS = 5;
 /** A `?status=` value as a filter: anything missing or unknown is All. */
 export function parseProposalFilter(value: string | null | undefined): ProposalFilter {
     return PROPOSAL_FILTERS.some((f) => f.value === value) ? (value as ProposalFilter) : 'all';
+}
+
+/** The Proposals tab's view as the URL carries it, next to `tab=proposals`. */
+export interface ProposalsQuery {
+    filter: ProposalFilter;
+    /** 1-based; 1 when the URL has none or an unusable one. */
+    page: number;
+}
+
+/** Reads `?status=` and `?page=`: an unknown status is All, a page that is not a positive integer is 1. */
+export function parseProposalsQuery(search: string | URLSearchParams): ProposalsQuery {
+    const params = typeof search === 'string' ? new URLSearchParams(search) : search;
+    return {filter: parseProposalFilter(params.get('status')), page: parsePageParam(params.get('page'))};
 }
 
 /**

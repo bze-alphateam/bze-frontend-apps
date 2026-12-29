@@ -3,7 +3,7 @@
 import React from "react";
 import {Box, Flex, Grid} from "@chakra-ui/react";
 import {LuArrowRight} from "react-icons/lu";
-import {type Asset, type Dao, type Part, shortNumberFormat, type TokenDao, uAmountToBigNumberAmount, useNow} from "@bze/bze-ui-kit";
+import {type Asset, type Dao, type Part, rowStatus, shortNumberFormat, type TokenDao, uAmountToBigNumberAmount, useNow} from "@bze/bze-ui-kit";
 
 import {useCoinFormat} from "@/hooks/token-site/useCoinFormat";
 import {useConnectedWallet} from "@/hooks/token-site/useConnectedWallet";
@@ -16,7 +16,7 @@ import {featuredRow, isPositive, myVoteOn, openRows, treasuryText} from "@/lib/t
 import {Shimmer} from "../activity/parts";
 import {TsCard, TsLinkButton, TsSection, ts, tsContainer} from "../kit";
 import {ByWidth, Muted, StatTile, TextButton, TextLink, Unread} from "./bits";
-import {MyVotePill, OpenProposal} from "./proposal-row";
+import {OpenProposal, RowAction} from "./proposal-row";
 import {useTreasuryView} from "./treasury-card";
 
 /** A tile's text: a shimmer while it loads, a dash when it could not be read. */
@@ -41,7 +41,7 @@ function Summary({asset, dao}: { asset: Asset; dao: Dao }) {
     // The DAO was there a moment ago: a view that isn't is a failed read, not an answer.
     if (isError || view === null) return <Unread what={`${asset.ticker}'s DAO`} onRetry={reload}/>;
 
-    const daoPath = tokenDaoPath(asset.denom);
+    const proposalPath = row && tokenDaoPath(asset.denom, {proposal: row.id});
     const treasury = view && (view.treasury.ok
         ? {ok: true as const, value: treasuryText(viewOf(view.treasury.value))}
         : {ok: false as const});
@@ -58,6 +58,7 @@ function Summary({asset, dao}: { asset: Asset; dao: Dao }) {
     const isStaker = power ? isPositive(power.current) : undefined;
     // Someone who can't vote (no wallet, no stake) only looks at it.
     const looksOnly = !wallet || (isStaker === false && vote?.kind !== "voted" && vote?.kind !== "not-voted");
+    const canSettle = row && rowStatus(row, nowMs).key === "settle";
     const line = {borderTopWidth: "1px", borderTopStyle: "solid", borderTopColor: ts.border, pt: "18px"} as const;
 
     return (
@@ -68,16 +69,16 @@ function Summary({asset, dao}: { asset: Asset; dao: Dao }) {
                 <StatTile id="treasury" label="Treasury" {...tile(treasury)}/>
                 <StatTile id="subdaos" label="SubDAOs" {...tile(subDaos ? {ok: true, value: subDaos.length} : subDaosFailed ? {ok: false} : undefined)}/>
             </Grid>
-            {row && (
+            {row && proposalPath && (
                 <Box {...line}>
                     <OpenProposal
                         row={row}
                         type={dao.type}
                         nowMs={nowMs}
-                        href={daoPath}
-                        aside={looksOnly
-                            ? <TsLinkButton variant="ghost" href={daoPath}>View</TsLinkButton>
-                            : vote && <MyVotePill vote={vote}/>}
+                        href={proposalPath}
+                        aside={looksOnly && !canSettle
+                            ? <TsLinkButton variant="ghost" href={proposalPath}>View</TsLinkButton>
+                            : <RowAction row={row} nowMs={nowMs} href={proposalPath} vote={vote}/>}
                     />
                 </Box>
             )}

@@ -2,18 +2,15 @@
 
 import React, {useState} from "react";
 import {Box, chakra, Flex} from "@chakra-ui/react";
-import {LuArrowDownLeft, LuArrowLeftRight, LuArrowUpRight, LuChevronDown, LuCopy} from "react-icons/lu";
+import {LuArrowDownLeft, LuArrowLeftRight, LuArrowUpRight, LuCopy} from "react-icons/lu";
 import {
     ACTIVITY_CATEGORIES,
     type ActivityCategory,
     categoryWord,
-    clampPage,
-    cursorCount,
     describeActivity,
     historyTime,
     loadTreasuryPage,
     NO_FILTERS,
-    rangeCount,
     type ScanActivity,
     TREASURY_PAGE,
     type TreasuryPage,
@@ -29,51 +26,9 @@ import {activityWords} from "@/lib/token-site/dao";
 import {Shimmer, useCopy} from "../activity/parts";
 import {TsButton, TsInset, TsLink, ts} from "../kit";
 import {DaoCard, mono, Muted, Unread} from "./bits";
+import {FilterSelect, footerOf, ListFooter} from "./list-parts";
 import {TreasuryCard} from "./treasury-card";
 import type {DaoPageModel} from "./types";
-
-interface FilterSelectProps {
-    /** The accessible name; the row shows no labels. */
-    label: string;
-    value: string;
-    options: { value: string; label: string }[];
-    onChange: (value: string) => void;
-}
-
-function FilterSelect({label, value, options, onChange}: FilterSelectProps) {
-    return (
-        <Box position="relative" flex="1 1 150px" minW="0">
-            <chakra.select
-                aria-label={label}
-                value={value}
-                onChange={(event) => onChange(event.target.value)}
-                w="100%"
-                minH="44px"
-                pl="14px"
-                pr="36px"
-                font="inherit"
-                fontSize="15px"
-                color={ts.fg}
-                bg={ts.inset}
-                borderWidth="1px"
-                borderStyle="solid"
-                borderColor={ts.borderStrong}
-                borderRadius="12px"
-                appearance="none"
-                textOverflow="ellipsis"
-                cursor="pointer"
-                _focusVisible={{outline: `2px solid ${ts.pri}`, outlineOffset: "2px"}}
-                // The platform's option list keeps the text colour on its own background: paint both.
-                css={{"& option": {backgroundColor: ts.bg, color: ts.fg}}}
-            >
-                {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </chakra.select>
-            <Box as="span" aria-hidden="true" position="absolute" right="12px" top="50%" transform="translateY(-50%)" color={ts.muted} pointerEvents="none">
-                <LuChevronDown size={16}/>
-            </Box>
-        </Box>
-    );
-}
 
 function FilterSwitch({label, checked, onChange}: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
     return (
@@ -178,14 +133,6 @@ function ActivityCard({model}: { model: DaoPageModel }) {
     const loading = list.loading || list.pastEnd !== null;
     const filtered = Boolean(filters.category || filters.denom || filters.incoming);
 
-    const numbered = list.mode === "pages" && list.pages !== null;
-    const shownPage = numbered ? clampPage(page, list.pages ?? 1) : list.page;
-    const hasPrev = numbered ? shownPage > 1 : list.hasPrev;
-    const hasNext = numbered ? shownPage < (list.pages ?? 1) : list.hasNext;
-    const count = numbered
-        ? rangeCount({page: shownPage, pageSize: TREASURY_PAGE, rows: list.items.length, total: list.total ?? 0, one: "transaction", many: "transactions"})
-        : cursorCount(list.page);
-
     const rows = () => {
         if (loading) return <Shimmer h="160px" borderRadius="12px"/>;
         if (list.error) return <Unread what="the treasury's activity" onRetry={list.retry}/>;
@@ -197,15 +144,7 @@ function ActivityCard({model}: { model: DaoPageModel }) {
                 <Box>
                     {list.items.map((row, i) => <ActivityRow key={`${row.height}-${row.tx_index}`} row={row} model={model} nowMs={nowMs} first={i === 0}/>)}
                 </Box>
-                <Flex wrap="wrap" align="center" justify="space-between" gap="12px">
-                    <Muted>{count}</Muted>
-                    {(hasPrev || hasNext) && (
-                        <Flex gap="8px">
-                            <TsButton variant="ghost" disabled={!hasPrev} onClick={() => (numbered ? setPage(shownPage - 1) : list.goPrev())}>Previous</TsButton>
-                            <TsButton variant="ghost" disabled={!hasNext} onClick={() => (numbered ? setPage(shownPage + 1) : list.goNext())}>Next</TsButton>
-                        </Flex>
-                    )}
-                </Flex>
+                <ListFooter {...footerOf(list, {page, pageSize: TREASURY_PAGE, one: "transaction", many: "transactions"}, setPage)}/>
             </>
         );
     };

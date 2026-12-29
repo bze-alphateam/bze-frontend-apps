@@ -4,7 +4,10 @@ import {useCallback} from "react";
 import {useQuery, useQueryClient} from "@tanstack/react-query";
 import {type Dao, defaultDirectSubDaosServices, type DirectSubDaosServices, loadDirectSubDaos} from "@bze/bze-ui-kit";
 
-export const subDaosKey = (address: string) => ["token-site", "sub-daos", address] as const;
+/** The start of every DAO's key. */
+export const SUB_DAOS_KEY = ["token-site", "sub-daos"] as const;
+
+export const subDaosKey = (address: string) => [...SUB_DAOS_KEY, address] as const;
 
 const STALE_TIME = 60_000;
 const RETRIES = 2;

@@ -2,7 +2,7 @@
 
 import React from "react";
 import {Box, type BoxProps, chakra, Flex, type FlexProps} from "@chakra-ui/react";
-import {LuTriangleAlert} from "react-icons/lu";
+import {LuCheck, LuTriangleAlert} from "react-icons/lu";
 
 import {ts, tsContainer, tsEyebrow, tsLabel, tsMix} from "./tokens";
 
@@ -113,9 +113,10 @@ export function TsTag(props: BoxProps) {
  * before acting (like the DEX's shared warning notice); `danger` on the kit's danger red with a
  * warning icon, for what loses the user something.
  */
-export function TsNotice({tone = "info", children, ...props}: FlexProps & { tone?: "info" | "warning" | "danger" }) {
+export function TsNotice({tone = "info", children, ...props}: FlexProps & { tone?: "info" | "success" | "warning" | "danger" }) {
     // the edge and icon colour of a tinted tone; info has none
-    const accent = tone === "danger" ? ts.danger : tone === "warning" ? "var(--chakra-colors-hg-warning)" : undefined;
+    const accent = tone === "danger" ? ts.danger : tone === "warning" ? "var(--chakra-colors-hg-warning)" : tone === "success" ? "var(--chakra-colors-hg-success)" : undefined;
+    const Icon = tone === "success" ? LuCheck : LuTriangleAlert;
 
     return (
         <Flex
@@ -135,7 +136,7 @@ export function TsNotice({tone = "info", children, ...props}: FlexProps & { tone
             color={ts.fg}
             {...props}
         >
-            {accent && <Box as="span" color={accent} flexShrink={0} pt="2px" aria-hidden><LuTriangleAlert size={16}/></Box>}
+            {accent && <Box as="span" color={accent} flexShrink={0} pt="2px" aria-hidden><Icon size={16}/></Box>}
             <Box flex="1" minW="0">{children}</Box>
         </Flex>
     );

@@ -28,6 +28,7 @@ import {DaoSection} from "./dao-section";
 forbidNetwork();
 
 const DAO_PAGE = `/token/dao?${new URLSearchParams({denom: ALPHA})}`;
+const PROPOSAL_PAGE = `/token/dao?${new URLSearchParams({denom: ALPHA, proposal: "20"})}`;
 const onRetry = vi.fn();
 
 const renderSection = (world: Partial<DaoWorld> = {}, tokenDao: TokenDao | undefined = {status: "qualifies", dao: ROOT}) =>
@@ -69,8 +70,8 @@ describe("DaoSection", () => {
         const open = screen.getByTestId("open-proposal");
         expect(open).toHaveTextContent("#20VotingExpedited");
         expect(open).toHaveTextContent("Ends in 14 hours · 83.3% yes · 48% turnout");
-        expect(within(open).getByRole("link", {name: "Sell some ALPHA"})).toHaveAttribute("href", DAO_PAGE);
-        expect(within(open).getByRole("link", {name: "View"})).toHaveAttribute("href", DAO_PAGE);
+        expect(within(open).getByRole("link", {name: "Sell some ALPHA"})).toHaveAttribute("href", PROPOSAL_PAGE);
+        expect(within(open).getByRole("link", {name: "View"})).toHaveAttribute("href", PROPOSAL_PAGE);
 
         await userEvent.click(within(stat("power")).getByRole("button", {name: "Connect"}));
         expect(connect).toHaveBeenCalledTimes(1);
@@ -95,6 +96,7 @@ describe("DaoSection", () => {
         renderSection({power: {[ROOT.id]: "2500000000"}});
 
         expect(await screen.findByText("Not voted")).toBeInTheDocument();
+        expect(screen.getByRole("link", {name: "Vote"})).toHaveAttribute("href", PROPOSAL_PAGE);
         expect(stat("power")).toHaveTextContent("2,500 ALPHA");
         expect(screen.queryByRole("link", {name: "View"})).not.toBeInTheDocument();
         expect(screen.queryByRole("link", {name: "Stake ALPHA"})).not.toBeInTheDocument();
@@ -105,6 +107,7 @@ describe("DaoSection", () => {
         renderSection({power: {[ROOT.id]: "2500000000"}, ballots: {20: "YES"}});
 
         expect(await screen.findByText("Voted yes")).toBeInTheDocument();
+        expect(screen.queryByRole("link", {name: "Vote"})).not.toBeInTheDocument();
     });
 
     it("says nothing about a vote it could not read", async () => {
@@ -139,6 +142,7 @@ describe("DaoSection", () => {
 
         expect(await screen.findByText("Ready to settle")).toBeInTheDocument();
         expect(screen.getByTestId("open-proposal")).toHaveTextContent("Voting ended · ");
+        expect(screen.getByRole("link", {name: "Settle"})).toHaveAttribute("href", PROPOSAL_PAGE);
     });
 
     it("never writes a failed read as zero or empty", async () => {

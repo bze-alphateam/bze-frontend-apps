@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
-import {NO_FILTERS, parseTreasuryQuery} from "@bze/bze-ui-kit";
-import {historyHref, parseHistoryPage, parseProposalsQuery, proposalsHref, treasuryHref} from "./dao-tab-query";
+import {NO_FILTERS, parseProposalsQuery, parseTreasuryQuery} from "@bze/bze-ui-kit";
+import {historyHref, parseHistoryPage, proposalsHref, treasuryHref} from "./dao-tab-query";
 
 describe("the Proposals tab's URL", () => {
     it("reads the status and the page next to tab=proposals", () => {

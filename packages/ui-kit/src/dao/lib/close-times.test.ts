@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from "vitest";
-import {closeSourceOf, createCloseTimes, loadRowCloseTimes, rowNeedsCloseTime, type CloseSource, type CloseTimes} from "./close-times";
+import {closeSourceOf, createCloseTimes, loadRowCloseTimes, rowNeedsCloseTime, rowWhen, type CloseSource, type CloseTimes} from "./close-times";
 import {ScanUnavailableError, type ScanGetter} from "./dao-scan";
 import type {DaoProposalScan} from "./dao-proposal-scan";
 import type {ProposalRow, ScanOutcome, SettleAttempt} from "./proposal-model";
@@ -146,5 +146,16 @@ describe("loadRowCloseTimes: the list's close times", () => {
         expect(await loadRowCloseTimes(reads, rows)).toEqual({"7": "2026-11-27T08:00:00Z"});
         expect(detail).toHaveBeenCalledTimes(1);
         expect(get).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("rowWhen", () => {
+    const NOW = Date.parse("2026-12-20T00:00:00Z");
+    const row = {id: "9", status: "CANCELLED", votingEnd: "2026-12-30T00:00:00Z", expedited: false, settledHeight: null} as ProposalRow;
+
+    it("says when a row closed once that is read, and never its planned end before", () => {
+        expect(rowWhen(row, NOW, "loading")).toBe("Cancelled");
+        expect(rowWhen(row, NOW, {9: "2026-12-01T09:00:00Z"})).toBe("Cancelled on 1 Dec 2026");
+        expect(rowWhen({...row, status: "VOTING"}, NOW, "loading")).toBe("Ends in 10 days");
     });
 });

@@ -6,6 +6,8 @@ export interface DaoPageModel {
     view: DaoView;
     /** The DAO that runs this one; undefined on the page of the token's own DAO. */
     parent: ParentDao | undefined;
+    /** Set when a transaction sent from the open proposal page took the DAO away from the token: what to say, and where back leads. */
+    left?: { text: string; back: { href: string; label: string } };
     /** Reads the DAO again. */
     reload: () => void;
 }

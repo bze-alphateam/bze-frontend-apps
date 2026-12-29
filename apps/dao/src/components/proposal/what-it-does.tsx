@@ -2,11 +2,10 @@
 
 import type {ReactNode} from 'react';
 import NextLink from 'next/link';
-import BigNumber from 'bignumber.js';
 import {chakra, Flex} from '@chakra-ui/react';
 import {LuCode, LuCoins, LuCrown, LuFlame, LuGitBranchPlus, LuKeyRound, LuLock, LuNetwork, LuPalette, LuPencil, LuPercent, LuSlidersHorizontal, LuTag, LuUndo2, LuUserCheck, LuUsers, LuVote, LuWallet} from 'react-icons/lu';
 import {
-    nominateEntry, withdrawEntry, electorateEntry, membersEntry, metadataEntry, electorateSummary, subDaoSummary, acceptLine, tokenDenomOf, tokenDetail, tokenTitle,
+    actionsHeading, membersAfter, tokenFactsAfter, nominateEntry, withdrawEntry, electorateEntry, membersEntry, metadataEntry, electorateSummary, subDaoSummary, acceptLine, tokenDenomOf, tokenDetail, tokenTitle,
     truncateAddress, type DaoCoin, type DaoProposalStatus, type StaleAccept, type MsgAction, type TokenAction, type TokenFacts,
 } from '@bze/bze-ui-kit';
 import {AddressLine} from '@/components/dao/page/panel';
@@ -169,21 +168,8 @@ export function TokenBody({action, facts, nameOf}: {action: TokenAction; facts?:
     );
 }
 
-const flat = (action: MsgAction): MsgAction[] => (action.type === 'admin_execute' ? action.actions.flatMap(flat) : [action]);
-
-/** `ctx` for an action that runs after `before`: a supply line starts from the supply those leave, not from today's. */
-const ctxAfter = (before: MsgAction[], ctx: Ctx): Ctx => ({
-    ...ctx,
-    tokenFacts: (denom) => {
-        const facts = ctx.tokenFacts?.(denom);
-        if (!facts || facts.supply === null) return facts;
-        const supply = before.flatMap(flat).reduce((sum, a) => {
-            if ((a.type !== 'token_mint' && a.type !== 'token_burn') || a.coin.denom !== denom) return sum;
-            return a.type === 'token_mint' ? sum.plus(a.coin.amount) : sum.minus(a.coin.amount);
-        }, new BigNumber(facts.supply));
-        return {...facts, supply: supply.toFixed(0)};
-    },
-});
+/** `ctx` for an action that runs after `before`. */
+const ctxAfter = (before: MsgAction[], ctx: Ctx): Ctx => ({...ctx, tokenFacts: tokenFactsAfter(before, ctx.tokenFacts)});
 
 /** What the action does, under its title. */
 function Body({action, ctx, after = null, outcome, created}: {
@@ -338,33 +324,13 @@ interface Props extends Ctx {
     status: DaoProposalStatus;
 }
 
-/** The card's heading: what the actions do, did, tried to do or would have done. */
-function headingOf(status: DaoProposalStatus): string {
-    switch (status) {
-        case 'VOTING': return 'What it does if it passes';
-        case 'EXECUTED': return 'What it did';
-        case 'EXECUTION_FAILED': return 'What it tried to do';
-        default: return 'What it would have done';
-    }
-}
-
-/** The members after each action, in order: every members change of this DAO counts from the one before it. */
-function membersAfter(actions: MsgAction[], start: number | null): (number | null)[] {
-    let count = start;
-    return actions.map((a) => {
-        if (a.type !== 'update_members' || count === null) return null;
-        count = Math.max(0, count + a.add.length - a.remove.length);
-        return count;
-    });
-}
-
-/** E2, the actions card (its heading follows the status, `headingOf`): one numbered card per message, in order, then every message as raw JSON. */
+/** E2, the actions card (its heading follows the status, `actionsHeading`): one numbered card per message, in order, then every message as raw JSON. */
 export const WhatItDoes = ({actions, raw, voting, status, executed = false, staleAccepts, subDaos, ...ctx}: Props) => {
     const after = membersAfter(actions, voting ? ctx.memberCount : null);
     // the n-th "Create a SubDAO" action created the n-th new DAO
     const createIndex = actions.map((a, i) => actions.slice(0, i).filter((b) => b.type === 'create_sub_dao').length);
     return (
-    <Card id="actions" title={headingOf(status)} aside={actions.length > 0 ? <Caption>Run as the DAO, in this order, in the settle transaction</Caption> : undefined} testId="actions-panel" gap="12px">
+    <Card id="actions" title={actionsHeading(status)} aside={actions.length > 0 ? <Caption>Run as the DAO, in this order, in the settle transaction</Caption> : undefined} testId="actions-panel" gap="12px">
         {actions.length === 0 && <chakra.p m="0" fontSize="14px" color="hg.text.secondary" data-testid="text-only">{"This is a text-only proposal: it asks for no action. Passing it only records the DAO's decision."}</chakra.p>}
         {actions.map((action, i) => (
             <Flex key={i} gap="14px" p="16px" borderRadius="14px" bg="hg.inset" borderWidth="1px" borderColor="hg.accent/22" data-testid="action">

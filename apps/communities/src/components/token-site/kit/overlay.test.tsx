@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from "vitest";
 import {type ReactNode, useState} from "react";
-import {render, screen} from "@testing-library/react";
+import {act, render, screen, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {createHiveGlowSystem, type DenomBranding} from "@bze/bze-ui-kit";
@@ -24,6 +24,54 @@ const KIT: DenomBranding = {
 function renderInTheme(ui: ReactNode) {
     return render(<ChakraProvider value={defaultSystem}><TokenSiteTheme kit={KIT}>{ui}</TokenSiteTheme></ChakraProvider>);
 }
+
+describe("TsDialog", () => {
+    it("keeps the focus where it is when only its close handler changes", async () => {
+        function Counter() {
+            const [count, setCount] = useState(0);
+            return <TsDialog open sheet title="Vote" subtitle="#20 · Sell some" onClose={() => setCount(-1)}><button onClick={() => setCount(count + 1)}>{`Count ${count}`}</button></TsDialog>;
+        }
+        renderInTheme(<Counter/>);
+        await userEvent.click(screen.getByRole("button", {name: "Count 0"}));
+
+        expect(screen.getByRole("button", {name: "Count 1"})).toHaveFocus();
+        expect(screen.getByRole("dialog", {name: "Vote"})).toHaveTextContent("#20 · Sell some");
+        await userEvent.keyboard("{Escape}");
+        expect(screen.getByRole("button", {name: "Count -1"})).toBeInTheDocument();
+    });
+});
+
+describe("the focus of a layer whose content changes by itself", () => {
+    function Steps() {
+        const [sent, setSent] = useState(false);
+        return sent ? <p>Confirm in your wallet</p> : <button onClick={() => setSent(true)}>Send</button>;
+    }
+
+    it.each([["dialog", TsDialog], ["drawer", TsDrawer]])("goes back into the %s when the focused element is gone", async (_, Layer) => {
+        renderInTheme(<Layer open title="Vote" onClose={vi.fn()}><Steps/></Layer>);
+        await userEvent.click(screen.getByRole("button", {name: "Send"}));
+
+        expect(screen.getByText("Confirm in your wallet")).toBeInTheDocument();
+        await waitFor(() => expect(screen.getByRole("dialog", {name: "Vote"})).toHaveFocus());
+    });
+
+    it("stays where it is when something else in it changes, or when it is outside the layer", async () => {
+        const page = (text: ReactNode) => (
+            <ChakraProvider value={defaultSystem}>
+                <TokenSiteTheme kit={KIT}><button>Outside</button><TsDialog open title="Vote" onClose={vi.fn()}><button>Yes</button>{text}</TsDialog></TokenSiteTheme>
+            </ChakraProvider>
+        );
+        const {rerender} = render(page(null));
+
+        for (const [name, text] of [["Yes", <p key="odd">odd</p>], ["Outside", <span key="even">even</span>]] as const) {
+            const button = screen.getByRole("button", {name});
+            act(() => button.focus());
+            await act(async () => rerender(page(text)));
+            expect(screen.getByText(text.key!)).toBeInTheDocument();
+            expect(button).toHaveFocus();
+        }
+    });
+});
 
 describe("TsDrawer", () => {
     it("renders outside the themed element and carries the theme variables itself", () => {

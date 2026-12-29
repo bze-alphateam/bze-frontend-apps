@@ -25,8 +25,10 @@ vi.mock("@interchain-kit/react", () => ({
 }));
 
 let query: Record<string, string> = {};
+const router = {push: vi.fn(), replace: vi.fn()};
 vi.mock("next/navigation", async (importOriginal) => ({
     ...(await importOriginal<typeof import("next/navigation")>()),
+    useRouter: () => router,
     useSearchParams: () => new URLSearchParams({denom: ALPHA, ...query}),
 }));
 
@@ -38,7 +40,10 @@ vi.mock("../activity/inner-site", async (importOriginal) => ({
 
 let tokenDao: TokenDao | undefined;
 const reloadTokenDao = vi.fn();
-vi.mock("@/hooks/token-site/useTokenDao", () => ({useTokenDao: () => ({tokenDao, isLoading: false, reload: reloadTokenDao})}));
+vi.mock("@/hooks/token-site/useTokenDao", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/hooks/token-site/useTokenDao")>()),
+    useTokenDao: () => ({tokenDao, isLoading: false, reload: reloadTokenDao}),
+}));
 
 import {DaoPage} from "./dao-page";
 
@@ -57,6 +62,8 @@ beforeEach(() => {
     wallet = undefined;
     tokenDao = {status: "qualifies", dao: ROOT};
     reloadTokenDao.mockReset();
+    router.push.mockReset();
+    router.replace.mockReset();
 });
 
 describe("the DAO page of a token", () => {
@@ -72,13 +79,14 @@ describe("the DAO page of a token", () => {
         expect(within(hero).getByRole("link", {name: "https://alpha.example"})).toHaveAttribute("rel", "noopener noreferrer nofollow");
     });
 
-    it("has a link per tab, with the SubDAO count", async () => {
+    it("has a link per tab, with the counts of the proposals and the SubDAOs", async () => {
         renderPage();
         await title("AlphaTeam Council");
         const tabs = within(screen.getByRole("navigation", {name: "DAO"}));
 
         await waitFor(() => expect(tabs.getByRole("link", {name: /SubDAOs/})).toHaveTextContent("SubDAOs2"));
-        expect(tabs.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([path(), path({tab: "treasury"}), path({tab: "subdaos"})]);
+        await waitFor(() => expect(tabs.getByRole("link", {name: /Proposals/})).toHaveTextContent("Proposals1"));
+        expect(tabs.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([path(), path({tab: "proposals"}), path({tab: "treasury"}), path({tab: "subdaos"})]);
         expect(tabs.getByRole("link", {name: "Overview"})).toHaveAttribute("aria-current", "page");
         expect(tabs.getByRole("link", {name: "Treasury"})).not.toHaveAttribute("aria-current");
     });
@@ -89,8 +97,8 @@ describe("the DAO page of a token", () => {
 
         const open = card("Open proposals");
         expect(open).toHaveTextContent("Sell some ALPHA");
-        // The proposals have no page of their own here yet.
-        expect(within(open).queryByRole("link")).not.toBeInTheDocument();
+        expect(within(open).getByRole("link", {name: "Sell some ALPHA"})).toHaveAttribute("href", path({proposal: "20"}));
+        expect(within(open).getByRole("link", {name: "All proposals"})).toHaveAttribute("href", path({tab: "proposals"}));
         expect(card("Treasury")).toHaveTextContent("≈ $15,966");
         expect(card("Treasury")).toHaveTextContent("Tokens without a price are not in the total.");
         expect(card("Who votes")).toHaveTextContent("Holders pool12,500 ALPHA7 days to unlock");
@@ -153,6 +161,45 @@ describe("the DAO page of a token", () => {
         expect(card("Open proposals")).toHaveTextContent("Couldn't load the open proposals.");
         await waitFor(() => expect(card("SubDAOs")).toHaveTextContent("Couldn't load the SubDAOs."));
         expect(card("Rules")).toHaveTextContent("Turnout33.4%");
+    });
+});
+
+describe("the Proposals tab", () => {
+    const passed = proposal({id: "19", title: "Hire a designer", status: "EXECUTED", expedited: false, voting_end: String(Date.parse("2026-12-20T10:00:00Z") / 1000)});
+
+    it("lists every proposal with how its vote stands, each one linked to its page", async () => {
+        renderPage({tab: "proposals"}, {proposals: {[ROOT.id]: [proposal(), passed]}});
+        const rows = await screen.findAllByTestId("proposal-row");
+
+        expect(rows).toHaveLength(2);
+        expect(rows[0]).toHaveTextContent("#20Sell some ALPHA");
+        expect(rows[0]).toHaveTextContent("VotingExpedited83.3% · 48%");
+        expect(within(rows[0]).getByRole("link")).toHaveAttribute("href", path({proposal: "20"}));
+        expect(rows[1]).toHaveTextContent(/Passed · executed83\.3% · 48%20 Dec 2026$/);
+        expect(screen.getAllByTestId("proposal-card")[1]).toHaveTextContent(/· 20 Dec 2026$/);
+        expect(screen.getByText("2 proposals")).toBeInTheDocument();
+        expect(screen.getAllByTestId("proposal-card").map((link) => link.getAttribute("href"))).toEqual([path({proposal: "20"}), path({proposal: "19"})]);
+    });
+
+    it("asks for the status and the page of the address, and keeps a change there", async () => {
+        const listForDao = vi.fn(async () => ({items: [], next_cursor: null, total: 0, status_counts: {voting: 1, executed: 4}}));
+        renderPage({tab: "proposals", status: "rejected"}, {proposalScan: {listForDao}});
+
+        expect(await screen.findByText("No proposals with this status")).toBeInTheDocument();
+        expect(listForDao).toHaveBeenCalledWith(ROOT.id, {statuses: ["rejected"], page: 1, limit: 20});
+        // The buttons are the desktop's, and the test has no width: they count as hidden behind the phone's select.
+        await userEvent.click(screen.getByRole("button", {name: "Active 1", hidden: true}));
+        expect(router.replace).toHaveBeenCalledWith(path({tab: "proposals", status: "active"}), {scroll: false});
+        router.replace.mockReset();
+        await userEvent.selectOptions(screen.getByRole("combobox", {name: "Status"}), "active");
+        expect(router.replace).toHaveBeenCalledWith(path({tab: "proposals", status: "active"}), {scroll: false});
+    });
+
+    it("says so when the proposals can't be read", async () => {
+        renderPage({tab: "proposals"}, {proposalScan: {listForDao: down}, proposalChain: {getDaoProposals: down}});
+
+        expect(await screen.findByText("Couldn't load the proposals.")).toBeInTheDocument();
+        expect(screen.queryByText("No proposals yet")).not.toBeInTheDocument();
     });
 });
 
@@ -235,6 +282,7 @@ describe("the SubDAOs", () => {
         for (const link of within(card("Alpha Dev Crew")).getAllByRole("link", {name: "AlphaTeam Council"})) expect(link).toHaveAttribute("href", path());
         expect(card("Open proposals")).toHaveTextContent("1 of 3 voted");
         await waitFor(() => expect(card("Your voting power")).toHaveTextContent("Member1 voteOn #22Not voted"));
+        expect(within(card("Open proposals")).getByRole("link", {name: "Vote"})).toHaveAttribute("href", path({dao: CREW.id, proposal: "22"}));
         expect(within(card("Who votes")).getByText("You")).toBeInTheDocument();
         expect(await screen.findByTestId("subdao-row")).toHaveAttribute("href", path({dao: NESTED.id}));
         expect(within(screen.getByRole("navigation", {name: "DAO"})).getByRole("link", {name: "Treasury"})).toHaveAttribute("href", path({dao: CREW.id, tab: "treasury"}));

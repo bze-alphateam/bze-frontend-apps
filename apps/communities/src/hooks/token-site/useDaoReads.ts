@@ -11,18 +11,26 @@ import {
     type DaoVotingPowerResponse,
     defaultDirectSubDaosServices,
     defaultTokenDaoServices,
+    getStakingRewards,
     type DirectSubDaosServices,
     liveDaoViewDeps,
     liveProposalDeps,
     liveSubDaoDeps,
     liveTreasuryScan,
+    loadDaoExtras,
     loadDaoView,
     loadSubDaoCounts,
     loadVotingPower,
     type Part,
+    proposalCounter,
+    type ProposalDeps,
     type SubDaoDeps,
     type TreasuryScan,
 } from "@bze/bze-ui-kit";
+
+import {SUB_DAOS_KEY} from "@/hooks/token-site/useSubDaos";
+import {tokenDaoKey} from "@/hooks/token-site/useTokenDao";
+import {forgetPendingDenomAuthority} from "@/lib/token-site/denom-authority";
 
 /** Everything the DAO section and the DAO page read, injected so tests need no network. */
 export interface DaoReads {
@@ -32,10 +40,14 @@ export interface DaoReads {
     subDaoCounts: SubDaoDeps;
     /** The money that moved in and out of a treasury. */
     activity: TreasuryScan;
+    /** The lists and the pages of proposals, and what a transaction on one needs. */
+    proposals: ProposalDeps;
     /** A wallet's vote on a proposal; null when it has none. */
     ballot: (proposalId: string, voter: string) => Promise<DaoBallot | null>;
     /** The denom a reward program stakes. Throws when it could not be read. */
     stakingRewardDenom: (rewardId: string) => Promise<string>;
+    /** The denom each reward program pays, by the program's id. */
+    programPrizes: () => Promise<ReadonlyMap<string, string>>;
 }
 
 export const liveDaoReads: DaoReads = {
@@ -48,8 +60,10 @@ export const liveDaoReads: DaoReads = {
     directSubDaos: defaultDirectSubDaosServices,
     subDaoCounts: liveSubDaoDeps,
     activity: liveTreasuryScan,
+    proposals: liveProposalDeps,
     ballot: liveProposalDeps.chain.getBallot,
     stakingRewardDenom: defaultTokenDaoServices.stakingRewardDenom,
+    programPrizes: async () => new Map((await getStakingRewards()).list.map((program) => [program.reward_id, program.prize_denom])),
 };
 
 const DaoReadsContext = createContext<DaoReads>(liveDaoReads);
@@ -166,6 +180,24 @@ export function useSubDaoCounts(dao: Pick<Dao, "address">, hasSubDaos: boolean):
     }).data;
 }
 
+/**
+ * How many of a DAO's proposals are open, out of how many ("1/5"); "0" for a DAO that never had one. Without
+ * BZE Scan only the chain's open ones; undefined while neither is known.
+ */
+export function useProposalCount({dao, openProposals}: Pick<DaoView, "dao" | "openProposals">): string | undefined {
+    const {view: deps} = useDaoReads();
+    const {data} = useQuery({
+        queryKey: [...ROOT_KEY, "extras", dao.id],
+        queryFn: () => loadDaoExtras(deps, dao.id),
+        staleTime: STALE_TIME,
+        refetchInterval: RELOAD_INTERVAL,
+        retry: false,
+    });
+
+    const counter = proposalCounter(data, openProposals);
+    return counter ? (counter.total === 0 ? "0" : counter.label) : undefined;
+}
+
 /** What the DAOs' voters stake, by DAO id: the denoms known so far (a reward program's is read by its id). */
 export function useVoterDenoms(daos: readonly Dao[]): (dao: Dao) => string[] {
     const {stakingRewardDenom} = useDaoReads();
@@ -189,6 +221,19 @@ export function useVoterDenoms(daos: readonly Dao[]): (dao: Dao) => string[] {
     };
 }
 
+/** The denom a reward program pays, for the programs in `ids`; undefined while it isn't known. */
+export function useProgramPrizes(ids: readonly string[]): (rewardId: string) => string | undefined {
+    const {programPrizes} = useDaoReads();
+    const {data} = useQuery({
+        queryKey: [...ROOT_KEY, "program-prizes"],
+        queryFn: programPrizes,
+        enabled: ids.length > 0,
+        staleTime: STALE_TIME,
+    });
+
+    return (rewardId) => data?.get(rewardId);
+}
+
 /** The balances of a DAO's account, for a list of DAOs. */
 export function useDaoTreasury(address: string) {
     const {view: {chain}} = useDaoReads();
@@ -206,4 +251,18 @@ export function useReloadDaos(): () => Promise<void> {
     const queryClient = useQueryClient();
 
     return useCallback(() => queryClient.invalidateQueries({queryKey: ROOT_KEY}), [queryClient]);
+}
+
+/**
+ * Reads the site's DAOs again after a transaction on one of their proposals, which can change more than the
+ * DAO itself: who the token's admin is, and which DAOs there are below it.
+ */
+export function useReloadAfterProposalTx(denom: string): () => Promise<void> {
+    const queryClient = useQueryClient();
+
+    return useCallback(async () => {
+        // A read on its way may be older than the transaction.
+        forgetPendingDenomAuthority(denom);
+        await Promise.all([ROOT_KEY, tokenDaoKey(denom), SUB_DAOS_KEY].map((queryKey) => queryClient.invalidateQueries({queryKey})));
+    }, [denom, queryClient]);
 }

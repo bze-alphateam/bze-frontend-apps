@@ -19,14 +19,14 @@ import {
 
 import {useCoinFormat} from "@/hooks/token-site/useCoinFormat";
 import {useConnectedWallet} from "@/hooks/token-site/useConnectedWallet";
-import {useMyDaoPower, useSubDaoCounts, useVoterDenoms} from "@/hooks/token-site/useDaoReads";
+import {useMyDaoPower, useProgramPrizes, useSubDaoCounts, useVoterDenoms} from "@/hooks/token-site/useDaoReads";
 import {tokenDaoPath, tokenHolderPath, tokenSectionPath} from "@/lib/token-activity/routes";
-import {hasNoVoters, isPositive, myVoteOn, openRows, powerShare, sourceTitle, unlockText, votersText} from "@/lib/token-site/dao";
+import {hasNoVoters, isPositive, myVoteOn, openRows, powerShare, sourceTitles, unlockText, votersText} from "@/lib/token-site/dao";
 
 import {Shimmer} from "../activity/parts";
 import {TsButton, TsLink, TsLinkButton, ts, tsLabel} from "../kit";
 import {BigValue, DaoCard, DaoPill, type DaoRow, DaoRows, mono, Muted, SubDaoIcon, TextButton, TextLink, Unread} from "./bits";
-import {MyVotePill, OpenProposal} from "./proposal-row";
+import {OpenProposal, RowAction} from "./proposal-row";
 import {TreasuryCard} from "./treasury-card";
 import type {DaoPageModel} from "./types";
 
@@ -37,7 +37,8 @@ const topLine = {borderTopWidth: "1px", borderTopStyle: "solid", borderTopColor:
 
 function OpenProposalsCard({model, wallet, power}: { model: DaoPageModel; wallet: string | undefined; power: MyPower }) {
     const nowMs = useNow();
-    const {dao, openProposals} = model.view;
+    const {asset, parent, view: {dao, openProposals}} = model;
+    const pageOf = (proposal: string) => tokenDaoPath(asset.denom, {dao: parent && dao.id, proposal});
     if (!openProposals.ok) {
         return <DaoCard title="Open proposals"><Unread what="the open proposals" onRetry={model.reload}/></DaoCard>;
     }
@@ -52,10 +53,24 @@ function OpenProposalsCard({model, wallet, power}: { model: DaoPageModel; wallet
                         row={row}
                         type={dao.type}
                         nowMs={nowMs}
-                        aside={wallet && <MyVotePill vote={myVoteOn(dao, row.id, power.power, power.votedOn(row.id))}/>}
+                        href={pageOf(row.id)}
+                        aside={(
+                            <RowAction
+                                row={row}
+                                nowMs={nowMs}
+                                href={pageOf(row.id)}
+                                vote={wallet ? myVoteOn(dao, row.id, power.power, power.votedOn(row.id)) : undefined}
+                            />
+                        )}
                     />
                 </Box>
             ))}
+            <Box {...topLine} pt="12px">
+                <TextLink href={tokenDaoPath(asset.denom, {dao: parent && dao.id, tab: "proposals"})}>
+                    All proposals
+                    <LuArrowRight size={14} aria-hidden="true"/>
+                </TextLink>
+            </Box>
         </DaoCard>
     );
 }
@@ -136,6 +151,7 @@ function VotersCard({model, wallet}: { model: DaoPageModel; wallet: string | und
     const coins = useCoinFormat();
     const [showAll, setShowAll] = useState(false);
     const {asset, view: {dao, sources}, reload} = model;
+    const prizeOf = useProgramPrizes(sources.ok ? sources.value.flatMap((source) => (source.kind === "sr" ? [source.id] : [])) : []);
 
     if (dao.type === "DAO_TYPE_STATIC_LIST") {
         const {shown, hidden} = memberPreview(dao.members, showAll);
@@ -155,11 +171,15 @@ function VotersCard({model, wallet}: { model: DaoPageModel; wallet: string | und
     }
 
     const denom = stakingDenomFor(sources.value, []);
+    const titles = sourceTitles(sources.value, (id) => {
+        const prize = prizeOf(id);
+        return prize && coins.ticker(prize);
+    });
     return (
         <DaoCard title="Who votes" aside={denom && <strong>{coins.format({denom, amount: totalVotingPower(sources.value)})}</strong>}>
-            <DaoRows rows={sources.value.map((source) => ({
+            <DaoRows rows={sources.value.map((source, i) => ({
                 id: source.kind === "sr" ? `sr-${source.id}` : "dr",
-                label: sourceTitle(source),
+                label: titles[i],
                 value: coins.format({denom: source.stakingDenom, amount: source.staked}),
                 sub: unlockText(source),
             }))}/>

@@ -1,5 +1,7 @@
 import type {ScanGetter} from './dao-scan';
 import type {DaoProposalScan} from './dao-proposal-scan';
+import {formatDay, formatRelative} from './format';
+import {whenLine} from './proposal-list';
 import {outcomeOf, statusFromScan, type ProposalModel, type ProposalRow} from './proposal-model';
 
 // When a finished proposal really closed: its first settle or its cancel. Scan's settles carry their time; otherwise
@@ -86,4 +88,11 @@ export async function loadRowCloseTimes(reads: CloseTimes, rows: readonly Pick<P
         if (time) times[row.id] = time;
     }));
     return times;
+}
+
+/** A row's When cell with the close times read for the rows on screen; 'loading' while they are read. */
+export function rowWhen(row: Pick<ProposalRow, 'id' | 'status' | 'votingEnd' | 'expedited' | 'settledHeight'>, nowMs: number, closed: Record<string, string> | 'loading'): string {
+    const at = closed === 'loading' ? null : closed[row.id];
+    const close: Parameters<typeof whenLine>[4] = closed === 'loading' ? (rowNeedsCloseTime(row) ? 'loading' : null) : at ? {time: at, day: formatDay(at)} : null;
+    return whenLine(row, nowMs, formatRelative(row.votingEnd, nowMs), formatDay(row.votingEnd), close);
 }

@@ -51,7 +51,7 @@ export {isNominationStale} from './lib/admin/nomination';
 export type {NominationChain, NominationDaoRef, NominationStaleness, NominatedDao} from './lib/admin/nomination';
 export {browserStorage} from './lib/browser-storage';
 export type {KeyValueStorage} from './lib/browser-storage';
-export {createCloseTimes, closeSourceOf, rowNeedsCloseTime, loadRowCloseTimes} from './lib/close-times';
+export {createCloseTimes, closeSourceOf, rowNeedsCloseTime, loadRowCloseTimes, rowWhen} from './lib/close-times';
 export type {CloseSource, CloseTimes} from './lib/close-times';
 export {describeControl} from './lib/dao-control';
 export type {KnownDao, ControlStep, ControlState} from './lib/dao-control';
@@ -65,7 +65,7 @@ export {describeVotingPower} from './lib/dao-power';
 export type {PowerRole, PowerOnProposal, PowerLine, PowerView} from './lib/dao-power';
 export {ScanRefusedError, createDaoProposalScan} from './lib/dao-proposal-scan';
 export type {ProposalListRequest, VoteListRequest, DaoProposalScan} from './lib/dao-proposal-scan';
-export {secondsOf, SETTLES_EARLY_WHEN, CANT_SETTLE_EARLY, canSettleEarly, describeRules} from './lib/dao-rules';
+export {secondsOf, SETTLES_EARLY_WHEN, CANT_SETTLE_EARLY, canSettleEarly, describeRules, ruleNameOf} from './lib/dao-rules';
 export type {RuleRow, RulesSection, RulesView} from './lib/dao-rules';
 export {ScanUnavailableError, SOURCES_PER_REQUEST, browserScanGetter, createDaoScanClient} from './lib/dao-scan';
 export type {Query, ScanGetter, FilterSupport, DaoListRequest, DaoScanClient} from './lib/dao-scan';
@@ -113,10 +113,10 @@ export type {CleanupDeps, CleanupResult} from './lib/proposal-cleanup';
 export {MAX_NESTING, titleOfType, configValueText, subDaoSummary, electorateSummary, describeMessage, describeMessages, daoIdsOf, metadataDenomsOf} from './lib/proposal-describe';
 export type {ConfigChange, MsgAction, DescribeContext} from './lib/proposal-describe';
 export {
-    PROPOSAL_FILTERS, PROPOSALS_PAGE, parseProposalFilter, segmentCounts, isActiveRow, activeRuleAfter, yesShare, turnoutShare, rowStatus, resultLine,
+    PROPOSAL_FILTERS, PROPOSALS_PAGE, parseProposalFilter, parseProposalsQuery, segmentCounts, isActiveRow, activeRuleAfter, yesShare, turnoutShare, rowStatus, resultLine,
     whenLine, loadProposalPage,
 } from './lib/proposal-list';
-export type {ProposalFilter, RowStatus, ProposalPage as ProposalListPage, ProposalListResult} from './lib/proposal-list';
+export type {ProposalFilter, ProposalsQuery, RowStatus, ProposalPage as ProposalListPage, ProposalListResult} from './lib/proposal-list';
 export {
     loadProposal, refreshProposal, reloadProposalAfterTx, loadDaoRefs, VOTES_PAGE, loadVotesPage, loadMyVote, notCountedLine, noWeightReason,
     noWeightView, optionLabel,
@@ -130,6 +130,7 @@ export {
 export type {PinnedConfig, ProposalTally, SettleStatus, SettleAttempt, ScanOutcome, ProposalModel, ProposalRow} from './lib/proposal-model';
 export {outcomeOfStatus, depositRefunded, moneyRows, depositSentence} from './lib/proposal-money';
 export type {ProposalOutcome, MoneyRow, MoneyRows} from './lib/proposal-money';
+export {actionsHeading, membersAfter, tokenFactsAfter} from './lib/proposal-effects';
 export {isOpenStatus, statusLabel, statusTone, describeStatus, canSettleNow} from './lib/proposal-status';
 export type {StatusTone, StatusView} from './lib/proposal-status';
 export {percentDown, percentUp, ratioPercentUp, tallyView, tallySummary} from './lib/proposal-tally';
@@ -183,7 +184,7 @@ export type {
 } from './lib/treasury-activity';
 export {checkTreasury, treasuryWarnings} from './lib/treasury-check';
 export type {TreasuryShortfall, TreasuryCheck, TreasuryCheckInput, TreasuryWarnings} from './lib/treasury-check';
-export {actionsFailed, plainSuccess} from './lib/tx-result';
+export {ACTIONS_FAILED_TEXT, actionsFailed, plainSuccess} from './lib/tx-result';
 export {useActionFlow} from './hooks/useActionFlow';
 export type {ActionKind, FlowState, ActionFlowDeps, ActionFlow} from './hooks/useActionFlow';
 export {useAsync} from './hooks/useAsync';
@@ -212,4 +213,4 @@ export type {CoinKnowledge} from './hooks/useDaoCoinFormat';
 export {useDaoActionContext} from './hooks/useDaoActionContext';
 export type {TokenKnowledge} from './hooks/useDaoActionContext';
 export {useProposalActionFlow} from './hooks/useProposalActionFlow';
-export type {DialogHead, ProposalActions, ProposalActionsInput, ProposalDialog, ProposalSigner} from './hooks/useProposalActionFlow';
+export type {DialogHead, DialogPurpose, ProposalActions, ProposalActionsInput, ProposalDialog, ProposalSigner} from './hooks/useProposalActionFlow';

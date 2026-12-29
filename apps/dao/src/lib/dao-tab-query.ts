@@ -1,18 +1,5 @@
 import {daoTabHref} from './dao-tabs';
-import {parsePageParam, parseProposalFilter, type ProposalFilter, type TreasuryQuery} from '@bze/bze-ui-kit';
-
-/** The Proposals tab's view as the URL carries it, next to `tab=proposals`. */
-export interface ProposalsQuery {
-    filter: ProposalFilter;
-    /** 1-based; 1 when the URL has none or an unusable one. */
-    page: number;
-}
-
-/** Reads `?status=` and `?page=`: an unknown status is All, a page that is not a positive integer is 1. */
-export function parseProposalsQuery(search: string | URLSearchParams): ProposalsQuery {
-    const params = typeof search === 'string' ? new URLSearchParams(search) : search;
-    return {filter: parseProposalFilter(params.get('status')), page: parsePageParam(params.get('page'))};
-}
+import {parsePageParam, type ProposalsQuery, type TreasuryQuery} from '@bze/bze-ui-kit';
 
 /** `/dao/<id>?tab=proposals&status=active&page=2`; All and page 1 are left out. */
 export function proposalsHref(daoId: string, query: ProposalsQuery): string {

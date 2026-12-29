@@ -31,11 +31,24 @@ export interface TokenDaoTarget {
     dao?: string;
     /** A tab of the page; the first one when absent. */
     tab?: string;
+    /** One proposal's page, instead of a tab. */
+    proposal?: string;
+    /** The Proposals tab's status filter; every status when absent. */
+    status?: string;
+    /** The Proposals tab's page; the first one when absent. */
+    page?: number;
 }
 
 /** The page of the token's DAO, or of one of the DAOs it runs. */
-export const tokenDaoPath = (denom: string, {dao, tab}: TokenDaoTarget = {}): string =>
-    withQuery(DAO_PATH, {[DENOM_PARAM]: denom, ...(dao ? {dao} : {}), ...(tab ? {tab} : {})});
+export const tokenDaoPath = (denom: string, {dao, tab, proposal, status, page}: TokenDaoTarget = {}): string =>
+    withQuery(DAO_PATH, {
+        [DENOM_PARAM]: denom,
+        ...(dao ? {dao} : {}),
+        ...(tab ? {tab} : {}),
+        ...(proposal ? {proposal} : {}),
+        ...(status ? {status} : {}),
+        ...(page && page > 1 ? {page: String(page)} : {}),
+    });
 
 /** A section of the token page from another page of the token site. */
 export const tokenSectionPath = (denom: string, sectionId: string): string => `${tokenPagePath(denom)}#${sectionId}`;

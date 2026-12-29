@@ -7,6 +7,9 @@ import {createBrandKitCache} from "@/lib/brand-kit";
 
 const brandKits = createBrandKitCache(getDenomBranding);
 
+/** Reads the kit of `denom` from the chain again (after a transaction that may have changed it), for everything drawn with it. */
+export const reloadBrandKit = (denom: string): Promise<void> => brandKits.reload(denom);
+
 interface BrandKitState {
     denom: string;
     kit: DenomBranding | null;
@@ -24,11 +27,18 @@ export function useBrandKit(denom: string | undefined): DenomBranding | null | u
         if (!denom) return;
         let cancelled = false;
 
-        brandKits.get(denom).then(kit => {
+        const show = () => void brandKits.get(denom).then(kit => {
             if (!cancelled) setState({denom, kit});
         });
+        show();
+        const unsubscribe = brandKits.onReload((changed) => {
+            if (changed === denom) show();
+        });
 
-        return () => { cancelled = true; };
+        return () => {
+            cancelled = true;
+            unsubscribe();
+        };
     }, [denom]);
 
     if (!denom) return undefined;

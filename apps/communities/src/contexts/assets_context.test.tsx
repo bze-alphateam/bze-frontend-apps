@@ -7,6 +7,7 @@ const queries = vi.hoisted(() => ({
     getAllBurnedCoins: vi.fn(),
     getNextBurning: vi.fn(),
     getChainAssets: vi.fn(),
+    getChainAssetsAfterTx: vi.fn(),
     getAddressBalances: vi.fn(),
 }));
 const wallet = vi.hoisted(() => ({address: undefined as string | undefined}));
@@ -14,6 +15,7 @@ const wallet = vi.hoisted(() => ({address: undefined as string | undefined}));
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
     getChainAssets: queries.getChainAssets,
+    getChainAssetsAfterTx: queries.getChainAssetsAfterTx,
     getMarkets: async () => [],
     getAllTickers: async () => [],
     getEpochsInfo: async () => ({epochs: []}),
@@ -55,6 +57,70 @@ describe("AssetsProvider loading", () => {
         await act(async () => resolveAssets({assets: new Map([[asset.denom, asset]]), ibcData: new Map()}));
         await waitFor(() => expect(result.current.isLoading).toBe(false));
         expect(result.current.assetsMap.get(asset.denom)).toEqual(asset);
+    });
+});
+
+describe("AssetsProvider after a transaction on a token", () => {
+    const denom = "factory/bze1creator/vdl";
+    const named = (name: string) => ({assets: new Map([[denom, {denom, name}]]), ibcData: new Map()});
+    const nothing = {assets: new Map(), ibcData: new Map()};
+
+    beforeEach(() => {
+        queries.getAllBurnedCoins.mockReset().mockResolvedValue({burnedCoins: []});
+        queries.getNextBurning.mockReset().mockResolvedValue(undefined);
+        queries.getChainAssets.mockResolvedValue(named("Before"));
+        queries.getChainAssetsAfterTx.mockReset();
+    });
+
+    it("shows the token as the chain has it, then the list BZE Scan caught up with", async () => {
+        let caughtUp: (value: unknown) => void = () => {};
+        queries.getChainAssetsAfterTx.mockImplementation(async (_denom: string, onInterim: (assets: unknown) => void) => {
+            onInterim(named("From the chain"));
+            return new Promise((resolve) => { caughtUp = resolve; });
+        });
+        const {result} = renderHook(() => useCommunitiesContext(), {wrapper});
+        await waitFor(() => expect(result.current.assetsMap.get(denom)?.name).toBe("Before"));
+
+        let done: Promise<void> = Promise.resolve();
+        await act(async () => { done = result.current.refreshAssetsAfterTx(denom); });
+        expect(queries.getChainAssetsAfterTx).toHaveBeenCalledWith(denom, expect.any(Function));
+        expect(result.current.assetsMap.get(denom)?.name).toBe("From the chain");
+
+        await act(async () => {
+            caughtUp(named("From BZE Scan"));
+            await done;
+        });
+        expect(result.current.assetsMap.get(denom)?.name).toBe("From BZE Scan");
+    });
+
+    it("never shows the answer of a read that started before the last transaction", async () => {
+        const answers: ((value: unknown) => void)[] = [];
+        const later = () => new Promise((resolve) => { answers.push(resolve); });
+        queries.getChainAssetsAfterTx.mockImplementation(later);
+        const {result} = renderHook(() => useCommunitiesContext(), {wrapper});
+        await waitFor(() => expect(result.current.assetsMap.get(denom)?.name).toBe("Before"));
+        queries.getChainAssets.mockImplementation(later);
+
+        let done: Promise<unknown> = Promise.resolve();
+        await act(async () => {
+            done = Promise.all([result.current.updateAssets(), result.current.refreshAssetsAfterTx(denom), result.current.refreshAssetsAfterTx(denom)]);
+        });
+        await act(async () => {
+            answers[2](named("Latest"));
+            answers[0](named("Old list"));
+            answers[1](named("Old read"));
+            await done;
+        });
+        expect(result.current.assetsMap.get(denom)?.name).toBe("Latest");
+    });
+
+    it("keeps the assets when the node doesn't answer", async () => {
+        queries.getChainAssetsAfterTx.mockResolvedValue(nothing);
+        const {result} = renderHook(() => useCommunitiesContext(), {wrapper});
+        await waitFor(() => expect(result.current.assetsMap.get(denom)?.name).toBe("Before"));
+
+        await act(() => result.current.refreshAssetsAfterTx(denom));
+        expect(result.current.assetsMap.get(denom)?.name).toBe("Before");
     });
 });
 

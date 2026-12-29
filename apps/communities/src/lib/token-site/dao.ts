@@ -15,6 +15,7 @@ import {
     type ProposalRow,
     rowFromChain,
     rowStatus,
+    rowWhen,
     type ScanActivity,
     type StakeSource,
     type TreasuryView,
@@ -24,16 +25,15 @@ import {
     yesShare,
 } from "@bze/bze-ui-kit";
 
-import {programName} from "@/lib/token-activity/stake-exits";
-
 // The words and small models of the token site's DAO section and DAO page, on top of ui-kit's
 // shared DAO logic.
 
-export type DaoTab = "overview" | "treasury" | "subdaos";
+export type DaoTab = "overview" | "proposals" | "treasury" | "subdaos";
 
-/** The DAO page's tabs, in their order. Proposals belongs right after Overview. */
+/** The DAO page's tabs, in their order. */
 export const DAO_TABS: { id: DaoTab; label: string }[] = [
     {id: "overview", label: "Overview"},
+    {id: "proposals", label: "Proposals"},
     {id: "treasury", label: "Treasury"},
     {id: "subdaos", label: "SubDAOs"},
 ];
@@ -80,7 +80,7 @@ export const featuredRow = (rows: readonly ProposalRow[], nowMs: number): Propos
  * A share at one decimal, still rounded down ("83.33%" is "83.3%"), as the token site writes them. A share
  * under 0.1% keeps its second decimal, so it doesn't read as nothing.
  */
-const oneDecimal = (share: string): string => {
+export const oneDecimal = (share: string): string => {
     const digits = /^(\d+)\.(\d)\d%$/.exec(share);
     if (!digits || (digits[1] === "0" && digits[2] === "0")) return share;
     return digits[2] === "0" ? `${digits[1]}%` : `${digits[1]}.${digits[2]}%`;
@@ -99,6 +99,22 @@ export function proposalLine(row: ProposalRow, type: DaoType, nowMs: number): st
     }
     const decided = BigInt(yes) + BigInt(no) > BigInt(0);
     return [when, ...(decided ? [`${oneDecimal(yesShare(row.tally))} yes`] : []), `${oneDecimal(turnoutShare(row.tally))} turnout`].join(" · ");
+}
+
+/** The list's "Yes · turnout" cell: "83.3% · 48%"; a dash for what there is nothing to say about. */
+export const shareLine = (tally: ProposalRow["tally"]): string =>
+    tally ? `${oneDecimal(yesShare(tally))} · ${oneDecimal(turnoutShare(tally))}` : "—";
+
+/**
+ * The list's When: "Ends in 14 hours" while it votes, then only the day it closed ("2 Dec 2026"). `closed` are the
+ * close times read for the rows on screen. Empty while the day isn't known: the planned end is never shown for it.
+ */
+export function closedOrEnds(row: ProposalRow, nowMs: number, closed: Record<string, string> | "loading"): string {
+    if (row.status === "VOTING") return rowWhen(row, nowMs, closed);
+    if (closed !== "loading" && closed[row.id]) return formatDay(closed[row.id]);
+    // Cancelled or settled early, maybe: only its close time tells the day.
+    if (row.status === "CANCELLED" || row.expedited) return "";
+    return endOf(row) <= nowMs ? formatDay(row.votingEnd) : "";
 }
 
 /** What the wallet did, or can do, on an open proposal. `unknown`: not read, so nothing is said. */
@@ -133,11 +149,30 @@ export function treasuryText({rows, total}: Pick<TreasuryView, "rows" | "total">
     return rows.length === 1 ? `${rows[0].amount} ${rows[0].ticker}` : `${rows.length} tokens`;
 }
 
-/** A voting source as the token site's Stake section names it. */
-export function sourceTitle(source: StakeSource): string {
-    if (source.kind === "dr") return "Holders pool";
-    const name = programName(source.id);
-    return name[0].toUpperCase() + name.slice(1);
+/** The ticker a reward program pays, once known. */
+export type PrizeOf = (rewardId: string) => string | undefined;
+
+/**
+ * Reward programs named together, by what they pay: "Fixed-term program (BZE)". The number stands in for a prize
+ * that isn't known, and tells programs with the same prize apart: "Fixed-term program (BZE) #12".
+ */
+export function programTitles(rewardIds: readonly string[], prizeOf?: PrizeOf): string[] {
+    const prizes = rewardIds.map((id) => prizeOf?.(id));
+    return rewardIds.map((id, i) => {
+        const n = Number(id);
+        const number = `#${Number.isSafeInteger(n) ? n : id}`;
+        const prize = prizes[i];
+        if (!prize) return `Fixed-term program ${number}`;
+        const shared = prizes.filter((other) => other === prize).length > 1;
+        return `Fixed-term program (${prize})${shared ? ` ${number}` : ""}`;
+    });
+}
+
+/** The voting sources of a DAO as the token site's Stake section names them. */
+export function sourceTitles(sources: readonly StakeSource[], prizeOf?: PrizeOf): string[] {
+    const programs = sources.flatMap((source) => (source.kind === "sr" ? [source.id] : []));
+    const titles = programTitles(programs, prizeOf);
+    return sources.map((source) => (source.kind === "dr" ? "Holders pool" : titles[programs.indexOf(source.id)]));
 }
 
 export const unlockText = ({lockDays}: Pick<StakeSource, "lockDays">): string => `${lockDays} ${plural(lockDays, "day", "days")} to unlock`;

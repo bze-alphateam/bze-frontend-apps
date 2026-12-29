@@ -2,7 +2,8 @@
 
 import React, {useId} from "react";
 import {Box, type BoxProps, chakra, Flex, type HTMLChakraProps} from "@chakra-ui/react";
-import {LuCheck, LuClock, LuNetwork, LuRotateCw} from "react-icons/lu";
+import {LuCheck, LuClock, LuNetwork, LuRotateCw, LuTriangleAlert, LuX} from "react-icons/lu";
+import {linkify, type PagePill, type RowStatus} from "@bze/bze-ui-kit";
 
 import {TsButton, TsCard, TsFeaturedCard, TsInset, TsLink, TsNotice, ts, tsLabel, tsMix} from "../kit";
 
@@ -12,10 +13,14 @@ export const mono = {fontFamily: "'JetBrains Mono', monospace", fontSize: "13px"
 const TONES = {
     ok: {accent: "var(--chakra-colors-hg-success)", color: "hg.success.text", icon: LuCheck},
     warn: {accent: "var(--chakra-colors-hg-warning)", color: "hg.warning.text", icon: LuClock},
+    alert: {accent: "var(--chakra-colors-hg-warning)", color: "hg.warning.text", icon: LuTriangleAlert},
+    bad: {accent: "var(--chakra-colors-hg-danger)", color: "hg.danger.text", icon: LuX},
 } as const;
 
-/** A small outlined pill; `ok` and `warn` tint it, `live` starts it with a dot of the primary. */
-export function DaoPill({tone, live, children, ...props}: BoxProps & { tone?: keyof typeof TONES; live?: boolean }) {
+export type PillTone = keyof typeof TONES;
+
+/** A small outlined pill; a `tone` tints it and gives it its icon, `live` starts it with a dot of the primary. */
+export function DaoPill({tone, live, children, ...props}: BoxProps & { tone?: PillTone; live?: boolean }) {
     const status = tone && TONES[tone];
     const Icon = status?.icon;
 
@@ -43,6 +48,20 @@ export function DaoPill({tone, live, children, ...props}: BoxProps & { tone?: ke
             {Icon && <Icon size={12} aria-hidden="true"/>}
             {children}
         </Box>
+    );
+}
+
+const STATUS_TONES: Partial<Record<RowStatus["key"] | PagePill["key"], PillTone>> = {
+    settle: "warn", ended: "warn", early: "warn", failed: "alert", executed: "ok", rejected: "bad",
+};
+
+/** A proposal's status, and that it is an expedited one. */
+export function StatusPills({status, expedited}: { status: Pick<RowStatus | PagePill, "key" | "label">; expedited: boolean }) {
+    return (
+        <>
+            <DaoPill tone={STATUS_TONES[status.key]} live={status.key === "voting"} data-testid="proposal-status">{status.label}</DaoPill>
+            {expedited && <DaoPill>Expedited</DaoPill>}
+        </>
     );
 }
 
@@ -119,6 +138,15 @@ export function DaoRows({rows}: { rows: DaoRow[] }) {
 
 /** A small muted line. */
 export const Muted = (props: HTMLChakraProps<"span">) => <chakra.span fontSize="13px" color={ts.muted} {...props}/>;
+
+/** What people wrote themselves, as plain text; a web address in it opens in a new tab. */
+export const OwnWords = ({text, ...props}: HTMLChakraProps<"p"> & { text: string }) => (
+    <chakra.p m="0" whiteSpace="pre-line" overflowWrap="anywhere" {...props}>
+        {linkify(text).map((segment, i) => (segment.kind === "link"
+            ? <chakra.a key={i} href={segment.href} target="_blank" rel="noopener noreferrer nofollow" color={ts.pri}>{segment.text}</chakra.a>
+            : segment.text))}
+    </chakra.p>
+);
 
 /** The big number of a card. */
 export const BigValue = (props: HTMLChakraProps<"span">) => (
