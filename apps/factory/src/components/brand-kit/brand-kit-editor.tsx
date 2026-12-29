@@ -8,12 +8,13 @@ import {
     BRANDING_COLOR_KEYS,
     BRANDING_FONTS,
     BRANDING_PALETTES,
-    BRANDING_TEMPLATES,
-    BrandingColorKey,
+    BRANDING_PALETTE_LABELS,
     BrandingField,
     BrandingTemplate,
     DenomBranding,
     HgCard,
+    STARTING_BRANDING_TEMPLATE,
+    brandingColorName,
     brandingFont,
     brandingFromTemplate,
     getChainName,
@@ -25,20 +26,10 @@ import { useFactoryTx } from '@/hooks/useFactoryTx'
 import { SubmitNote } from '@/components/guided'
 import { InfoBox } from '@/components/ui/info-box'
 import { changedFromTemplate, colorPickerValue, sameBranding, templateOfKit, undoText, withBrandingColor } from '@/lib/brand-kit'
-import { BrandKitPreview, PALETTE_LABELS } from './brand-kit-preview'
+import { BrandKitPreview } from './brand-kit-preview'
 import { TemplatePicker } from './template-picker'
 
 const { setDenomBranding } = bze.tokenfactory.MessageComposer.withTypeUrl
-
-const COLOR_LABELS: Record<BrandingColorKey, string> = {
-    background: 'Background',
-    text: 'Text',
-    primary: 'Primary',
-    secondary: 'Secondary',
-}
-
-/** Where a token without a kit starts: Honey, which passes AA in both modes. */
-const STARTING_TEMPLATE = BRANDING_TEMPLATES.find(t => t.id === 'honey') ?? BRANDING_TEMPLATES[0]
 
 function ChangedNote() {
     return <Field.HelperText fontSize="12px" color="hg.warning.text">changed from the template</Field.HelperText>
@@ -114,8 +105,8 @@ export function BrandKitEditor({
     const { address } = useChain(getChainName())
     const { tx } = useFactoryTx()
 
-    const [kit, setKit] = useState<DenomBranding>(() => initial ?? brandingFromTemplate(STARTING_TEMPLATE))
-    const [applied, setApplied] = useState<BrandingTemplate | undefined>(() => (initial ? templateOfKit(initial) : STARTING_TEMPLATE))
+    const [kit, setKit] = useState<DenomBranding>(() => initial ?? brandingFromTemplate(STARTING_BRANDING_TEMPLATE))
+    const [applied, setApplied] = useState<BrandingTemplate | undefined>(() => (initial ? templateOfKit(initial) : STARTING_BRANDING_TEMPLATE))
     const [undo, setUndo] = useState<UndoPoint | null>(null)
     const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -199,14 +190,14 @@ export function BrandKitEditor({
                             {BRANDING_PALETTES.map(palette => (
                                 <VStack key={palette} align="stretch" gap={3}>
                                     <Text fontSize="14px" fontWeight="700">
-                                        {PALETTE_LABELS[palette]} palette
+                                        {BRANDING_PALETTE_LABELS[palette]} palette
                                     </Text>
                                     {BRANDING_COLOR_KEYS.map(key => {
                                         const field: BrandingField = `${palette}.${key}`
                                         return (
                                             <ColorInput
                                                 key={field}
-                                                label={`${PALETTE_LABELS[palette]} ${COLOR_LABELS[key].toLowerCase()}`}
+                                                label={brandingColorName(palette, key)}
                                                 value={kit[palette][key]}
                                                 error={errors[field]}
                                                 changed={changed.has(field)}

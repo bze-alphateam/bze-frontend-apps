@@ -26,12 +26,14 @@ export {ACTION_ENTRIES, findAction, availableActions} from './lib/actions/regist
 export {RULES_ID, CURRENT_RULES, rulesToFields, rulesFromFields, rulesConfig, rulesEntry} from './lib/actions/rules';
 export type {RulesPresetId, RulesConfig} from './lib/actions/rules';
 export {
-    TOKEN_MINT_ID, TOKEN_BURN_ID, TOKEN_STOP_MINTING_ID, TOKEN_METADATA_ID, TOKEN_FEES_ID, TOKEN_TRANSFER_ID, TOKEN_RENOUNCE_ID, TOKEN_ACTION_IDS,
+    TOKEN_MINT_ID, TOKEN_BURN_ID, TOKEN_STOP_MINTING_ID, TOKEN_METADATA_ID, TOKEN_BRAND_KIT_ID, TOKEN_FEES_ID, TOKEN_TRANSFER_ID, TOKEN_RENOUNCE_ID, TOKEN_ACTION_IDS,
     TOKEN_ENTRIES, tokensOf, tokenOfFields, adminTokenTicker, adminTokenDecimals, adminTokenFees, heldOf, tokenFeeChanges, startingFields, tokenActionGroups,
+    brandKitMode, brandKitToFields, brandKitFromFields,
 } from './lib/actions/token';
-export type {TokenActionGroup} from './lib/actions/token';
+export type {TokenActionGroup, BrandKitMode} from './lib/actions/token';
 export {
     stopMintingText, renounceTokenText, transferTokenText, tokenFeeTips, daoAdminSubtitle, tokenAmountText, supplyChangeText, supplyPreview, feeValueText, tokenFactsOf, tokenFormTitle,
+    removeBrandKitText,
 } from './lib/actions/token-text';
 export type {EndsAndStays, TokenFacts} from './lib/actions/token-text';
 export {loadTokenAuthorities, loadAdminTokens} from './lib/dao-tokens';

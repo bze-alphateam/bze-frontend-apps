@@ -1,7 +1,9 @@
 import BigNumber from 'bignumber.js';
 import {truncateAddress} from '../../../utils/address';
 import type {AdminToken} from '../dao-tokens';
-import {adminTokenDecimals, adminTokenFees, adminTokenTicker, TOKEN_BURN_ID, TOKEN_MINT_ID, tokenBurnEntry, tokenMintEntry, tokenOfFields} from './token';
+import {
+    adminTokenDecimals, adminTokenFees, adminTokenTicker, brandKitMode, TOKEN_BRAND_KIT_ID, TOKEN_BURN_ID, TOKEN_MINT_ID, tokenBurnEntry, tokenMintEntry, tokenOfFields,
+} from './token';
 import type {FeeSettings} from '../../../utils/token/fees';
 import type {ActionContext, ActionFields} from './types';
 
@@ -83,6 +85,11 @@ export const tokenFactsOf = (denom: string, ctx: ActionContext): TokenFacts | un
     return token && factsOf(token, ctx);
 };
 
-/** A token form's or card's heading: "Mint ALPHA" names the token, the others keep the entry's words. */
-export const tokenFormTitle = (entry: {id: string; label: string}, token: AdminToken, ctx: ActionContext): string =>
-    (entry.id === TOKEN_MINT_ID || entry.id === TOKEN_BURN_ID ? `${entry.label} ${adminTokenTicker(token, ctx)}` : entry.label);
+/** What removing a token's brand kit does. */
+export const removeBrandKitText = (ticker: string): string => `${ticker} goes back to the default look.`;
+
+/** A token form's heading: "Mint ALPHA" names the token, the others keep the entry's words. */
+export function tokenFormTitle(entry: {id: string; label: string}, token: AdminToken, ctx: ActionContext, fields: ActionFields = {}): string {
+    if (entry.id === TOKEN_MINT_ID || entry.id === TOKEN_BURN_ID) return `${entry.label} ${adminTokenTicker(token, ctx)}`;
+    return entry.id === TOKEN_BRAND_KIT_ID && brandKitMode(fields) === 'remove' ? 'Remove brand kit' : entry.label;
+}

@@ -76,6 +76,8 @@ export function actionPhrase(action: MsgAction, ctx: ReviewContext): string {
             return `turn off minting of ${action.token} for good`;
         case 'token_set_fees':
             return `change ${action.token}'s fees`;
+        case 'token_set_branding':
+            return `${action.branding ? 'change' : 'remove'} ${action.token}'s brand kit`;
         case 'token_set_metadata':
             return `change ${action.token}'s name and description`;
         case 'other':

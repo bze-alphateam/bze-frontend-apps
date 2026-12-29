@@ -1,5 +1,6 @@
 import type {MetadataSDKType} from '@bze/bzejs/cosmos/bank/v1beta1/bank';
 import type BigNumber from 'bignumber.js';
+import type {DenomBranding} from '../../types/branding';
 
 // The factory tokens a DAO is the admin of. The chain has no "tokens of an admin" query and BZE Scan has no such
 // filter, so every factory token of the chain is listed (they are few) and asked who its admin is.
@@ -24,6 +25,8 @@ export interface AdminToken {
     supply: string | null;
     /** Null when they could not be read (never "no fees"). */
     fees: TokenFees | null;
+    /** Its brand kit, `kit` null when it has none; null when it could not be read. */
+    brandKit: {kit: DenomBranding | null} | null;
 }
 
 /** The chain reads behind the list. Injected, so the loader needs no network. Every failure throws. */
@@ -34,6 +37,8 @@ export interface TokenAdminChain {
     /** The total supply in base units. */
     supply(denom: string): Promise<string>;
     fees(denom: string): Promise<TokenFees>;
+    /** Null when the token has no brand kit. */
+    brandKit(denom: string): Promise<DenomBranding | null>;
 }
 
 /** A factory token and who controls it, before its details are read. */
@@ -60,10 +65,14 @@ export async function loadTokenAuthorities(chain: TokenAdminChain): Promise<Toke
     return tokens;
 }
 
-/** The tokens one of `admins` controls, with their supply and fees (each null when it cannot be read). */
+/** The tokens one of `admins` controls, with their supply, fees and brand kit (each null when it cannot be read). */
 export function loadAdminTokens(chain: TokenAdminChain, authorities: readonly TokenAuthority[], admins: readonly string[]): Promise<AdminToken[]> {
     return Promise.all(authorities.filter((t) => t.admin !== '' && admins.includes(t.admin)).map(async (token): Promise<AdminToken> => {
-        const [supply, fees] = await Promise.all([orNull(() => chain.supply(token.denom)), orNull(() => chain.fees(token.denom))]);
-        return {...token, supply, fees};
+        const [supply, fees, brandKit] = await Promise.all([
+            orNull(() => chain.supply(token.denom)),
+            orNull(() => chain.fees(token.denom)),
+            orNull(async () => ({kit: await chain.brandKit(token.denom)})),
+        ]);
+        return {...token, supply, fees, brandKit};
     }));
 }

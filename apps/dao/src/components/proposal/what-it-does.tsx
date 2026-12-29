@@ -3,7 +3,7 @@
 import type {ReactNode} from 'react';
 import NextLink from 'next/link';
 import {chakra, Flex} from '@chakra-ui/react';
-import {LuCode, LuCoins, LuCrown, LuFlame, LuGitBranchPlus, LuKeyRound, LuLock, LuNetwork, LuPencil, LuPercent, LuSlidersHorizontal, LuTag, LuUndo2, LuUserCheck, LuUsers, LuVote, LuWallet} from 'react-icons/lu';
+import {LuCode, LuCoins, LuCrown, LuFlame, LuGitBranchPlus, LuKeyRound, LuLock, LuNetwork, LuPalette, LuPencil, LuPercent, LuSlidersHorizontal, LuTag, LuUndo2, LuUserCheck, LuUsers, LuVote, LuWallet} from 'react-icons/lu';
 import {
     nominateEntry, withdrawEntry, electorateEntry, membersEntry, metadataEntry, electorateSummary, subDaoSummary, acceptLine, tokenDenomOf, tokenDetail, tokenTitle,
     truncateAddress, type DaoCoin, type DaoProposalStatus, type StaleAccept, type MsgAction, type TokenAction, type TokenFacts,
@@ -57,6 +57,7 @@ export const TOKEN_ICONS: Record<TokenAction['type'], ReactNode> = {
     token_burn: <LuFlame size={18} />,
     token_disable_minting: <LuLock size={18} />,
     token_set_fees: <LuPercent size={18} />,
+    token_set_branding: <LuPalette size={18} />,
     token_set_metadata: <LuTag size={18} />,
 };
 
@@ -94,7 +95,7 @@ function titleOf(action: MsgAction, ctx: Ctx): string {
         case 'accept_admin': return `Become the admin of ${daoLabel(action.daoId, ctx)}`;
         case 'admin_execute': return `Run ${action.actions.length === 1 ? 'an action' : `${action.actions.length} actions`} as the SubDAO ${daoLabel(action.daoId, ctx)}`;
         case 'create_sub_dao': return `Creates SubDAO ${action.name}`;
-        case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_disable_minting': case 'token_set_fees': case 'token_set_metadata':
+        case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_disable_minting': case 'token_set_fees': case 'token_set_branding': case 'token_set_metadata':
             return tokenTitle(action, ctx.formatCoin, (a) => ctx.nameOf(a) ?? truncateAddress(a), (id) => daoLabel(id, ctx));
         case 'other': return action.title;
     }
@@ -257,7 +258,7 @@ function Body({action, ctx, after = null, outcome, created}: {
                 </Flex>
             );
         }
-        case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_disable_minting': case 'token_set_fees': case 'token_set_metadata':
+        case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_disable_minting': case 'token_set_fees': case 'token_set_branding': case 'token_set_metadata':
             return <TokenBody action={action} facts={ctx.tokenFacts?.(tokenDenomOf(action))} nameOf={ctx.nameOf} />;
         case 'other':
             return (

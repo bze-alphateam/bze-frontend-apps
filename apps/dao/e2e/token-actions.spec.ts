@@ -9,11 +9,14 @@ const WALLET = "bze1qqqpkg3fxqmnu32v2ddxz6r0we7cfzuju395lw";
 const DAO_2_ADDRESS = "bze1qpnpkg3fxqmnu32v2ddxz6r0we7cfzuju9qjws";
 const TUSDC = "factory/bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l/testusd";
 
+const COLORS = {background: "#FFFFFF", text: "#111827", primary: "#D97706", secondary: "#6B7280"};
+
 function administer(network: MockNetwork, mintable: boolean) {
     const answer = (path: string, body: unknown) => network.use("lcd", {path, query: {denom: TUSDC}, status: 200, body});
     answer("/bze/tokenfactory/denom_authority", {denomAuthority: {admin: DAO_2_ADDRESS, mintable}});
     answer("/cosmos/bank/v1beta1/supply/by_denom", {amount: {denom: TUSDC, amount: "210322000000"}});
     answer("/bze/tokenfactory/denom_config", {config: {community_pool: "", transfer_fee: "0.000000000000000000", gas_surcharge: "0.000000000000000000"}});
+    answer("/bze/tokenfactory/denom_branding", {branding: {font: "roboto", light: COLORS, dark: COLORS}});
 }
 
 /** Opens the composer with the wallet connected and its sidebar closed. */
@@ -54,6 +57,23 @@ test("the admin DAO mints and changes the fees of its token", async ({page, netw
     await expect(page.getByTestId("token-fee-changes")).toContainText("Transfer fee 0% → 1%");
     await page.getByTestId("action-commit").click();
     await expect(page.getByTestId("action-card-title").nth(1)).toHaveText("Change TUSDC's fees");
+});
+
+test("the admin DAO changes and removes the brand kit of its token", async ({page, network}) => {
+    administer(network, true);
+    await page.goto("/dao/2/propose");
+    await (await openPicker(page)).getByTestId("add-token-brand-kit").click();
+    await expect(page.getByTestId("brand-font")).toHaveValue("roboto");
+    await page.getByTestId("brand-template-ocean").click();
+    await expect(page.getByTestId("brand-light-primary")).toHaveValue("#0369A1");
+    await page.getByTestId("action-commit").click();
+    await expect(page.getByTestId("action-card-title")).toHaveText("Change TUSDC's brand kit");
+    await expect(page.getByTestId("action-preview")).toHaveText("Inter · light and dark colours");
+
+    await (await openPicker(page)).getByTestId("add-token-brand-kit").click();
+    await page.getByTestId("brand-kit-mode").click();
+    await page.getByTestId("action-commit").click();
+    await expect(page.getByTestId("action-card-title").nth(1)).toHaveText("Remove TUSDC's brand kit");
 });
 
 test("once minting is off there is no mint action", async ({page, network}) => {

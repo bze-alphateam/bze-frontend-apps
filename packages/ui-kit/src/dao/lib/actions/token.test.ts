@@ -1,11 +1,13 @@
 import BigNumber from "bignumber.js";
 import {describe, expect, it} from "vitest";
+import {DEFAULT_DENOM_BRANDING} from "../../../constants/branding";
+import {BRANDING_TEMPLATES} from "../../../constants/branding_templates";
 import {ALPHA, ctxWith, DAO, DAO_ADDRESS, OTHER, SUB_ADDRESS, SUB_DAO, THIRD, tokenCtx, tokenWith} from "../../test/composer-fixtures";
 import {describeBuilt} from "../propose/describe";
 import {ACTION_ENTRIES, availableActions} from "./registry";
 import {subContext} from "./sub-dao";
 import {
-    startingFields, TOKEN_ACTION_IDS, tokenActionGroups, tokenBurnEntry, tokenFeeChanges, tokenFeesEntry, tokenMetadataEntry, tokenMintEntry,
+    brandKitToFields, startingFields, TOKEN_ACTION_IDS, tokenActionGroups, tokenBrandKitEntry, tokenBurnEntry, tokenFeeChanges, tokenFeesEntry, tokenMetadataEntry, tokenMintEntry,
     tokenRenounceEntry, tokenStopMintingEntry, tokenTransferEntry,
 } from "./token";
 import {daoAdminSubtitle, renounceTokenText, supplyPreview, tokenFactsOf, tokenFormTitle} from "./token-text";
@@ -24,7 +26,7 @@ describe("which token actions are offered", () => {
     });
 
     it("no minting actions once minting is off", () => {
-        expect(offered(tokenCtx({tokens: [tokenWith({mintable: false})]}))).toEqual(["token-burn", "token-metadata", "token-fees", "token-transfer-admin", "token-renounce-admin"]);
+        expect(offered(tokenCtx({tokens: [tokenWith({mintable: false})]}))).toEqual(["token-burn", "token-metadata", "token-brand-kit", "token-fees", "token-transfer-admin", "token-renounce-admin"]);
     });
 
     it.each([
@@ -52,7 +54,7 @@ describe("the picker's token groups", () => {
         expect(groups.map((g) => g.title)).toEqual(["Token · ALPHA", "Token · BETA"]);
         expect(groups[0].entries.map((e) => e.id)).not.toContain("token-mint");
         expect(groups[1].entries.map((e) => e.label)).toEqual([
-            "Mint", "Burn", "Turn off minting for good", "Edit name and description", "Fees and community pool", "Transfer token admin", "Renounce token admin",
+            "Mint", "Burn", "Turn off minting for good", "Edit name and description", "Edit brand kit", "Fees and community pool", "Transfer token admin", "Renounce token admin",
         ]);
     });
 
@@ -158,6 +160,48 @@ describe("name and description", () => {
     });
 });
 
+describe("brand kit", () => {
+    const kit = DEFAULT_DENOM_BRANDING;
+    const branded = tokenCtx({tokens: [tokenWith({brandKit: {kit}})]});
+    const honey = BRANDING_TEMPLATES.find((t) => t.id === "honey")!.branding;
+
+    it("starts from the token's kit, or from Honey when it has none", () => {
+        expect(tokenBrandKitEntry.initialFields(branded)).toEqual({denom: ALPHA, mode: "edit", ...brandKitToFields(kit)});
+        expect(tokenBrandKitEntry.initialFields(tokenCtx())).toMatchObject(brandKitToFields(honey));
+        expect(tokenBrandKitEntry.validate(tokenBrandKitEntry.initialFields(tokenCtx()), tokenCtx())).toBeUndefined();
+    });
+
+    it("sends the whole kit with the edited colour", () => {
+        const fields = {...tokenBrandKitEntry.initialFields(branded), "dark.primary": "#38BDF8"};
+        expect(tokenBrandKitEntry.build(fields, branded)).toEqual({
+            typeUrl: "/bze.tokenfactory.MsgSetDenomBranding",
+            value: {creator: DAO_ADDRESS, denom: ALPHA, branding: {...kit, dark: {...kit.dark, primary: "#38BDF8"}}},
+        });
+    });
+
+    it("needs a change, a listed font and full hex colours", () => {
+        const fields = tokenBrandKitEntry.initialFields(branded);
+        expect(tokenBrandKitEntry.validate(fields, branded)).toMatch(/same as today/);
+        expect(tokenBrandKitEntry.validate({...fields, "light.background": "#FFF"}, branded)).toBe("Light background: Use a 6-digit hex colour like #1A2B3C.");
+        expect(tokenBrandKitEntry.validate({...fields, font: "comic-sans"}, branded)).toBe("Pick one of the listed fonts.");
+    });
+
+    it("removes a kit only when there is one", () => {
+        const fields = {denom: ALPHA, mode: "remove"};
+        expect(tokenBrandKitEntry.build(fields, branded).value).toEqual({creator: DAO_ADDRESS, denom: ALPHA, branding: undefined});
+        expect(tokenBrandKitEntry.validate(fields, tokenCtx())).toBe("ALPHA has no brand kit.");
+        expect(tokenFormTitle(tokenBrandKitEntry, tokenWith(), branded, fields)).toBe("Remove brand kit");
+        expect(tokenFormTitle(tokenBrandKitEntry, tokenWith(), branded)).toBe("Edit brand kit");
+    });
+
+    it("an unread kit blocks both", () => {
+        const ctx = tokenCtx({tokens: [tokenWith({brandKit: null})]});
+        for (const mode of ["edit", "remove"]) {
+            expect(tokenBrandKitEntry.validate({denom: ALPHA, mode, ...brandKitToFields(kit)}, ctx)).toBe("The brand kit of ALPHA could not be read. Try again in a moment.");
+        }
+    });
+});
+
 describe("fees and community pool", () => {
     // finer than the form takes: 1.2345 %
     const odd = tokenWith({fees: {communityPool: THIRD, transferFee: new BigNumber("0.012345"), gasSurcharge: new BigNumber("0.5")}});
@@ -217,6 +261,10 @@ describe("what is built reads back as the action it is", () => {
         expect(read(tokenMetadataEntry.build({denom: ALPHA, name: "Alpha Crew", description: ""}, ctx))).toMatchObject({type: "token_set_metadata", denom: ALPHA, name: "Alpha Crew", symbol: "ALPHA", description: ""});
         expect(read(tokenFeesEntry.build({...tokenFeesEntry.initialFields(ctx), transferFeePct: "1.25"}, ctx)))
             .toEqual({type: "token_set_fees", denom: ALPHA, token: "ALPHA", fees: {communityPool: "", transferFeePct: "1.25", gasSurchargePct: "0"}});
+        const branded = tokenCtx({tokens: [tokenWith({brandKit: {kit: DEFAULT_DENOM_BRANDING}})]});
+        const kitFields = {...tokenBrandKitEntry.initialFields(branded), font: "roboto"};
+        expect(read(tokenBrandKitEntry.build(kitFields, branded))).toEqual({type: "token_set_branding", denom: ALPHA, token: "ALPHA", branding: {...DEFAULT_DENOM_BRANDING, font: "roboto"}});
+        expect(read(tokenBrandKitEntry.build({denom: ALPHA, mode: "remove"}, branded))).toEqual({type: "token_set_branding", denom: ALPHA, token: "ALPHA", branding: null});
         expect(read(tokenRenounceEntry.build({denom: ALPHA}, ctx))).toMatchObject({type: "token_change_admin", newAdmin: ""});
     });
 

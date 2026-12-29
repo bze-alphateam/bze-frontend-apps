@@ -2,7 +2,7 @@ import {useState} from "react";
 import {describe, expect, it, vi} from "vitest";
 import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import {composeAction, findAction, truncateAddress, type ActionContext, type ActionDraft} from "@bze/bze-ui-kit";
+import {composeAction, DEFAULT_DENOM_BRANDING, findAction, truncateAddress, type ActionContext, type ActionDraft} from "@bze/bze-ui-kit";
 import {ALPHA, ctxWith, DAO, OTHER, SUB_ADDRESS, SUB_DAO, tokenCtx, tokenWith} from "@/test/composer-fixtures";
 import {ActionsList} from "./actions-list";
 
@@ -144,6 +144,38 @@ describe("the token forms", () => {
         commit();
         expect(title()).toBe("Change ALPHA's fees");
         expect(detail()).toBe("Transfer fee 0% → 1%");
+    });
+
+    it("brand kit: a template fills the font and both palettes, then a colour can be changed", async () => {
+        render(<Harness ctx={tokenCtx()} />);
+        await choose("token-brand-kit");
+        // no kit yet: nothing to remove, and it starts from Honey
+        expect(screen.queryByTestId("brand-kit-mode")).toBeNull();
+        expect(screen.getByTestId("brand-template-honey")).toHaveAttribute("aria-pressed", "true");
+        expect(screen.queryByTestId("brand-template-ink-paper")).toBeNull();
+        fireEvent.click(screen.getByTestId("brand-templates-all"));
+        expect(screen.getAllByTestId(/^brand-template-/)).toHaveLength(20);
+        fireEvent.click(screen.getByTestId("brand-template-ocean"));
+        expect(screen.getByTestId("brand-font")).toHaveValue("inter");
+        expect(screen.getByTestId("brand-dark-primary")).toHaveValue("#38BDF8");
+        expect(screen.getByTestId("brand-preview-light")).toHaveTextContent("AlphaTeamStake your ALPHAGet ALPHA");
+        type("brand-dark-primary", "#38B");
+        expect(screen.getByTestId("action-error")).toHaveTextContent("Dark primary: Use a 6-digit hex colour");
+        type("brand-dark-primary", "#38BDFF");
+        commit();
+        expect(title()).toBe("Change ALPHA's brand kit");
+        expect(detail()).toBe("Inter · light and dark colours");
+    });
+
+    it("brand kit: removing the one it has", async () => {
+        render(<Harness ctx={tokenCtx({tokens: [tokenWith({brandKit: {kit: DEFAULT_DENOM_BRANDING}})]})} />);
+        const editor = await choose("token-brand-kit");
+        fireEvent.click(screen.getByTestId("brand-kit-mode"));
+        expect(within(editor).getByRole("heading")).toHaveTextContent("Remove brand kit");
+        expect(screen.getByTestId("brand-kit-remove")).toHaveTextContent("ALPHA goes back to the default look.");
+        commit();
+        expect(title()).toBe("Remove ALPHA's brand kit");
+        expect(screen.queryByTestId("action-preview")).toBeNull();
     });
 
     it("transfer and renounce the token's admin", async () => {

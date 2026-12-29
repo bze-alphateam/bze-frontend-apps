@@ -126,6 +126,7 @@ export const tokenWith = (over: Partial<AdminToken> = {}): AdminToken => {
         },
         supply: '210322000000',
         fees: {communityPool: '', transferFee: new BigNumber(0), gasSurcharge: new BigNumber(0)},
+        brandKit: {kit: null},
         ...over,
     };
 };

@@ -6,6 +6,7 @@ import { Box, Grid, HStack, Text, VStack } from '@chakra-ui/react'
 import {
     Asset,
     BRANDING_PALETTES,
+    BRANDING_PALETTE_LABELS,
     BrandingPalette,
     DenomBranding,
     TokenLogo,
@@ -14,8 +15,6 @@ import {
     contrastText,
 } from '@bze/bze-ui-kit'
 import { TokenDisc } from '@/components/ui/token-disc'
-
-export const PALETTE_LABELS: Record<BrandingPalette, string> = { light: 'Light', dark: 'Dark' }
 
 /** Loads the curated fonts so previews and template tiles render the real font. */
 export function useBrandingFonts() {
@@ -35,7 +34,7 @@ function PalettePreview({ asset, branding, palette, compact }: { asset: Asset; b
     return (
         <VStack align="stretch" gap="6px" minW={0} data-testid={`brand-kit-preview-${palette}`}>
             <Text fontSize="12px" color="hg.text.faint">
-                {PALETTE_LABELS[palette]}
+                {BRANDING_PALETTE_LABELS[palette]}
             </Text>
             <Box
                 bg={colors.background}
