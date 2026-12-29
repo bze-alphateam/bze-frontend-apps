@@ -6,7 +6,7 @@ import type {DaoParams, DaoProposalMessage} from "@bze/bze-ui-kit";
 import {modelFromChain, type ScanOutcome} from "@/lib/proposal-model";
 import type {ProposalPageData} from "@/lib/proposal-loader";
 import {describeMessages, type MsgAction} from "@/lib/proposal-describe";
-import {truncateAddress} from "@bze/bze-ui-kit";
+import {getExplorerBlockURL, truncateAddress} from "@bze/bze-ui-kit";
 import {CONFIG, PROPOSAL, RESPONSE} from "@/test/proposal-fixtures";
 import {TallyPanel} from "./tally-panel";
 import {MoneyPanel, TimelinePanel} from "./timeline-money";
@@ -311,7 +311,8 @@ describe("TimelinePanel and MoneyPanel", () => {
         expect(items.map((i) => i.getAttribute("data-kind"))).toEqual(["submitted", "voting-end", "settle-next", "retry-until"]);
         expect(items[0]).toHaveTextContent("Submitted by bze1proposer");
         expect(within(items[0]).getByTestId("timeline-block")).toHaveTextContent("block 100");
-        const block = within(items[0]).getByRole("link", {name: /^View the (block|transaction) on Explorer$/});
+        const block = within(items[0]).getByRole("link", {name: "View block 100 on Explorer"});
+        expect(block).toHaveAttribute("href", getExplorerBlockURL(100));
         expect(block).toHaveAttribute("target", "_blank");
         expect(block).toHaveAttribute("data-app", "explorer");
         expect(items.map((i) => i.getAttribute("data-dot"))).toEqual(["done", "next", "later", "later"]);

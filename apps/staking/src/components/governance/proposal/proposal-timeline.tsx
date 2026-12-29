@@ -71,7 +71,7 @@ export function ProposalTimeline({proposal, tally, params, now, resolve}: Propos
                         <Flex justify="flex-end" align="center" gap="4px">
                             <chakra.span fontFamily="mono" title={proposal.proposer}>{truncateAddress(proposal.proposer)}</chakra.span>
                             <CopyAddress address={proposal.proposer} />
-                            <AppIconButton app="explorer" href={getExplorerAccountURL(proposal.proposer)} aria-label="View the proposer on Explorer" size="2xs" />
+                            <AppIconButton app="explorer" href={getExplorerAccountURL(proposal.proposer)} aria-label={`View ${truncateAddress(proposal.proposer)} on Explorer`} size="2xs" />
                         </Flex>
                     ) : (
                         <chakra.span color="fg.muted">Not recorded</chakra.span>

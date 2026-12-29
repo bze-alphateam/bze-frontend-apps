@@ -108,7 +108,7 @@ describe("Permissions section with a DAO admin", () => {
 
     it("a static-list DAO: its name and id, who votes, and the way to its page", () => {
         renderSection(dao());
-        expect(screen.getByTestId("permissions-status")).toHaveTextContent("Admin: DAO Honey Guild (#7)");
+        expect(screen.getByTestId("permissions-status")).toHaveTextContent("Admin: Honey Guild (#7)");
         expect(screen.getByTestId("dao-admin-type")).toHaveTextContent("Voted by its members");
         const link = screen.getByRole("link", { name: "Open DAO Honey Guild" });
         expect(link).toHaveTextContent(/^DAO$/);

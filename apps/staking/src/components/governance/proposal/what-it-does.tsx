@@ -52,7 +52,7 @@ function Address({address}: {address: string}) {
     return (
         <Text as="span" whiteSpace="nowrap">
             <Text as="span" fontFamily="mono" color="fg" title={address}>{truncateAddress(address)}</Text>
-            <AppIconButton app="explorer" href={getExplorerAccountURL(encodeURIComponent(address))} aria-label={`View ${address} on Explorer`} size="2xs" />
+            <AppIconButton app="explorer" href={getExplorerAccountURL(encodeURIComponent(address))} aria-label={`View ${truncateAddress(address)} on Explorer`} size="2xs" />
         </Text>
     );
 }

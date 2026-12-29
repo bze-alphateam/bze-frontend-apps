@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
-import { getExplorerAccountURL, type GovParams, type GovProposal } from "@bze/bze-ui-kit";
+import { getExplorerAccountURL, truncateAddress, type GovParams, type GovProposal } from "@bze/bze-ui-kit";
 import { ProposalTimeline } from "./proposal-timeline";
 
 const PROPOSER = "bze1uvr5nrhfgvukfgtz82ks9nr9qgvzllumd65n76";
@@ -19,7 +19,7 @@ describe("ProposalTimeline", () => {
             </ChakraProvider>,
         );
         expect(screen.getByTitle(PROPOSER)).toBeInTheDocument();
-        const link = screen.getByRole("link", { name: "View the proposer on Explorer" });
+        const link = screen.getByRole("link", { name: `View ${truncateAddress(PROPOSER)} on Explorer` });
         expect(link).toHaveAttribute("href", getExplorerAccountURL(PROPOSER));
         expect(link).toHaveAttribute("target", "_blank");
         expect(link).toHaveAttribute("data-app", "explorer");

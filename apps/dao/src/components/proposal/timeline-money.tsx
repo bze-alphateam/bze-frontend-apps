@@ -43,6 +43,7 @@ export const TimelinePanel = ({data, nowMs, proposerName, closeTimes}: {data: Pr
                 {items.map((item, i) => {
                     const tx = item.kind === 'submitted' ? model.outcome?.submitTxHash : item.txHash;
                     const href = item.height ? (tx ? getExplorerTxURL(tx) : getExplorerBlockURL(item.height)) : null;
+                    const block = `block ${item.height?.toLocaleString('en-US')}`;
                     const dot: Dot = !item.upcoming ? 'done' : i === firstUpcoming ? 'next' : 'later';
                     const label = item.kind === 'submitted' ? `Submitted${model.expedited ? ' (expedited)' : ''} by ${proposer}` : item.label;
                     const line = lineOf(item, model.votingEnded, nowMs);
@@ -56,7 +57,7 @@ export const TimelinePanel = ({data, nowMs, proposerName, closeTimes}: {data: Pr
                                 {(line || href) && (
                                     <chakra.span fontSize="13px" color="hg.text.faint">
                                         {line && <span data-testid="timeline-time">{line}</span>}
-                                        {href && <>{line ? ' · ' : ''}<span data-testid="timeline-block">{`block ${item.height?.toLocaleString('en-US')}`}<AppIconButton app="explorer" href={href} aria-label={tx ? 'View the transaction on Explorer' : 'View the block on Explorer'} size="2xs" /></span></>}
+                                        {href && <>{line ? ' · ' : ''}<span data-testid="timeline-block">{block}<AppIconButton app="explorer" href={href} aria-label={`View ${tx ? `the transaction of ${block}` : block} on Explorer`} size="2xs" /></span></>}
                                     </chakra.span>
                                 )}
                                 {item.detail && item.kind !== 'early' && <chakra.span fontSize="13px" color="hg.text.faint" data-testid="timeline-detail">{item.detail}</chakra.span>}

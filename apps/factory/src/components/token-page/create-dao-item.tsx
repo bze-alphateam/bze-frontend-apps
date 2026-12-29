@@ -118,7 +118,7 @@ export function CreateDaoItem({ asset, back, params, staking, denomReward, daoAd
                     {daoAdmin && <Text data-testid="create-dao-existing">{`This token is run by DAO ${daoAdmin.name}.`}</Text>}
                     {votingDaos.map(dao => (
                         <Text key={dao.id} data-testid="create-dao-voting">
-                            {`Voted by its stakers: DAO ${dao.name} `}
+                            {`Voted by its stakers: ${dao.name} `}
                             <AppLink app="dao" href={daoPageHref(getDaoApp().href, dao.id)} aria-label={`Open DAO ${dao.name}`}>DAO</AppLink>
                         </Text>
                     ))}

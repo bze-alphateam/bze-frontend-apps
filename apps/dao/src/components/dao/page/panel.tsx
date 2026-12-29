@@ -78,7 +78,7 @@ export const AddressLine = ({address, name, full, testId}: {address: string; nam
             <chakra.button type="button" {...iconButton} onClick={copy} aria-label={`Copy address ${address}`}>
                 {copied ? <LuCheck size={14} aria-hidden /> : <LuCopy size={14} aria-hidden />}
             </chakra.button>
-            <AppIconButton app="explorer" href={getExplorerAccountURL(address)} aria-label={`View ${address} on Explorer`} size="2xs" />
+            <AppIconButton app="explorer" href={getExplorerAccountURL(address)} aria-label={`View ${truncateAddress(address)} on Explorer`} size="2xs" />
         </Flex>
     );
 };
