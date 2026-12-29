@@ -16,4 +16,6 @@ export interface ParentDao {
     name: string;
     /** Its own page of the token site. */
     href: string;
+    /** Where it is asked for a proposal that acts for this DAO, by what the proposal starts with; undefined when it has no page here. */
+    proposeHref?: (start: string) => string;
 }

@@ -14,7 +14,8 @@ import {TsInset, ts} from "../../kit";
 import {DaoCard, DaoPill, Muted, OwnWords, TextButton, TextLink} from "../bits";
 import {AccountText} from "./parts";
 
-const ICONS: Record<MsgAction["type"], React.ComponentType<{ size?: number }>> = {
+/** The icon of each kind of action. */
+export const ACTION_ICONS: Record<MsgAction["type"], React.ComponentType<{ size?: number }>> = {
     send: LuWallet,
     update_config: LuSlidersHorizontal,
     update_metadata: LuPencil,
@@ -82,7 +83,7 @@ const Kit = ({kit}: { kit: DenomBranding }) => (
 );
 
 /** What an action is, under its title. */
-function Details({denom, words}: { denom: string; words: ActionWords }) {
+export function ActionDetails({denom, words}: { denom: string; words: ActionWords }) {
     return (
         <>
             {words.lines.map((line, i) => <Muted key={i} display="block" overflowWrap="anywhere"><AccountText denom={denom} text={line}/></Muted>)}
@@ -101,7 +102,7 @@ function Details({denom, words}: { denom: string; words: ActionWords }) {
                     {words.inner.map((inner, i) => (
                         <Box key={i} minW="0">
                             <chakra.strong overflowWrap="anywhere"><AccountText denom={denom} text={inner.title}/></chakra.strong>
-                            <Details denom={denom} words={inner}/>
+                            <ActionDetails denom={denom} words={inner}/>
                         </Box>
                     ))}
                 </Flex>
@@ -130,7 +131,7 @@ export function WhatItDoes({denom, status, actions}: WhatItDoesProps) {
         <DaoCard title={actionsHeading(status)}>
             {actions.length === 0 && <chakra.p m="0" color={ts.muted}>No actions: it only records the decision.</chakra.p>}
             {actions.map(({type, words, outcome}, i) => {
-                const Icon = ICONS[type];
+                const Icon = ACTION_ICONS[type];
                 return (
                     <TsInset key={i} data-testid="proposal-action" p="16px" display="flex" gap="14px" alignItems="flex-start">
                         <Muted pt="2px">{i + 1}</Muted>
@@ -140,7 +141,7 @@ export function WhatItDoes({denom, status, actions}: WhatItDoesProps) {
                                 <chakra.strong overflowWrap="anywhere"><AccountText denom={denom} text={words.title}/></chakra.strong>
                                 {outcome?.pill && <DaoPill tone={outcome.pill.tone}>{outcome.pill.text}</DaoPill>}
                             </Flex>
-                            <Details denom={denom} words={words}/>
+                            <ActionDetails denom={denom} words={words}/>
                             {outcome?.note && <Muted display="block">{outcome.note}</Muted>}
                             {outcome?.daoId && <TextLink href={tokenDaoPath(denom, {dao: outcome.daoId})}>Open the SubDAO</TextLink>}
                         </Box>

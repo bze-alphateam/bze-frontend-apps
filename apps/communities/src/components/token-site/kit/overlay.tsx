@@ -48,13 +48,15 @@ interface LayerProps extends OverlayProps {
     placement: "right" | "center";
     /** A dialog that sits at the bottom edge of a phone. */
     sheet?: boolean;
+    /** A dialog for more than a short form. */
+    wide?: boolean;
 }
 
 /**
  * The portaled layer behind `TsDrawer` and `TsDialog`. It renders under `document.body`, outside
  * the `TokenSiteTheme` element, so it re-applies the theme variables on its own root.
  */
-function OverlayLayer({open, onClose, title, subtitle, icon, children, placement, sheet}: LayerProps) {
+function OverlayLayer({open, onClose, title, subtitle, icon, children, placement, sheet, wide}: LayerProps) {
     const {vars} = useTokenSiteTheme();
     const panel = useRef<HTMLDivElement>(null);
     // Read when needed: a new function on every render must not open the layer again (it would take the focus back).
@@ -93,6 +95,7 @@ function OverlayLayer({open, onClose, title, subtitle, icon, children, placement
     if (!open || typeof document === "undefined") return null;
 
     const isDrawer = placement === "right";
+    const maxW = wide ? "760px" : "480px";
 
     return createPortal(
         <Box
@@ -129,14 +132,14 @@ function OverlayLayer({open, onClose, title, subtitle, icon, children, placement
                     }
                     : {
                         top: "50%", left: "50%", transform: "translate(-50%, -50%)",
-                        w: "calc(100% - 32px)", maxW: "480px", maxH: "calc(100% - 32px)", borderRadius: "20px",
+                        w: "calc(100% - 32px)", maxW, maxH: "calc(100% - 32px)", borderRadius: "20px",
                         borderWidth: "1px", borderStyle: "solid", borderColor: ts.border,
                         gap: "14px",
                         boxShadow: "0 40px 100px -40px rgba(0, 0, 0, 0.7)",
                         ...(sheet ? {
                             top: {base: "auto", md: "50%"}, bottom: {base: "0", md: "auto"}, left: {base: "0", md: "50%"},
                             transform: {base: "none", md: "translate(-50%, -50%)"},
-                            w: {base: "100%", md: "calc(100% - 32px)"}, maxW: {base: "100%", md: "480px"},
+                            w: {base: "100%", md: "calc(100% - 32px)"}, maxW: {base: "100%", md: maxW},
                             borderRadius: {base: "24px 24px 0 0", md: "20px"},
                         } : {}),
                     })}
@@ -182,7 +185,7 @@ export function TsDrawer(props: OverlayProps) {
     return <OverlayLayer {...props} placement="right"/>;
 }
 
-/** Centred dialog, e.g. stake or burn confirmations; with `sheet` it sits at the bottom edge of a phone. */
-export function TsDialog(props: OverlayProps & { sheet?: boolean }) {
+/** Centred dialog, e.g. stake or burn confirmations; with `sheet` it sits at the bottom edge of a phone, `wide` has room for a longer form. */
+export function TsDialog(props: OverlayProps & Pick<LayerProps, "sheet" | "wide">) {
     return <OverlayLayer {...props} placement="center"/>;
 }

@@ -20,53 +20,16 @@ import {
 
 import {useCoinFormat} from "@/hooks/token-site/useCoinFormat";
 import {useDaoReads} from "@/hooks/token-site/useDaoReads";
-import {tokenTxPath} from "@/lib/token-activity/routes";
-import {activityWords} from "@/lib/token-site/dao";
+import {tokenDaoPath, tokenTxPath} from "@/lib/token-activity/routes";
+import {activityWords, hasNoVoters} from "@/lib/token-site/dao";
+import {PAYMENT_START} from "@/lib/token-site/propose-start";
 
 import {Shimmer, useCopy} from "../activity/parts";
-import {TsButton, TsInset, TsLink, ts} from "../kit";
+import {TsButton, TsInset, TsLink, TsLinkButton, ts} from "../kit";
 import {DaoCard, mono, Muted, Unread} from "./bits";
-import {FilterSelect, footerOf, ListFooter} from "./list-parts";
+import {FilterSelect, FilterSwitch, footerOf, ListFooter} from "./list-parts";
 import {TreasuryCard} from "./treasury-card";
 import type {DaoPageModel} from "./types";
-
-function FilterSwitch({label, checked, onChange}: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
-    return (
-        <Flex align="center" gap="10px" minH="44px" fontSize="14px">
-            <chakra.button
-                type="button"
-                role="switch"
-                aria-checked={checked}
-                aria-label={label}
-                onClick={() => onChange(!checked)}
-                position="relative"
-                flex="none"
-                w="44px"
-                h="26px"
-                p="0"
-                border="0"
-                borderRadius="999px"
-                bg={checked ? ts.gradient : ts.borderStrong}
-                cursor="pointer"
-                _focusVisible={{outline: `2px solid ${ts.fg}`, outlineOffset: "2px"}}
-            >
-                <Box
-                    as="span"
-                    aria-hidden="true"
-                    position="absolute"
-                    top="3px"
-                    left={checked ? "21px" : "3px"}
-                    w="20px"
-                    h="20px"
-                    borderRadius="50%"
-                    bg={checked ? ts.onPri : ts.bg}
-                    transition="left 0.15s"
-                />
-            </chakra.button>
-            <span aria-hidden="true">{label}</span>
-        </Flex>
-    );
-}
 
 function ActivityRow({row, model, nowMs, first}: { row: ScanActivity; model: DaoPageModel; nowMs: number; first: boolean }) {
     const coins = useCoinFormat();
@@ -187,12 +150,18 @@ function AddressCard({address}: { address: string }) {
 
 /** The Treasury tab: what moved, what the DAO holds and the address to pay it at. A phone starts with the balance. */
 export function TreasuryTab({model}: { model: DaoPageModel }) {
+    const {asset, parent, view: {dao}} = model;
+
     return (
         <Box display="grid" gridTemplateColumns={{base: "minmax(0, 1fr)", lg: "minmax(0, 1fr) 340px"}} gap={{base: "16px", lg: "20px"}} alignItems="start">
-            <Box order={{base: 2, lg: 0}} minW="0"><ActivityCard key={model.view.dao.id} model={model}/></Box>
+            <Box order={{base: 2, lg: 0}} minW="0"><ActivityCard key={dao.id} model={model}/></Box>
             <Box order={{base: 1, lg: 0}} minW="0" display="flex" flexDirection="column" gap="20px">
-                <TreasuryCard model={model} title="Balance" shortOnPhone/>
-                <Box hideBelow="md"><AddressCard address={model.view.dao.address}/></Box>
+                <TreasuryCard model={model} title="Balance" shortOnPhone>
+                    {!hasNoVoters(dao) && (
+                        <TsLinkButton href={tokenDaoPath(asset.denom, {dao: parent && dao.id, propose: PAYMENT_START})}>Propose a payment</TsLinkButton>
+                    )}
+                </TreasuryCard>
+                <Box hideBelow="md"><AddressCard address={dao.address}/></Box>
             </Box>
         </Box>
     );

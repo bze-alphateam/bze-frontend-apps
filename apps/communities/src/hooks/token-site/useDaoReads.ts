@@ -5,6 +5,7 @@ import {useQuery, useQueryClient} from "@tanstack/react-query";
 import {
     type Dao,
     type DaoBallot,
+    type DaoSearchClient,
     type DaoVoteOption,
     type DaoView,
     type DaoViewDeps,
@@ -13,17 +14,24 @@ import {
     defaultTokenDaoServices,
     getStakingRewards,
     type DirectSubDaosServices,
+    getTxEvents,
+    getTxLanding,
+    liveDaoSearch,
     liveDaoViewDeps,
+    liveNominationChain,
     liveProposalDeps,
+    liveRelationDeps,
     liveSubDaoDeps,
     liveTreasuryScan,
     loadDaoExtras,
     loadDaoView,
     loadSubDaoCounts,
     loadVotingPower,
+    type NominationChain,
     type Part,
     proposalCounter,
     type ProposalDeps,
+    type RelationDeps,
     type SubDaoDeps,
     type TreasuryScan,
 } from "@bze/bze-ui-kit";
@@ -48,6 +56,14 @@ export interface DaoReads {
     stakingRewardDenom: (rewardId: string) => Promise<string>;
     /** The denom each reward program pays, by the program's id. */
     programPrizes: () => Promise<ReadonlyMap<string, string>>;
+    /** What a new proposal can act on: the SubDAOs, the nominations, the staking programs and the tokens. */
+    relations: RelationDeps;
+    /** Whether a nomination can still be accepted. */
+    nominations: NominationChain;
+    /** Finds a DAO by its name; null for addresses only. */
+    daoSearch: DaoSearchClient | null;
+    /** What became of a transaction: whether it landed, and its events. */
+    transactions: { landing: typeof getTxLanding; events: typeof getTxEvents };
 }
 
 export const liveDaoReads: DaoReads = {
@@ -64,6 +80,10 @@ export const liveDaoReads: DaoReads = {
     ballot: liveProposalDeps.chain.getBallot,
     stakingRewardDenom: defaultTokenDaoServices.stakingRewardDenom,
     programPrizes: async () => new Map((await getStakingRewards()).list.map((program) => [program.reward_id, program.prize_denom])),
+    relations: liveRelationDeps,
+    nominations: liveNominationChain,
+    daoSearch: liveDaoSearch,
+    transactions: {landing: getTxLanding, events: getTxEvents},
 };
 
 const DaoReadsContext = createContext<DaoReads>(liveDaoReads);

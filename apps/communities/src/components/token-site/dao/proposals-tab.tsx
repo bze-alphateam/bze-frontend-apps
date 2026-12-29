@@ -23,12 +23,13 @@ import {
 import {useDaoReads} from "@/hooks/token-site/useDaoReads";
 import {useProposalsUrl} from "@/hooks/token-site/useProposalsUrl";
 import {tokenDaoPath} from "@/lib/token-activity/routes";
-import {closedOrEnds, shareLine} from "@/lib/token-site/dao";
+import {closedOrEnds, hasNoVoters, shareLine} from "@/lib/token-site/dao";
 
 import {Shimmer} from "../activity/parts";
 import {TsCard, TsLink, TsNotice, TsTable, ts, tsMix} from "../kit";
 import {Muted, StatusPills, TextButton, Unread} from "./bits";
 import {FilterGroup, FilterSelect, footerOf, ListFooter, withCount} from "./list-parts";
+import {NewProposalButton} from "./new-proposal-button";
 import type {DaoPageModel} from "./types";
 
 const NO_TIMES: Record<string, string> = {};
@@ -164,7 +165,10 @@ export function ProposalsTab({model}: { model: DaoPageModel }) {
 
     return (
         <Box as="section" aria-label="Proposals" display="flex" flexDirection="column" gap={{base: "12px", md: "16px"}}>
-            <FilterGroup label="Status" value={filter} options={options} onChange={change} display={{base: "none", md: "flex"}} alignSelf="flex-start" maxW="100%"/>
+            <Flex wrap="wrap" align="center" justify="space-between" gap="12px 16px">
+                <FilterGroup label="Status" value={filter} options={options} onChange={change} display={{base: "none", md: "flex"}} maxW="100%"/>
+                {!hasNoVoters(dao) && <NewProposalButton denom={asset.denom} dao={subDao} variant="primary" w={{base: "100%", md: "auto"}}/>}
+            </Flex>
             <Box display={{base: "flex", md: "none"}}>
                 <FilterSelect
                     label="Status"

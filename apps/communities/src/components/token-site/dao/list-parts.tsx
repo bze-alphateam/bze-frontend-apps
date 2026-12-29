@@ -54,6 +54,44 @@ export function FilterSelect({label, value, options, onChange}: FilterSelectProp
     );
 }
 
+export function FilterSwitch({label, checked, onChange}: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+    return (
+        <Flex align="center" gap="10px" minH="44px" fontSize="14px">
+            <chakra.button
+                type="button"
+                role="switch"
+                aria-checked={checked}
+                aria-label={label}
+                onClick={() => onChange(!checked)}
+                position="relative"
+                flex="none"
+                w="44px"
+                h="26px"
+                p="0"
+                border="0"
+                borderRadius="999px"
+                bg={checked ? ts.gradient : ts.borderStrong}
+                cursor="pointer"
+                _focusVisible={{outline: `2px solid ${ts.fg}`, outlineOffset: "2px"}}
+            >
+                <Box
+                    as="span"
+                    aria-hidden="true"
+                    position="absolute"
+                    top="3px"
+                    left={checked ? "21px" : "3px"}
+                    w="20px"
+                    h="20px"
+                    borderRadius="50%"
+                    bg={checked ? ts.onPri : ts.bg}
+                    transition="left 0.15s"
+                />
+            </chakra.button>
+            <span aria-hidden="true">{label}</span>
+        </Flex>
+    );
+}
+
 interface FilterGroupProps<T extends string> {
     label: string;
     value: T;

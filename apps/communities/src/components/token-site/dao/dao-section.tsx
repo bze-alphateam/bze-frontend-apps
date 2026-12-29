@@ -1,7 +1,7 @@
 'use client';
 
 import React from "react";
-import {Box, Flex, Grid} from "@chakra-ui/react";
+import {Box, chakra, Flex, Grid} from "@chakra-ui/react";
 import {LuArrowRight} from "react-icons/lu";
 import {type Asset, type Dao, type Part, rowStatus, shortNumberFormat, type TokenDao, uAmountToBigNumberAmount, useNow} from "@bze/bze-ui-kit";
 
@@ -16,6 +16,7 @@ import {featuredRow, isPositive, myVoteOn, openRows, treasuryText} from "@/lib/t
 import {Shimmer} from "../activity/parts";
 import {TsCard, TsLinkButton, TsSection, ts, tsContainer} from "../kit";
 import {ByWidth, Muted, StatTile, TextButton, TextLink, Unread} from "./bits";
+import {NewProposalButton} from "./new-proposal-button";
 import {OpenProposal, RowAction} from "./proposal-row";
 import {useTreasuryView} from "./treasury-card";
 
@@ -82,7 +83,12 @@ function Summary({asset, dao}: { asset: Asset; dao: Dao }) {
                     />
                 </Box>
             )}
-            {view?.openProposals.ok && !row && <Box {...line} color={ts.muted}>No open proposals</Box>}
+            {view?.openProposals.ok && !row && (
+                <Flex {...line} wrap="wrap" align="center" justify="space-between" gap="12px">
+                    <chakra.span color={ts.muted}>No open proposals</chakra.span>
+                    <NewProposalButton denom={asset.denom} dao={undefined}/>
+                </Flex>
+            )}
             {isStaker === false && (
                 <Flex {...line} wrap="wrap" align="center" justify="space-between" gap="12px">
                     <Muted>{`Stake ${asset.ticker} to vote on the next proposals.`}</Muted>
