@@ -5,11 +5,10 @@ import NextLink from 'next/link';
 import {chakra, Flex} from '@chakra-ui/react';
 import {useChain} from '@interchain-kit/react';
 import {
-    getChainName, getTxLanding, NotFoundCard, PageContainer, PageState, Shimmer, useAsync, loadDaoView, useDaoExtras, type NominationChain,
+    getChainName, getTxLanding, NotFoundCard, PageContainer, PageState, Shimmer, useAsync, loadDaoView, useDaoExtras, useRelations, type NominationChain,
     type DaoSearchClient, type DaoView, type DaoViewDeps, type RelationDeps,
 } from '@bze/bze-ui-kit';
 import {controlFingerprint} from '@/lib/admin/access';
-import {useRelations} from '@/hooks/useRelations';
 import {liveDaoSearch, liveDaoViewDeps, liveNominationChain, liveRelationDeps, liveSubDaoLookup} from '@/lib/dao-chain';
 import {DaoShell} from '@/components/dao/page/dao-shell';
 import {Unsupported} from '@/components/dao/unsupported';

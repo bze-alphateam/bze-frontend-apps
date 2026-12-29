@@ -201,6 +201,30 @@ export type {ProposalPage as ProposalPageState} from './hooks/useProposalPage';
 export {useProposalSubmit} from './hooks/useProposalSubmit';
 export type {SignAndBroadcast, SubmitState, ProposalSubmitDeps} from './hooks/useProposalSubmit';
 export {useProposerStatus} from './hooks/useProposerStatus';
+export {useRelations} from './hooks/useRelations';
+export type {FreshRelations} from './hooks/useRelations';
+export {
+    newDraftKey, nextInnerKey, builtMsgs, contextAt, composeInPlace, moveDraft, isDraftTouched, daoNameIn, joinsAtOnce, openingDraft, subWayOf, subWaysOf, draftForWay,
+    manageSubDao, ruleChangesOf,
+} from './lib/propose/staged-actions';
+export type {ActionPick, SubWay, RuleChange} from './lib/propose/staged-actions';
+export {actionPickerGroups} from './lib/propose/action-picker';
+export type {ActionPickerGroup} from './lib/propose/action-picker';
+export {payFormModel, rulesFormModel, currentRulesFields, lateDepositFields, membersAfterForm, electorateRows, innerDraftsOf, tokenChoices} from './lib/propose/form-models';
+export type {PayFormModel, RulesFormModel} from './lib/propose/form-models';
+export {useStagedActions} from './hooks/useStagedActions';
+export type {StagedActions, StagedActionsInput, ActionEditorState} from './hooks/useStagedActions';
+export {useActionEditor} from './hooks/useActionEditor';
+export type {ActionEditor, ActionEditorInput} from './hooks/useActionEditor';
+export {useProposalComposer} from './hooks/useProposalComposer';
+export type {ProposalComposer, ProposalComposerInput, ComposerCheck} from './hooks/useProposalComposer';
+export {useMemberRows} from './hooks/useMemberRows';
+export type {MemberRows, KeyedMemberRow} from './hooks/useMemberRows';
+export {useRulesForm} from './hooks/useRulesForm';
+export {useNomineeSearch} from './hooks/useNomineeSearch';
+export type {NomineeSearch, NomineeSearchInput} from './hooks/useNomineeSearch';
+export {useSubDaoWizard} from './hooks/useSubDaoWizard';
+export type {SubDaoWizard, SubDaoWizardInput} from './hooks/useSubDaoWizard';
 export {TOKEN_GROUP, SUBDAOS_GROUP, OTHER_DAOS_GROUP, PICKER_GROUPS, SUB_IDS, groupOf, pickerTestId, STALE_NOTE} from './lib/propose/picker-groups';
 export {showLandedToast} from './lib/landed-toast';
 export type {LandedToaster} from './lib/landed-toast';
