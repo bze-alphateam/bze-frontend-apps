@@ -4,7 +4,7 @@ import {BRANDING_FONTS, type MsgAction, type ProposalModel, type TallyBar} from 
 import {ROOT} from "@/test-support/dao";
 
 import {
-    type ActionContext, allActionWords, cancelText, effectOf, hundredthsText, needText, nextStep, plainText, programIdsOf, resultText, textParts, voteButton, voteEffect,
+    type ActionContext, allActionWords, cancelText, changesToken, effectOf, hundredthsText, needText, nextStep, plainText, programIdsOf, resultText, textParts, voteButton, voteEffect,
     weightText,
 } from "./dao-proposal";
 
@@ -47,9 +47,17 @@ describe("the words of an action", () => {
             {field: "voting_period", label: "voting period", before: "2 days", after: "3 days"},
             {field: "new_field", label: "new field", before: null, after: "1"},
         ]} as MsgAction)).toEqual(["Change the voting rules", "Turnout 33.4% → 40%", "Voting time 2 days → 3 days", "New field 1"]);
+        const named = ["min_quorum", "threshold", "voting_period", "allow_expedite", "expedited_period", "expedite_quorum", "expedite_threshold", "open_submission",
+            "proposal_cost", "proposal_deposit", "deposit_refund_policy", "cost_destination", "kept_deposit_destination"];
+        const changes = named.map((field) => ({field, label: field, before: null, after: "x"}));
+        expect(words({type: "update_config", unchanged: false, changes} as MsgAction).slice(1)).toEqual([
+            "Turnout x", "Yes x", "Voting time x", "Expedited allowed x", "Expedited voting time x", "Expedited turnout x", "Expedited yes x", "Who can propose x",
+            "Cost x", "Deposit x", "Deposit refund x", "Paid cost x", "Kept deposit x",
+        ]);
         const voters: MsgAction = {type: "update_electorate", srIds: ["0012"], drDenom: ALPHA, drToken: "ALPHA"};
         expect(words(voters)).toEqual(["Change who votes", "Holders pool, Fixed-term program #12"]);
         expect(wordsOf(voters, {...ctx, prizeOf: (id) => (id === "0012" ? "BZE" : undefined)}).lines).toEqual(["Holders pool, Fixed-term program (BZE)"]);
+        expect(wordsOf({...voters, srIds: ["0012", "0013"]}, {...ctx, prizeOf: () => "BZE"}).lines).toEqual(["Holders pool, Fixed-term program (BZE) #12, Fixed-term program (BZE) #13"]);
         expect(programIdsOf([send(), voters, {type: "admin_execute", daoId: "8", actions: [{...voters, srIds: ["0013"]}]} as MsgAction])).toEqual(["0012", "0013"]);
         expect(words({type: "update_electorate", srIds: [], drDenom: "", drToken: ""})).toEqual(["Change who votes", "Nobody"]);
     });
@@ -93,6 +101,7 @@ describe("the words of an action", () => {
     it("leaves no mark of an account in a text, whatever a message calls an address", () => {
         const parts = (to: string) => textParts(wordsOf(send({to})).lines[0]);
         expect(parts("")).toEqual(["to nobody"]);
+        expect(parts("\uE000\uE000")).toEqual(["to nobody"]);
         expect(parts("BZE1UPPER")).toEqual(["to ", "BZE1UPPER"]);
         expect(parts("bze1 a/b")).toEqual(["to ", "bze1 a/b"]);
         expect(parts("bze1\uE000x")).toEqual(["to ", {address: "bze1x"}]);
@@ -125,9 +134,39 @@ describe("what passing it does right away", () => {
         expect(items(foreign)).toEqual([expect.stringMatching(/^Pay 200 BZE to bze1.*\. From bze1.*, which isn't the DAO's account: the DAO can't spend it$/)]);
     });
 
+    it("names who gets the token's fees, its admin or the votes", () => {
+        const fees = (communityPool: string): MsgAction => ({type: "token_set_fees", denom: ALPHA, token: "ALPHA", fees: {communityPool, transferFeePct: "1", gasSurchargePct: "0"}} as MsgAction);
+        expect(items(fees(TO))).toEqual([expect.stringMatching(/^Change ALPHA's fees\. Community pool: bze1.*ayee$/)]);
+        expect(items(fees("bze1dao"))).toEqual(["Change ALPHA's fees. Community pool: Council"]);
+        expect(items(fees(""))).toEqual(["Change ALPHA's fees"]);
+        expect(items({type: "admin_execute", daoId: "8", actions: [fees(TO)]})).toEqual([expect.stringMatching(/^As Alpha Dev Crew: change ALPHA's fees\. Community pool: bze1.*ayee$/)]);
+        expect(items({type: "token_change_admin", denom: ALPHA, token: "ALPHA", newAdmin: TO})).toEqual([expect.stringMatching(/^Make bze1.*ayee the admin of ALPHA$/)]);
+        expect(items({type: "token_mint", coin: {denom: ALPHA, amount: "5"}, to: "bze1crew", subDao: "8"})).toEqual(["Mint 5 ALPHA to Alpha Dev Crew"]);
+        expect(items({type: "nominate_admin", daoId: "8", nominee: TO, toVoters: false} as MsgAction)).toEqual([expect.stringMatching(/^Nominate bze1.*ayee as Alpha Dev Crew's admin$/)]);
+        expect(items({type: "update_electorate", srIds: [], drDenom: ALPHA, drToken: "ALPHA"})).toEqual(["Change who votes: Holders pool"]);
+    });
+
     it("names the members who join and leave, and the rest by its title", () => {
         const said = items({type: "update_members", add: ["bze1aaaa"], remove: ["bze1bbbb"]}, {type: "withdraw_nomination", daoId: "7"});
         expect(said).toEqual([expect.stringMatching(/^Add bze1/), expect.stringMatching(/^Remove bze1/), "Withdraw the admin nomination"]);
+    });
+});
+
+describe("changesToken", () => {
+    const message = (name: string, body: object) => ({"@type": `/bze.tokenfactory.${name}`, creator: "bze1dao", ...body});
+
+    it("finds a message about the token, also one a SubDAO runs", () => {
+        expect(changesToken([message("MsgSetDenomBranding", {denom: ALPHA})], ALPHA)).toBe(true);
+        expect(changesToken([message("MsgMint", {coins: `1000${ALPHA}`})], ALPHA)).toBe(true);
+        expect(changesToken([message("MsgBurn", {coins: [{denom: ALPHA, amount: "1"}]})], ALPHA)).toBe(true);
+        expect(changesToken([message("MsgSetDenomMetadata", {metadata: {base: ALPHA}})], ALPHA)).toBe(true);
+        expect(changesToken([{"@type": "/bze.dao.MsgAdminExecute", dao_id: "8", msgs: [message("MsgChangeAdmin", {denom: ALPHA})]}], ALPHA)).toBe(true);
+    });
+
+    it("leaves out other tokens and other messages", () => {
+        expect(changesToken([message("MsgSetDenomBranding", {denom: `${ALPHA}2`})], ALPHA)).toBe(false);
+        expect(changesToken([{"@type": "/cosmos.bank.v1beta1.MsgSend", amount: [{denom: ALPHA, amount: "1"}]}], ALPHA)).toBe(false);
+        expect(changesToken([], ALPHA)).toBe(false);
     });
 });
 

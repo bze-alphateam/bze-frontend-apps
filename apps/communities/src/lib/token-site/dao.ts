@@ -14,7 +14,6 @@ import {
     plural,
     type ProposalRow,
     rowFromChain,
-    rowNeedsCloseTime,
     rowStatus,
     rowWhen,
     type ScanActivity,
@@ -112,9 +111,10 @@ export const shareLine = (tally: ProposalRow["tally"]): string =>
  */
 export function closedOrEnds(row: ProposalRow, nowMs: number, closed: Record<string, string> | "loading"): string {
     if (row.status === "VOTING") return rowWhen(row, nowMs, closed);
-    if (closed === "loading") return rowNeedsCloseTime(row) ? "" : formatDay(row.votingEnd);
-    if (closed[row.id]) return formatDay(closed[row.id]);
-    return row.status !== "CANCELLED" && endOf(row) <= nowMs ? formatDay(row.votingEnd) : "";
+    if (closed !== "loading" && closed[row.id]) return formatDay(closed[row.id]);
+    // Cancelled or settled early, maybe: only its close time tells the day.
+    if (row.status === "CANCELLED" || row.expedited) return "";
+    return endOf(row) <= nowMs ? formatDay(row.votingEnd) : "";
 }
 
 /** What the wallet did, or can do, on an open proposal. `unknown`: not read, so nothing is said. */
@@ -149,16 +149,31 @@ export function treasuryText({rows, total}: Pick<TreasuryView, "rows" | "total">
     return rows.length === 1 ? `${rows[0].amount} ${rows[0].ticker}` : `${rows.length} tokens`;
 }
 
-/** A reward program by what it pays, "Fixed-term program (BZE)"; by its number while that isn't known. */
-export function programTitle(rewardId: string, prizeTicker?: string): string {
-    if (prizeTicker) return `Fixed-term program (${prizeTicker})`;
-    const n = Number(rewardId);
-    return `Fixed-term program #${Number.isSafeInteger(n) ? n : rewardId}`;
+/** The ticker a reward program pays, once known. */
+export type PrizeOf = (rewardId: string) => string | undefined;
+
+/**
+ * Reward programs named together, by what they pay: "Fixed-term program (BZE)". The number stands in for a prize
+ * that isn't known, and tells programs with the same prize apart: "Fixed-term program (BZE) #12".
+ */
+export function programTitles(rewardIds: readonly string[], prizeOf?: PrizeOf): string[] {
+    const prizes = rewardIds.map((id) => prizeOf?.(id));
+    return rewardIds.map((id, i) => {
+        const n = Number(id);
+        const number = `#${Number.isSafeInteger(n) ? n : id}`;
+        const prize = prizes[i];
+        if (!prize) return `Fixed-term program ${number}`;
+        const shared = prizes.filter((other) => other === prize).length > 1;
+        return `Fixed-term program (${prize})${shared ? ` ${number}` : ""}`;
+    });
 }
 
-/** A voting source as the token site's Stake section names it. */
-export const sourceTitle = (source: StakeSource, prizeTicker?: string): string =>
-    source.kind === "dr" ? "Holders pool" : programTitle(source.id, prizeTicker);
+/** The voting sources of a DAO as the token site's Stake section names them. */
+export function sourceTitles(sources: readonly StakeSource[], prizeOf?: PrizeOf): string[] {
+    const programs = sources.flatMap((source) => (source.kind === "sr" ? [source.id] : []));
+    const titles = programTitles(programs, prizeOf);
+    return sources.map((source) => (source.kind === "dr" ? "Holders pool" : titles[programs.indexOf(source.id)]));
+}
 
 export const unlockText = ({lockDays}: Pick<StakeSource, "lockDays">): string => `${lockDays} ${plural(lockDays, "day", "days")} to unlock`;
 

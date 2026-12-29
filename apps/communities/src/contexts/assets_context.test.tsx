@@ -93,6 +93,27 @@ describe("AssetsProvider after a transaction on a token", () => {
         expect(result.current.assetsMap.get(denom)?.name).toBe("From BZE Scan");
     });
 
+    it("never shows the answer of a read that started before the last transaction", async () => {
+        const answers: ((value: unknown) => void)[] = [];
+        const later = () => new Promise((resolve) => { answers.push(resolve); });
+        queries.getChainAssetsAfterTx.mockImplementation(later);
+        const {result} = renderHook(() => useCommunitiesContext(), {wrapper});
+        await waitFor(() => expect(result.current.assetsMap.get(denom)?.name).toBe("Before"));
+        queries.getChainAssets.mockImplementation(later);
+
+        let done: Promise<unknown> = Promise.resolve();
+        await act(async () => {
+            done = Promise.all([result.current.updateAssets(), result.current.refreshAssetsAfterTx(denom), result.current.refreshAssetsAfterTx(denom)]);
+        });
+        await act(async () => {
+            answers[2](named("Latest"));
+            answers[0](named("Old list"));
+            answers[1](named("Old read"));
+            await done;
+        });
+        expect(result.current.assetsMap.get(denom)?.name).toBe("Latest");
+    });
+
     it("keeps the assets when the node doesn't answer", async () => {
         queries.getChainAssetsAfterTx.mockResolvedValue(nothing);
         const {result} = renderHook(() => useCommunitiesContext(), {wrapper});

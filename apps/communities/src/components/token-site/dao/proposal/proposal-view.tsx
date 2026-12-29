@@ -15,7 +15,7 @@ import {useDaoReads, useProgramPrizes, useReloadAfterProposalTx} from "@/hooks/t
 import {useProposalActions} from "@/hooks/token-site/useProposalActions";
 import {useReloadToken} from "@/hooks/token-site/useReloadToken";
 import {tokenDaoPath, tokenSectionPath} from "@/lib/token-activity/routes";
-import {type ActionContext, allActionWords, effectOf, nextStep, programIdsOf, weightText} from "@/lib/token-site/dao-proposal";
+import {type ActionContext, allActionWords, changesToken, effectOf, nextStep, programIdsOf, weightText} from "@/lib/token-site/dao-proposal";
 
 import {InnerHero} from "../../activity/inner-site";
 import {Shimmer} from "../../activity/parts";
@@ -97,10 +97,10 @@ interface ProposalContentProps {
     model: DaoPageModel;
     data: ProposalPageData;
     page: ReturnType<typeof useProposalPage>;
-    onLanded: () => void;
+    onSend: () => void;
 }
 
-function ProposalContent({model, data, onLanded, page: {reload, refresh, version, polls, peek}}: ProposalContentProps) {
+function ProposalContent({model, data, onSend, page: {reload, refresh, version, polls, peek}}: ProposalContentProps) {
     const {asset, view: {dao}} = model;
     const {model: proposal, weightDenom} = data;
     const {id, status, msgs} = proposal;
@@ -111,6 +111,8 @@ function ProposalContent({model, data, onLanded, page: {reload, refresh, version
     const {wallet, connect} = useConnectedWallet();
     const reloadDaos = useReloadAfterProposalTx(asset.denom);
     const reloadToken = useReloadToken(asset.denom);
+    // As of the last read after a transaction, not of a poll in between: the token is read again once its change ran.
+    const [knownStatus, setKnownStatus] = useState(status);
     const closedAt = useCloseTime(deps.closeTimes, proposal);
     const params = data.params.ok ? data.params.value : null;
 
@@ -163,21 +165,19 @@ function ProposalContent({model, data, onLanded, page: {reload, refresh, version
     const staleText = stale && staleId !== undefined ? staleRetryText(context.daoOf(staleId)?.name ?? "the DAO", stale) : undefined;
 
     const proposalActions = useProposalActions({
-        deps: {
-            ...deps,
-            // After a transaction on a proposal that changes a token: the site shows that token.
-            tokensChanged: () => {
-                deps.tokensChanged?.();
-                void reloadToken();
-            },
-        },
+        deps,
+        onSend,
         data,
         wallet: wallet ?? null,
         nowMs,
         mine,
         refresh: async () => {
-            onLanded();
             const result = await refresh();
+            const now = result === "ok" ? peek()?.model.status : undefined;
+            if (now) {
+                if (now === "EXECUTED" && knownStatus !== now && changesToken(msgs, asset.denom)) void reloadToken();
+                setKnownStatus(now);
+            }
             void reloadDaos();
             return result;
         },
@@ -295,12 +295,12 @@ function ProposalContent({model, data, onLanded, page: {reload, refresh, version
 interface ProposalViewProps {
     model: DaoPageModel;
     id: string;
-    /** Called when a transaction on the proposal may have landed, before anything is read again. */
-    onLanded: () => void;
+    /** Called with every transaction on the proposal that goes to the wallet. */
+    onSend: () => void;
 }
 
 /** One proposal of the DAO on the page: what it does, how the vote stands and what the wallet can do about it. */
-export function ProposalView({model, id, onLanded}: ProposalViewProps) {
+export function ProposalView({model, id, onSend}: ProposalViewProps) {
     const {proposals: deps} = useDaoReads();
     const page = useProposalPage(deps, id);
     const {load, data, reload} = page;
@@ -318,5 +318,5 @@ export function ProposalView({model, id, onLanded}: ProposalViewProps) {
     if (!data) return <Message model={model} title={`Proposal #${id}`}><Unread what="this proposal" onRetry={reload}/></Message>;
     // The number is the chain's, not the DAO's: another DAO's proposal has no page on this site.
     if (data.model.daoId !== model.view.dao.id) return <NotThisDaosProposal model={model}/>;
-    return <ProposalContent model={model} data={data} page={page} onLanded={onLanded}/>;
+    return <ProposalContent model={model} data={data} page={page} onSend={onSend}/>;
 }

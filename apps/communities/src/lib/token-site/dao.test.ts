@@ -1,8 +1,8 @@
 import {describe, expect, it} from "vitest";
-import type {Dao, DaoVotingPowerResponse, ProposalRow} from "@bze/bze-ui-kit";
+import type {Dao, DaoVotingPowerResponse, ProposalRow, StakeSource} from "@bze/bze-ui-kit";
 
 import {
-    activityWords, closedOrEnds, featuredRow, hasNoVoters, lineageTo, myVoteOn, openRows, parseDaoTab, powerShare, proposalLine, shareLine, sourceTitle, treasuryText, votersText,
+    activityWords, closedOrEnds, featuredRow, hasNoVoters, lineageTo, myVoteOn, openRows, parseDaoTab, powerShare, proposalLine, shareLine, sourceTitles, treasuryText, votersText,
 } from "./dao";
 import {proposal} from "@/test-support/dao";
 
@@ -29,6 +29,10 @@ describe("closedOrEnds", () => {
         expect(closed({status: "CANCELLED"}, "loading")).toBe("");
         expect(closed({status: "CANCELLED"})).toBe("");
         expect(closed({status: "EXECUTED", votingEnd: "2026-12-30T00:00:00Z"})).toBe("");
+        // Expedited: it may have settled before the planned end, which has passed.
+        expect(closed({status: "EXECUTED", expedited: true, settledHeight: 500})).toBe("");
+        expect(closed({status: "EXECUTED", expedited: true, settledHeight: 500}, "loading")).toBe("");
+        expect(closed({status: "EXECUTED", expedited: true})).toBe("");
     });
 });
 
@@ -134,9 +138,14 @@ describe("the words of the numbers", () => {
     });
 
     it("names the voting sources as the Stake section does, a program by what it pays", () => {
-        expect(sourceTitle({kind: "dr", stakingDenom: "a", lockDays: 7, staked: "1", own: "0"})).toBe("Holders pool");
-        expect(sourceTitle({kind: "sr", id: "0007", stakingDenom: "a", lockDays: 7, staked: "1", own: "0"})).toBe("Fixed-term program #7");
-        expect(sourceTitle({kind: "sr", id: "0007", stakingDenom: "a", lockDays: 7, staked: "1", own: "0"}, "BZE")).toBe("Fixed-term program (BZE)");
+        const pool: StakeSource = {kind: "dr", stakingDenom: "a", lockDays: 7, staked: "1", own: "0"};
+        const program = (id: string): StakeSource => ({kind: "sr", id, stakingDenom: "a", lockDays: 7, staked: "1", own: "0"});
+        const prizes: Record<string, string> = {"0007": "BZE", "0012": "BZE", "0013": "ALPHA"};
+        const prizeOf = (id: string): string | undefined => prizes[id];
+
+        expect(sourceTitles([pool, program("0007")])).toEqual(["Holders pool", "Fixed-term program #7"]);
+        expect(sourceTitles([program("0007"), pool, program("0013")], prizeOf)).toEqual(["Fixed-term program (BZE)", "Holders pool", "Fixed-term program (ALPHA)"]);
+        expect(sourceTitles([program("0007"), program("0012")], prizeOf)).toEqual(["Fixed-term program (BZE) #7", "Fixed-term program (BZE) #12"]);
     });
 
     it("says what moved and who was on the other side", () => {

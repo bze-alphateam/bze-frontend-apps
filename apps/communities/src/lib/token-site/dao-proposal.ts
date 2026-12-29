@@ -1,5 +1,4 @@
 import {
-    DAO_RULE_NAMES,
     type DaoCoin,
     type DaoType,
     type DenomBranding,
@@ -12,6 +11,7 @@ import {
     optionLabel,
     plural,
     type ProposalModel,
+    ruleNameOf,
     settleKind,
     type SettleKind,
     stampOf,
@@ -29,7 +29,7 @@ import {
     type VoteChoice,
 } from "@bze/bze-ui-kit";
 
-import {oneDecimal, programTitle} from "./dao";
+import {oneDecimal, type PrizeOf, programTitles} from "./dao";
 
 // The words of a proposal's page on the token site, on top of ui-kit's shared proposal logic.
 
@@ -48,7 +48,10 @@ const LINKABLE = /^[0-9a-z]+$/;
 const withoutMarks = (text: string): string => text.split(MARK).join("");
 
 /** `address` comes from a message anyone can write: it may be empty or no address at all. */
-const account = (address: string): string => (address ? `${MARK}${withoutMarks(address)}${MARK}` : "nobody");
+function account(address: string): string {
+    const clean = withoutMarks(address);
+    return clean ? `${MARK}${clean}${MARK}` : "nobody";
+}
 
 export type TextPart = string | { address: string };
 
@@ -82,8 +85,7 @@ export interface ActionContext {
     siteDenom: string;
     /** A token as it is now, for a mint's supply before and after; only while the proposal votes. */
     tokenFacts?: (denom: string) => TokenFacts | undefined;
-    /** The ticker a reward program pays, once known. */
-    prizeOf?: (rewardId: string) => string | undefined;
+    prizeOf?: PrizeOf;
 }
 
 export interface ActionWords {
@@ -105,26 +107,23 @@ const daoLabel = (daoId: string, {daoOf, nameOf}: ActionContext): string => {
     return ref?.name ?? (ref?.address ? nameOf(ref.address) ?? account(ref.address) : `DAO ${daoId}`);
 };
 
-/** The rules a proposal changes, named as the site's Rules card names them. */
-const RULE_LABELS: Record<string, string> = {
-    min_quorum: DAO_RULE_NAMES.turnout,
-    threshold: DAO_RULE_NAMES.yes,
-    voting_period: DAO_RULE_NAMES.votingTime,
-    allow_expedite: "Expedited",
-    expedited_period: DAO_RULE_NAMES.expeditedVotingTime,
-    expedite_quorum: "Expedited turnout",
-    expedite_threshold: "Expedited yes",
-    open_submission: "Who can propose",
-    proposal_cost: "Cost",
-    proposal_deposit: "Deposit",
-    deposit_refund_policy: "Deposit",
-    cost_destination: "Cost",
-    kept_deposit_destination: "Kept deposit",
-};
-
 /** The reward programs the actions name, also those inside a SubDAO's. */
 export const programIdsOf = (actions: readonly MsgAction[]): string[] =>
     actions.flatMap((action) => (action.type === "update_electorate" ? action.srIds : action.type === "admin_execute" ? programIdsOf(action.actions) : []));
+
+const TOKEN_MESSAGE = "/bze.tokenfactory.";
+
+/** Every text in a message, however deep. */
+const textsIn = (value: unknown): string[] =>
+    typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(textsIn) : [];
+
+/** Whether running the messages changes the token `denom`, also through a SubDAO: a token message that names it, or an amount of it. */
+export function changesToken(msgs: unknown, denom: string): boolean {
+    if (!msgs || typeof msgs !== "object") return false;
+    const type = (msgs as Record<string, unknown>)["@type"];
+    if (typeof type === "string" && type.startsWith(TOKEN_MESSAGE)) return textsIn(msgs).some((text) => text.replace(/^\d+/, "") === denom);
+    return Object.values(msgs).some((inner) => changesToken(inner, denom));
+}
 
 const description = (text: string): Pick<ActionWords, "more"> => (text ? {more: [{label: "Description", text}]} : {});
 
@@ -175,7 +174,7 @@ function actionWords(action: MsgAction, ctx: ActionContext, before: readonly Msg
                 lines: [
                     ...(action.unchanged ? ["The same rules the DAO had when it started"] : []),
                     ...action.changes.map(({field, label, before: from, after}) => {
-                        const name = RULE_LABELS[field] ?? capital(label);
+                        const name = ruleNameOf(field) ?? capital(label);
                         return from === null ? `${name} ${after}` : `${name} ${from} → ${after}`;
                     }),
                 ],
@@ -197,7 +196,7 @@ function actionWords(action: MsgAction, ctx: ActionContext, before: readonly Msg
             };
         case "update_electorate": {
             const pool = action.drDenom === ctx.siteDenom ? "Holders pool" : `Holders pool of ${action.drToken}`;
-            const sources = [...(action.drDenom ? [pool] : []), ...action.srIds.map((id) => programTitle(id, ctx.prizeOf?.(id)))];
+            const sources = [...(action.drDenom ? [pool] : []), ...programTitles(action.srIds, ctx.prizeOf)];
             return {title: "Change who votes", lines: [sources.join(", ") || "Nobody"]};
         }
         case "nominate_admin":
@@ -235,7 +234,7 @@ export interface Effect {
     items: string[];
 }
 
-/** What an action does, naming everyone it pays, adds or removes. */
+/** What an action does, naming everyone it pays, adds, removes or gives power to. */
 function effectItems(action: MsgAction, ctx: ActionContext, before: readonly MsgAction[]): string[] {
     if (action.type === "admin_execute") {
         const as = `As ${daoLabel(action.daoId, ctx)}`;
@@ -247,7 +246,19 @@ function effectItems(action: MsgAction, ctx: ActionContext, before: readonly Msg
         const [to, ...warnings] = lines;
         return [[`${title} ${to}`, ...warnings].join(". ")];
     }
-    return action.type === "update_members" && lines.length > 0 ? lines : [title];
+    switch (action.type) {
+        case "update_members":
+            return lines.length > 0 ? lines : [title];
+        case "update_electorate":
+            return [`${title}: ${lines.join(", ")}`];
+        case "token_set_fees": {
+            const {communityPool} = action.fees;
+            return [communityPool ? `${title}. Community pool: ${ctx.nameOf(communityPool) ?? account(communityPool)}` : title];
+        }
+        // The titles of the others name the account or the DAO they are about.
+        default:
+            return [title];
+    }
 }
 
 export function effectOf(actions: readonly MsgAction[], ctx: ActionContext): Effect {

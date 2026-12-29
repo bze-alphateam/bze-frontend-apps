@@ -1,6 +1,6 @@
 'use client';
 
-import {useState, ReactNode, useEffect, useCallback} from 'react';
+import {useState, ReactNode, useEffect, useCallback, useRef} from 'react';
 import {
     AssetsContext,
     Asset, ChainAssets, IBCData, LP_ASSETS_DECIMALS,
@@ -34,6 +34,8 @@ import {LiquidityPoolSDKType} from "@bze/bzejs/bze/tradebin/store";
 import {BurnedCoinsSDKType} from "@bze/bzejs/bze/burner/burned_coins";
 
 import type { AssetsContextType as BaseAssetsContextType } from "@bze/bze-ui-kit";
+
+import {assetsAfterTx} from "@/lib/assets-after-tx";
 
 export interface AssetsContextType extends BaseAssetsContextType {
     /**
@@ -221,17 +223,20 @@ export function AssetsProvider({ children }: AssetsProviderProps) {
         setPoolsMap(newPoolsMap)
     }, [assetsMap, usdPricesMap])
 
+    // Counts the reads after a transaction: one that started before the latest may be older than its transaction.
+    const refreshRound = useRef(0);
     const updateAssets = useCallback(async () => {
+        const round = refreshRound.current
         const newAssets = await getChainAssets()
-        return doUpdateAssets(newAssets)
+        return round === refreshRound.current ? doUpdateAssets(newAssets) : newAssets.assets
     }, [doUpdateAssets]);
     const refreshAssetsAfterTx = useCallback(async (denom: string) => {
-        // A node that doesn't answer gives no assets at all: keep the ones shown.
-        const show = (newAssets: ChainAssets) => {
-            if (newAssets.assets.size > 0) doUpdateAssets(newAssets)
+        const round = ++refreshRound.current
+        const show = ({assets}: ChainAssets) => {
+            if (round === refreshRound.current) setAssetsMap((shown) => assetsAfterTx(shown, assets, denom))
         }
         show(await getChainAssetsAfterTx(denom, show))
-    }, [doUpdateAssets]);
+    }, []);
     const updateMarkets = useCallback(async () => {
         const newMarkets = await getMarkets()
         doUpdateMarkets(newMarkets)

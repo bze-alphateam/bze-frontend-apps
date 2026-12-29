@@ -26,6 +26,35 @@ export interface RulesView {
     sections: RulesSection[];
 }
 
+/** What the rows of `describeRules` are called, by the config field they show. */
+const RULE_LABELS = {
+    min_quorum: DAO_RULE_NAMES.turnout,
+    threshold: DAO_RULE_NAMES.yes,
+    voting_period: DAO_RULE_NAMES.votingTime,
+    allow_expedite: 'Allowed',
+    expedited_period: DAO_RULE_NAMES.votingTime,
+    expedite_quorum: DAO_RULE_NAMES.turnout,
+    expedite_threshold: DAO_RULE_NAMES.yes,
+    open_submission: 'Who can propose',
+    proposal_cost: 'Cost',
+    proposal_deposit: 'Deposit',
+    deposit_refund_policy: 'Deposit refund',
+    kept_deposit_destination: 'Kept deposit',
+} as const satisfies Partial<Record<keyof DaoConfig, string>>;
+
+const EXPEDITED_FIELDS = ['allow_expedite', 'expedited_period', 'expedite_quorum', 'expedite_threshold'];
+
+/**
+ * A rule's name where it stands alone, by its config field: the label of its row in `describeRules`, with "Expedited"
+ * in front for the rows of that section, so no two rules share a name. Undefined for a field that is no rule.
+ */
+export function ruleNameOf(field: string): string | undefined {
+    // no row shows where a paid cost goes
+    if (field === 'cost_destination') return 'Paid cost';
+    const label = (RULE_LABELS as Record<string, string | undefined>)[field];
+    return label && EXPEDITED_FIELDS.includes(field) ? `Expedited ${label.toLowerCase()}` : label;
+}
+
 const REFUND: Record<DaoConfig['deposit_refund_policy'], string> = {ALWAYS: 'Always', ONLY_PASSED: 'Only if it passes', NEVER: 'Never'};
 
 const isZero = (coin: DaoCoin | null | undefined): boolean => !coin || !/[1-9]/.test(coin.amount);
@@ -71,20 +100,20 @@ export function describeRules(
 ): RulesView {
     const stake = type === 'DAO_TYPE_STAKE';
     const voting: RuleRow[] = [
-        {id: 'quorum', label: DAO_RULE_NAMES.turnout, value: formatRatio(config.min_quorum)},
-        {id: 'threshold', label: DAO_RULE_NAMES.yes, value: `More than ${formatRatio(config.threshold)} of voters`},
-        {id: 'voting-period', label: DAO_RULE_NAMES.votingTime, value: durationText(config.voting_period)},
+        {id: 'quorum', label: RULE_LABELS.min_quorum, value: formatRatio(config.min_quorum)},
+        {id: 'threshold', label: RULE_LABELS.threshold, value: `More than ${formatRatio(config.threshold)} of voters`},
+        {id: 'voting-period', label: RULE_LABELS.voting_period, value: durationText(config.voting_period)},
     ];
 
-    const expedited: RuleRow[] = [{id: 'expedited', label: 'Allowed', value: config.allow_expedite ? 'Yes' : 'No'}];
+    const expedited: RuleRow[] = [{id: 'expedited', label: RULE_LABELS.allow_expedite, value: config.allow_expedite ? 'Yes' : 'No'}];
     const early = canSettleEarly(type, config, params?.min_expedite_delay ?? null);
     if (config.allow_expedite) {
-        expedited.push({id: 'expedited-period', label: DAO_RULE_NAMES.votingTime, value: durationText(config.expedited_period)});
+        expedited.push({id: 'expedited-period', label: RULE_LABELS.expedited_period, value: durationText(config.expedited_period)});
     }
     if (config.allow_expedite && early) {
         expedited.push(
-            {id: 'expedite-quorum', label: DAO_RULE_NAMES.turnout, value: formatRatio(config.expedite_quorum), caption: SETTLES_EARLY_WHEN},
-            {id: 'expedite-threshold', label: DAO_RULE_NAMES.yes, value: `More than ${formatRatio(config.expedite_threshold)} of all ${stake ? 'voting power' : 'members'}`},
+            {id: 'expedite-quorum', label: RULE_LABELS.expedite_quorum, value: formatRatio(config.expedite_quorum), caption: SETTLES_EARLY_WHEN},
+            {id: 'expedite-threshold', label: RULE_LABELS.expedite_threshold, value: `More than ${formatRatio(config.expedite_threshold)} of all ${stake ? 'voting power' : 'members'}`},
         );
         // only a stake DAO waits before an early settle
         const delay = stake && params ? secondsOf(params.min_expedite_delay) : null;
@@ -96,14 +125,14 @@ export function describeRules(
     const cost = isZero(config.proposal_cost) ? null : config.proposal_cost!;
     const deposit = isZero(config.proposal_deposit) ? null : config.proposal_deposit!;
     const proposals: RuleRow[] = [
-        {id: 'who-proposes', label: 'Who can propose', value: config.open_submission ? 'Anyone' : stake ? 'Only stakers' : 'Only members'},
-        {id: 'cost', label: 'Cost', value: cost ? formatCoin(cost) : 'None'},
-        {id: 'deposit', label: 'Deposit', value: deposit ? formatCoin(deposit) : 'None'},
+        {id: 'who-proposes', label: RULE_LABELS.open_submission, value: config.open_submission ? 'Anyone' : stake ? 'Only stakers' : 'Only members'},
+        {id: 'cost', label: RULE_LABELS.proposal_cost, value: cost ? formatCoin(cost) : 'None'},
+        {id: 'deposit', label: RULE_LABELS.proposal_deposit, value: deposit ? formatCoin(deposit) : 'None'},
     ];
     if (deposit) {
-        proposals.push({id: 'deposit-refund', label: 'Deposit refund', value: REFUND[config.deposit_refund_policy]});
+        proposals.push({id: 'deposit-refund', label: RULE_LABELS.deposit_refund_policy, value: REFUND[config.deposit_refund_policy]});
         if (config.deposit_refund_policy !== 'ALWAYS') {
-            proposals.push({id: 'kept-deposit', label: 'Kept deposit', value: config.kept_deposit_destination === 'BURN' ? 'Burned' : 'To the treasury'});
+            proposals.push({id: 'kept-deposit', label: RULE_LABELS.kept_deposit_destination, value: config.kept_deposit_destination === 'BURN' ? 'Burned' : 'To the treasury'});
         }
     }
 

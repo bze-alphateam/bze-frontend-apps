@@ -126,10 +126,10 @@ interface DaoContentProps {
     kept: boolean;
     /** `root` was the token's DAO and no longer is. */
     rootLeft: boolean;
-    onLanded: () => void;
+    onSend: () => void;
 }
 
-function DaoContent({asset, root, id, tab, proposal, kept, rootLeft, onLanded}: DaoContentProps) {
+function DaoContent({asset, root, id, tab, proposal, kept, rootLeft, onSend}: DaoContentProps) {
     const isRoot = id === root.id;
     const {directSubDaos} = useDaoReads();
     const {view, isError, reload} = useDaoView(id);
@@ -180,7 +180,7 @@ function DaoContent({asset, root, id, tab, proposal, kept, rootLeft, onLanded}: 
     };
     if (proposal !== null) {
         const proposalId = parseDaoId(proposal);
-        return proposalId ? <ProposalView key={proposalId} model={model} id={proposalId} onLanded={onLanded}/> : <NotThisDaosProposal model={model}/>;
+        return proposalId ? <ProposalView key={proposalId} model={model} id={proposalId} onSend={onSend}/> : <NotThisDaosProposal model={model}/>;
     }
 
     // Two DAOs can administer each other: the ones above this one are not listed below it again.
@@ -203,11 +203,11 @@ function DaoLoader({asset}: { asset: Asset }) {
     const params = useSearchParams();
     const {tokenDao, reload} = useTokenDao(asset.denom);
     const back = {href: tokenPagePath(asset.denom), label: asset.name};
-    // The address a transaction was sent from, with the token's DAO as it was then: settling a proposal can take
-    // the DAO away from the token, and must not take its own page off the screen.
-    const [landed, setLanded] = useState<{ address: string; root: Dao } | null>(null);
+    // The address a transaction was sent from, with the token's DAO as it was then: a settle can take the
+    // DAO away from the token, and must not take its own page off the screen.
+    const [sent, setSent] = useState<{ address: string; root: Dao } | null>(null);
     const address = params.toString();
-    const kept = landed?.address === address ? landed : null;
+    const kept = sent?.address === address ? sent : null;
     const own = tokenDao?.status === "qualifies" && (!kept || tokenDao.dao.id === kept.root.id) ? tokenDao.dao : undefined;
     const root = own ?? kept?.root;
 
@@ -238,7 +238,7 @@ function DaoLoader({asset}: { asset: Asset }) {
             proposal={params.get("proposal")}
             kept={kept !== null}
             rootLeft={!own && tokenDao !== undefined && tokenDao.status !== "unknown"}
-            onLanded={() => setLanded({address, root})}
+            onSend={() => setSent({address, root})}
         />
     );
 }

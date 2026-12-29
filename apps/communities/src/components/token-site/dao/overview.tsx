@@ -21,7 +21,7 @@ import {useCoinFormat} from "@/hooks/token-site/useCoinFormat";
 import {useConnectedWallet} from "@/hooks/token-site/useConnectedWallet";
 import {useMyDaoPower, useProgramPrizes, useSubDaoCounts, useVoterDenoms} from "@/hooks/token-site/useDaoReads";
 import {tokenDaoPath, tokenHolderPath, tokenSectionPath} from "@/lib/token-activity/routes";
-import {hasNoVoters, isPositive, myVoteOn, openRows, powerShare, sourceTitle, unlockText, votersText} from "@/lib/token-site/dao";
+import {hasNoVoters, isPositive, myVoteOn, openRows, powerShare, sourceTitles, unlockText, votersText} from "@/lib/token-site/dao";
 
 import {Shimmer} from "../activity/parts";
 import {TsButton, TsLink, TsLinkButton, ts, tsLabel} from "../kit";
@@ -171,17 +171,18 @@ function VotersCard({model, wallet}: { model: DaoPageModel; wallet: string | und
     }
 
     const denom = stakingDenomFor(sources.value, []);
+    const titles = sourceTitles(sources.value, (id) => {
+        const prize = prizeOf(id);
+        return prize && coins.ticker(prize);
+    });
     return (
         <DaoCard title="Who votes" aside={denom && <strong>{coins.format({denom, amount: totalVotingPower(sources.value)})}</strong>}>
-            <DaoRows rows={sources.value.map((source) => {
-                const prize = source.kind === "sr" ? prizeOf(source.id) : undefined;
-                return {
-                    id: source.kind === "sr" ? `sr-${source.id}` : "dr",
-                    label: sourceTitle(source, prize && coins.ticker(prize)),
-                    value: coins.format({denom: source.stakingDenom, amount: source.staked}),
-                    sub: unlockText(source),
-                };
-            })}/>
+            <DaoRows rows={sources.value.map((source, i) => ({
+                id: source.kind === "sr" ? `sr-${source.id}` : "dr",
+                label: titles[i],
+                value: coins.format({denom: source.stakingDenom, amount: source.staked}),
+                sub: unlockText(source),
+            }))}/>
         </DaoCard>
     );
 }

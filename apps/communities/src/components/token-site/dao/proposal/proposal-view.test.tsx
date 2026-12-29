@@ -322,27 +322,48 @@ describe("what comes after the vote", () => {
         await waitFor(() => expect(sentTypes()).toEqual([["MsgSettleProposal"]]));
     });
 
-    it("reads the token itself again once a proposal that changes it was settled", async () => {
+    const brandKitOf = (denom: string) => ({"@type": "/bze.tokenfactory.MsgSetDenomBranding", creator: ROOT.address, denom, branding: null});
+
+    it("reads the token itself again once a proposal that changes it ran", async () => {
         wallet = WALLET;
-        land();
-        await renderProposal({voting_end: inHours(-1), msgs: [{"@type": "/bze.tokenfactory.MsgSetDenomBranding", creator: ROOT.address, denom: ALPHA, branding: null}]});
+        const {item} = await renderProposal({voting_end: inHours(-1), msgs: [brandKitOf(ALPHA)]});
+        land(() => { item.status = "EXECUTED"; });
         await userEvent.click(screen.getByTestId("settle-button"));
         expect(refreshAssetsAfterTx).not.toHaveBeenCalled();
         await userEvent.click(screen.getByTestId("settle-confirm"));
 
         await waitFor(() => expect(refreshAssetsAfterTx).toHaveBeenCalledWith(ALPHA));
+        expect(refreshAssetsAfterTx).toHaveBeenCalledTimes(1);
         expect(getDenomBranding).toHaveBeenCalledWith(ALPHA);
         expect(getDenomConfigInfo).toHaveBeenCalledWith(ALPHA, {fresh: true});
     });
 
-    it("leaves the token alone after a proposal that doesn't change it", async () => {
+    it.each([
+        ["its actions failed", [brandKitOf(ALPHA)], "EXECUTION_FAILED"],
+        ["it changed another token", [brandKitOf("factory/bze1rootdao/uother")], "EXECUTED"],
+        ["it only paid someone", [PAY], "EXECUTED"],
+    ] satisfies [string, DaoProposal["msgs"], DaoProposal["status"]][])("leaves the token alone when %s", async (_, msgs, status) => {
         wallet = WALLET;
-        land();
-        await renderProposal({voting_end: inHours(-1)});
+        const {item} = await renderProposal({voting_end: inHours(-1), msgs});
+        land(() => { item.status = status; });
         await userEvent.click(screen.getByTestId("settle-button"));
         await userEvent.click(screen.getByTestId("settle-confirm"));
 
-        await waitFor(() => expect(toast.clickableSuccess).toHaveBeenCalled());
+        // Read again and told: a plain success closes the dialog, a failure is explained in it.
+        if (status === "EXECUTED") await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        else expect(await screen.findByTestId("action-sent")).toHaveTextContent("The actions failed");
+        expect(refreshAssetsAfterTx).not.toHaveBeenCalled();
+    });
+
+    it("leaves the token alone after a vote", async () => {
+        wallet = WALLET;
+        const ballots: DaoWorld["ballots"] = {};
+        land(() => { ballots["20"] = "NO"; });
+        await renderProposal({msgs: [brandKitOf(ALPHA)]}, {power: POWER, ballots});
+        await userEvent.click(await screen.findByTestId("vote-option-no"));
+        await userEvent.click(screen.getByTestId("vote-confirm"));
+
+        await waitFor(() => expect(card("Your vote")).toHaveTextContent("Voted no"));
         expect(refreshAssetsAfterTx).not.toHaveBeenCalled();
     });
 
@@ -366,6 +387,23 @@ describe("what comes after the vote", () => {
         unmount();
         render(<DaoPage/>, {wrapper: daoWrapper(daoReads({proposals: {[item.dao_id]: [item]}}))});
         expect(await screen.findByRole("heading", {level: 1, name: "ALPHA has no DAO"})).toBeInTheDocument();
+    });
+
+    it("stays on screen, with its transaction, while nobody knows whether that landed", async () => {
+        wallet = WALLET;
+        await renderProposal({voting_end: inHours(-1)});
+        tx.mockImplementation(async (_msgs, options) => {
+            options.onBroadcast("AB12");
+            tokenDao = {status: "none", reason: "not-a-dao"};
+            options.onFailure("No answer in time", {stage: "timeout", txHash: "AB12"});
+            return false;
+        });
+        await userEvent.click(screen.getByTestId("settle-button"));
+        await userEvent.click(screen.getByTestId("settle-confirm"));
+
+        const panel = await screen.findByTestId("action-unconfirmed");
+        expect(within(panel).getByRole("link", {name: "See the transaction"})).toHaveAttribute("href", expect.stringContaining("AB12"));
+        expect(screen.getByTestId("dao-left")).toBeInTheDocument();
     });
 
     it("stays on screen when settling it let the SubDAO go", async () => {

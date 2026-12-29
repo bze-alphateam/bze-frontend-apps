@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import type {DaoConfig} from "../../types/dao";
-import {describeRules, SETTLES_EARLY_WHEN} from "./dao-rules";
+import {describeRules, ruleNameOf, SETTLES_EARLY_WHEN} from "./dao-rules";
 
 const config = (over: Partial<DaoConfig> = {}): DaoConfig => ({
     min_quorum: "0.400000000000000000", threshold: "0.500000000000000000", voting_period: "259200s", allow_expedite: false,
@@ -13,6 +13,19 @@ const fmt = (c: {denom: string; amount: string}) => `${c.amount} ${c.denom}`;
 type Rules = ReturnType<typeof describeRules>;
 /** A section's rows as [label, value]. */
 const rowsOf = (rules: Rules, id: string) => rules.sections.find((s) => s.id === id)?.rows.map((r) => [r.label, r.value]);
+
+describe("ruleNameOf", () => {
+    it("calls every rule what its row is called, and no two the same", () => {
+        const names = Object.keys(config()).map((field) => [field, ruleNameOf(field)]);
+
+        expect(new Set(names.map(([, name]) => name)).size).toBe(names.length);
+        expect(Object.fromEntries(names)).toMatchObject({
+            min_quorum: "Turnout", expedite_quorum: "Expedited turnout", proposal_cost: "Cost", cost_destination: "Paid cost",
+            proposal_deposit: "Deposit", deposit_refund_policy: "Deposit refund", kept_deposit_destination: "Kept deposit",
+        });
+        expect(ruleNameOf("new_field")).toBeUndefined();
+    });
+});
 
 describe("describeRules", () => {
     it("three sections: the voting rules without a title, Expedited and Proposals", () => {

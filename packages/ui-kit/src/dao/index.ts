@@ -65,7 +65,7 @@ export {describeVotingPower} from './lib/dao-power';
 export type {PowerRole, PowerOnProposal, PowerLine, PowerView} from './lib/dao-power';
 export {ScanRefusedError, createDaoProposalScan} from './lib/dao-proposal-scan';
 export type {ProposalListRequest, VoteListRequest, DaoProposalScan} from './lib/dao-proposal-scan';
-export {secondsOf, SETTLES_EARLY_WHEN, CANT_SETTLE_EARLY, canSettleEarly, describeRules} from './lib/dao-rules';
+export {secondsOf, SETTLES_EARLY_WHEN, CANT_SETTLE_EARLY, canSettleEarly, describeRules, ruleNameOf} from './lib/dao-rules';
 export type {RuleRow, RulesSection, RulesView} from './lib/dao-rules';
 export {ScanUnavailableError, SOURCES_PER_REQUEST, browserScanGetter, createDaoScanClient} from './lib/dao-scan';
 export type {Query, ScanGetter, FilterSupport, DaoListRequest, DaoScanClient} from './lib/dao-scan';
