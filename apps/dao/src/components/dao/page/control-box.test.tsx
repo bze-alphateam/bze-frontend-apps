@@ -78,7 +78,9 @@ describe("Admin", () => {
         expect(headline).toHaveTextContent(`${THIRD.slice(0, 6)}…${THIRD.slice(-5)}`);
         expect(headline).toHaveAttribute("title", THIRD);
         expect(within(admin()).getByRole("button", {name: `Copy address ${THIRD}`})).toBeInTheDocument();
-        expect(within(admin()).getByRole("link", {name: "Explorer"})).toHaveAttribute("href", expect.stringContaining(`/accounts/${THIRD}`));
+        const explorer = within(admin()).getByRole("link", {name: "Explorer"});
+        expect(explorer).toHaveAttribute("href", expect.stringContaining(`/accounts/${THIRD}`));
+        expect(explorer).toHaveAttribute("data-app", "explorer");
     });
 
     it("the connected wallet is the admin: 'You', the short address and the same tag, no check", () => {

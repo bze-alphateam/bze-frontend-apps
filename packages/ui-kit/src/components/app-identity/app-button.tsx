@@ -62,7 +62,8 @@ export interface AppIconButtonProps {
     href: string;
     /** What the link opens, e.g. "View on Explorer": the only name it has. */
     'aria-label': string;
-    size?: 'xs' | 'sm' | 'md';
+    /** `2xs` sits beside a value inside a line of text (an address, a DAO's name). */
+    size?: '2xs' | 'xs' | 'sm' | 'md';
 }
 
 /** The icon-only AppLink, for rows with no room for a label (tx lists, hashes). */
@@ -78,7 +79,7 @@ export const AppIconButton = ({ app, href, 'aria-label': label, size = 'sm' }: A
         data-app={app}
     >
         <a href={href} target="_blank" rel="noopener noreferrer">
-            <AppIcon app={app} size={size === 'md' ? 18 : 16} />
+            <AppIcon app={app} size={size === 'md' ? 18 : size === '2xs' ? 14 : 16} />
         </a>
     </IconButton>
 );

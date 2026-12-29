@@ -4,7 +4,7 @@ import {type ReactNode, useMemo, useState} from "react";
 import Link from "next/link";
 import BigNumber from "bignumber.js";
 import {
-    formatUnlockCountdown, getStakingApp, hgVariant, HgCard, LPTokenLogo, prettyAmount, Shimmer, shortNumberFormat,
+    AppLink, formatUnlockCountdown, getStakingApp, hgVariant, HgCard, LPTokenLogo, prettyAmount, Shimmer, shortNumberFormat,
     TokenLogo, uAmountToBigNumberAmount, useAsset, useAssets, useAssetsValue, useEpochs, useLiquidityPools,
 } from "@bze/bze-ui-kit";
 import type {DenomRewardCoin} from "@bze/bze-ui-kit";
@@ -447,9 +447,7 @@ const ExploreRow = ({row, onStake}: { row: StakingRow; onStake: (row: StakingRow
             <RowActions>
                 <ViewButton row={row}/>
                 {row.kind === 'native' ? (
-                    <Button asChild size="sm" {...softButtonStyle}>
-                        <a href={getStakingApp().href} target="_blank" rel="noopener noreferrer">Stake</a>
-                    </Button>
+                    <AppLink app="staking" href={getStakingApp().href}>Staking</AppLink>
                 ) : (
                     <Button size="sm" {...softButtonStyle} disabled={row.status === 'finished'} onClick={() => onStake(row)}>
                         {mine ? 'Add' : 'Stake'}

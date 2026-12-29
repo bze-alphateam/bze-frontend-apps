@@ -277,6 +277,10 @@ describe('creating', () => {
 
         fireEvent.click(screen.getByRole('button', {name: /Create DAO/}))
         await screen.findByText('The DAO was created')
+        const link = screen.getByRole('link', {name: 'View the transaction on Explorer'})
+        expect(link.getAttribute('href')).toMatch(/\/txs\/ABC$/)
+        expect(link.getAttribute('target')).toBe('_blank')
+        expect(link.getAttribute('data-app')).toBe('explorer')
         expect(onDraftChange).toHaveBeenLastCalledWith(undefined)
         expect(onCreated).not.toHaveBeenCalled()
     })
@@ -289,6 +293,10 @@ describe('creating', () => {
 
         fireEvent.click(screen.getByRole('button', {name: /Create DAO/}))
         await screen.findByText('Waiting for the chain')
+        const link = screen.getByRole('link', {name: 'View the transaction on Explorer'})
+        expect(link.getAttribute('href')).toMatch(/\/txs\/HASH1$/)
+        expect(link.getAttribute('target')).toBe('_blank')
+        expect(link.getAttribute('data-app')).toBe('explorer')
         expect((screen.getByRole('button', {name: /Create DAO/}) as HTMLButtonElement).disabled).toBe(true)
         fireEvent.click(screen.getByRole('button', {name: /Create DAO/}))
         expect(tx).toHaveBeenCalledTimes(1)

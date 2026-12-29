@@ -5,10 +5,10 @@ import NextLink from 'next/link';
 import {Button, chakra, Flex} from '@chakra-ui/react';
 import {LuChevronDown} from 'react-icons/lu';
 import type {Dao, DaoParams} from '@bze/bze-ui-kit';
-import {getDexApp, hgVariant, Notice, truncateAddress} from '@bze/bze-ui-kit';
+import {AppLink, getDexApp, hgVariant, Notice, truncateAddress} from '@bze/bze-ui-kit';
 import {dexSourceHref, memberPreview, sourceDetail, sourceName, totalVotingPower, type StakeSource} from '@/lib/dao-voters';
 import type {Part} from '@/lib/dao-view-loader';
-import {Card, CardTitle, CopyAddress, Note, OutLink, Pill} from './bits';
+import {Card, CardTitle, CopyAddress, Note, Pill} from './bits';
 import {RulesRows} from './panels';
 import {useCoinFormat} from './use-coin-format';
 
@@ -163,8 +163,8 @@ export const VotersPanel = ({dao, params, sources, nameOf, wallet = null, joinHr
                                 </chakra.div>
                             ))}
                         </chakra.dl>
-                        <chakra.span alignSelf="flex-start">
-                            <OutLink href={dexSourceHref(dexHref, list[0])} tone="dex" testId="source-phone-link">{`Stake ${tickers.join(' or ')} on DEX`}</OutLink>
+                        <chakra.span alignSelf="flex-start" data-testid="source-phone-link">
+                            <AppLink app="dex" href={dexSourceHref(dexHref, list[0])}>{`Stake ${tickers.join(' or ')} on DEX`}</AppLink>
                         </chakra.span>
                     </Flex>
                     <chakra.div display={{base: 'none', md: 'block'}}>
@@ -185,8 +185,8 @@ export const VotersPanel = ({dao, params, sources, nameOf, wallet = null, joinHr
                                     <chakra.span fontSize="13px" color="hg.text.faint">{sourceDetail(source, coins.ticker(source.stakingDenom))}</chakra.span>
                                 </Flex>
                                 <chakra.span fontSize="14px" fontWeight="600" textAlign="end" data-testid="source-staked">{coins.format({denom: source.stakingDenom, amount: source.staked})}</chakra.span>
-                                <chakra.span gridColumn={{base: '1 / -1', md: 'auto'}}>
-                                    <OutLink href={dexSourceHref(dexHref, source)} tone="dex" testId="source-link">Stake on DEX</OutLink>
+                                <chakra.span gridColumn={{base: '1 / -1', md: 'auto'}} data-testid="source-link">
+                                    <AppLink app="dex" href={dexSourceHref(dexHref, source)}>Stake on DEX</AppLink>
                                 </chakra.span>
                             </chakra.div>
                         ))}

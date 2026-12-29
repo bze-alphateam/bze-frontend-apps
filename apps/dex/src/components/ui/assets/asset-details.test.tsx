@@ -181,7 +181,11 @@ describe("AssetDetails with a DAO as admin", () => {
         daoLookup.answer = (a) => a === DAO_ACCOUNT ? { dao: { id: "7", name: "Honey Guild" }, isLoading: false, status: "dao" } : { isLoading: false, status: "none" };
         renderFactory();
 
-        const link = await screen.findByRole("link", { name: "Run by DAO Honey Guild" });
+        const link = await screen.findByRole("link", { name: "Open DAO Honey Guild" });
+        expect(screen.getByText("Run by Honey Guild")).toBeInTheDocument();
+        expect(link).toHaveTextContent(/^DAO$/);
+        expect(link).toHaveAttribute("target", "_blank");
+        expect(link).toHaveAttribute("data-app", "dao");
         expect(link).toHaveAttribute("href", "https://dao.example/dao/7");
         expect(screen.getByText("Supply changes need a DAO vote")).toBeInTheDocument();
         expect(screen.queryByText("Centralized Supply Control")).not.toBeInTheDocument();
@@ -194,7 +198,7 @@ describe("AssetDetails with a DAO as admin", () => {
         daoLookup.answer = () => ({ dao: { id: "7", name: "Honey Guild" }, isLoading: false, status: "dao" });
         renderFactory();
 
-        expect(await screen.findByRole("link", { name: "Run by DAO Honey Guild" })).toBeInTheDocument();
+        expect(await screen.findByText("Run by Honey Guild")).toBeInTheDocument();
         expect(screen.getByText(/Minting has been turned off for good/)).toBeInTheDocument();
         expect(screen.queryByText("Supply changes need a DAO vote")).not.toBeInTheDocument();
     });
@@ -205,7 +209,7 @@ describe("AssetDetails with a DAO as admin", () => {
 
         expect(await screen.findByText("Centralized Supply Control")).toBeInTheDocument();
         expect(screen.getByText("bze1person")).toBeInTheDocument();
-        expect(screen.queryByText(/Run by DAO/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Run by/)).not.toBeInTheDocument();
         expect(screen.queryByText("Supply changes need a DAO vote")).not.toBeInTheDocument();
     });
 
@@ -220,7 +224,7 @@ describe("AssetDetails with a DAO as admin", () => {
 
         expect(await screen.findByText("Centralized Supply Control")).toBeInTheDocument();
         expect(screen.getByText(DAO_ACCOUNT)).toBeInTheDocument();
-        expect(screen.queryByText(/Run by DAO/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Run by/)).not.toBeInTheDocument();
     });
 
     it("asks nothing for a renounced token", async () => {

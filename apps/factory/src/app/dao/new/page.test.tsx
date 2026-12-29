@@ -247,6 +247,8 @@ describe("/dao/new without ?denom=", () => {
         await userEvent.click(screen.getByRole("button", { name: "finish the flow" }));
         expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your DAO is live.");
         expect(screen.getByRole("link", { name: "Open the DAO" })).toHaveAttribute("href", "https://dao.example/dao/9");
+        expect(screen.getByRole("link", { name: "Open the DAO" })).toHaveAttribute("target", "_blank");
+        expect(screen.getByRole("link", { name: "Open the DAO" })).toHaveAttribute("data-app", "dao");
         expect(screen.queryByRole("button", { name: /Hand .* to this DAO/ })).not.toBeInTheDocument();
         expect(screen.queryByText(/HONEY/)).not.toBeInTheDocument();
         expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();

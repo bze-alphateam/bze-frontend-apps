@@ -17,6 +17,7 @@ import {useCreateDao} from '../../hooks/useCreateDao';
 import {useFeeEstimate} from '../../hooks/useFeeEstimate';
 import {useGasFeeEstimate} from '../../hooks/useGasFeeEstimate';
 import {useTxFeeDenom} from '../../hooks/useTxFeeDenom';
+import {AppLink} from '../app-identity/app-button';
 import {FeeEstimateRow} from '../fee-estimate';
 import {canAffordTx} from '../../utils/gas_fee';
 import {prettyAmount, uAmountToBigNumberAmount} from '../../utils/amount';
@@ -329,13 +330,13 @@ const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) =
                     {status === 'unread' && (
                         <Notice status="success" title="The DAO was created">
                             The transaction went through, but its number could not be read.{' '}
-                            {txHash && <a href={getExplorerTxURL(txHash)} target="_blank" rel="noreferrer">View the transaction</a>} Find the DAO in the list of all DAOs.
+                            {txHash && <AppLink app="explorer" href={getExplorerTxURL(txHash)} aria-label="View the transaction on Explorer">Explorer</AppLink>} Find the DAO in the list of all DAOs.
                         </Notice>
                     )}
                     {status === 'pending' && (
                         <Notice status="warning" title="Waiting for the chain">
                             The transaction was sent but is not confirmed yet. It may still land, so it cannot be sent again.{' '}
-                            {txHash && <><a href={getExplorerTxURL(txHash)} target="_blank" rel="noreferrer">View the transaction</a>{' '}</>}
+                            {txHash && <><AppLink app="explorer" href={getExplorerTxURL(txHash)} aria-label="View the transaction on Explorer">Explorer</AppLink>{' '}</>}
                             <Button size="xs" variant="outline" onClick={async () => end(await check())} data-testid="check-tx">Check again</Button>
                             {submitError && <><br/>{submitError}</>}
                         </Notice>

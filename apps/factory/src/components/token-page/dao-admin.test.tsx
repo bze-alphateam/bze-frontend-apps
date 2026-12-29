@@ -108,9 +108,13 @@ describe("Permissions section with a DAO admin", () => {
 
     it("a static-list DAO: its name and id, who votes, and the way to its page", () => {
         renderSection(dao());
-        expect(screen.getByTestId("permissions-status")).toHaveTextContent("Admin: DAO Honey Guild (#7)");
+        expect(screen.getByTestId("permissions-status")).toHaveTextContent("Admin: Honey Guild (#7)");
         expect(screen.getByTestId("dao-admin-type")).toHaveTextContent("Voted by its members");
-        expect(screen.getByRole("link", { name: "Open the DAO" })).toHaveAttribute("href", "https://dao.getbze.com/dao/7");
+        const link = screen.getByRole("link", { name: "Open DAO Honey Guild" });
+        expect(link).toHaveTextContent(/^DAO$/);
+        expect(link).toHaveAttribute("href", "https://dao.getbze.com/dao/7");
+        expect(link).toHaveAttribute("target", "_blank");
+        expect(link).toHaveAttribute("data-app", "dao");
         expect(screen.queryByTestId("transfer-admin-item")).not.toBeInTheDocument();
     });
 
@@ -128,7 +132,7 @@ describe("Permissions section with a DAO admin", () => {
         renderSection(undefined);
         expect(screen.getByTestId("permissions-status")).toHaveTextContent(/^Admin: bze1sx/);
         expect(screen.queryByTestId("dao-admin-details")).not.toBeInTheDocument();
-        expect(screen.queryByText("Open the DAO")).not.toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: /Open DAO/ })).not.toBeInTheDocument();
     });
 });
 

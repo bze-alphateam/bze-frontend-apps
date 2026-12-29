@@ -217,6 +217,8 @@ export function StakeDialog({asset, target, action, onClose, onDone}: StakeDialo
         <DaoSourceNotice
             source={daoSource}
             action={action === "stake" ? "stake" : "exit"}
+            // the token page carries no BeeZee app links
+            unbranded
             render={({tone, body}) => tone === "warning"
                 ? <TsNotice tone="warning" data-testid="dao-source-notice">{body}</TsNotice>
                 : <chakra.p m="0" color={ts.muted} fontSize="13px" data-testid="dao-source-notice">{body}</chakra.p>}

@@ -136,6 +136,8 @@ describe("StakeDialog DAO notice", () => {
         scanDaos = {items: [{id: 3, name: "Club", type: "stake"}], next_cursor: null};
         open(pool(false), "stake");
         expect(await screen.findByTestId("dao-source-notice")).toHaveTextContent("This program's stake votes in DAO Club.");
+        // the token page carries no BeeZee app links: the name is a plain link
+        expect(screen.getByRole("link", {name: "Club"})).not.toHaveAttribute("data-app");
         // the muted line is plain text, not a notice
         expect(screen.getByTestId("dao-source-notice")).not.toHaveAttribute("data-tone");
 

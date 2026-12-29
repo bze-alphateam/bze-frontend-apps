@@ -26,7 +26,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
 import {OTHER, PARAMS, WALLET} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
 import type {DaoViewDeps, MyVotes} from "@/lib/dao-view-loader";
-import type {StakeSource} from "@/lib/dao-voters";
+import {dexSourceHref, type StakeSource} from "@/lib/dao-voters";
 import {MyPower} from "./my-power";
 import {TreasuryPanel} from "./panels";
 import {VotersPanel} from "./voters-panels";
@@ -170,11 +170,18 @@ describe("Who votes", () => {
         expect(dr).toHaveTextContent("HONEY · 7-day unstaking lock");
         expect(within(dr).getByTestId("source-staked")).toHaveTextContent("1,906,000 HONEY");
         expect(sr).toHaveTextContent("Simple reward #12");
-        expect(within(sr).getByTestId("source-link")).toHaveAttribute("href", "https://dex.example/staking/details?id=simple%3A000000000012");
+        const link = within(within(sr).getByTestId("source-link")).getByTestId("app-link");
+        expect(link).toHaveTextContent("Stake on DEX");
+        expect(link).toHaveAttribute("href", "https://dex.example/staking/details?id=simple%3A000000000012");
+        expect(link).toHaveAttribute("target", "_blank");
+        expect(link).toHaveAttribute("data-app", "dex");
         expect(screen.getByTestId("total-power")).toHaveTextContent("Total voting power3,318,500 HONEYexcl. the DAO's own stake");
         // I2's phone list: name → stake, one DEX link
         expect(screen.getByTestId("sources-phone")).toHaveTextContent("Compounded reward1,906,000Simple reward #121,412,500");
         expect(screen.getByTestId("source-phone-link")).toHaveTextContent("Stake HONEY on DEX");
+        const phoneLink = within(screen.getByTestId("source-phone-link")).getByTestId("app-link");
+        expect(phoneLink).toHaveAttribute("data-app", "dex");
+        expect(phoneLink).toHaveAttribute("href", dexSourceHref("https://dex.example", sources[0]));
     });
 
     it("the governance rules are collapsed at the foot of the card, and expand in place in sections, without an intro", () => {
