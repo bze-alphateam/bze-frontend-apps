@@ -43,6 +43,7 @@ import {
     type TokenDaoSetupDeps,
     tokenDaoTxKey,
     type TreasuryScan,
+    withPageMemory,
 } from "@bze/bze-ui-kit";
 
 import {SUB_DAOS_KEY} from "@/hooks/token-site/useSubDaos";
@@ -76,6 +77,8 @@ export interface DaoReads {
     transactions: { landing: typeof getTxLanding; events: typeof getTxEvents };
     /** What giving the token a DAO takes: the chain's limits, the token's staking and the DAO its admin may have created already. */
     setup: TokenDaoSetupDeps;
+    /** Where the transactions that give a token its DAO are remembered. */
+    setupStorage: KeyValueStorage;
 }
 
 export const liveDaoReads: DaoReads = {
@@ -97,6 +100,7 @@ export const liveDaoReads: DaoReads = {
     daoSearch: liveDaoSearch,
     transactions: {landing: getTxLanding, events: getTxEvents},
     setup: liveTokenDaoSetupDeps,
+    setupStorage: withPageMemory(browserStorage),
 };
 
 const DaoReadsContext = createContext<DaoReads>(liveDaoReads);
@@ -279,15 +283,6 @@ export function useDaoTreasury(address: string) {
     });
 }
 
-const heldInPage = new Map<string, string>();
-
-/** Where the transactions that give a token its DAO are remembered: the browser's storage, else this page only. */
-export const setupStorage = (): KeyValueStorage => browserStorage() ?? {
-    getItem: (key) => heldInPage.get(key) ?? null,
-    setItem: (key, value) => void heldInPage.set(key, value),
-    removeItem: (key) => void heldInPage.delete(key),
-};
-
 export interface TokenDaoSetupState {
     /** Undefined while it loads and when it could not be read. */
     setup: TokenDaoSetup | undefined;
@@ -299,10 +294,10 @@ export interface TokenDaoSetupState {
 
 /** Where the token's admin (`wallet`) stands with giving it a DAO. Only ever read for the admin. */
 export function useTokenDaoSetup(denom: string, wallet: string): TokenDaoSetupState {
-    const {setup: deps} = useDaoReads();
+    const {setup: deps, setupStorage} = useDaoReads();
     const {data, isError, isFetching, refetch} = useQuery<TokenDaoSetup>({
         queryKey: [...ROOT_KEY, "setup", denom, wallet],
-        queryFn: () => loadTokenDaoSetup({denom, creator: wallet, sentHash: loadPendingAt(setupStorage(), tokenDaoTxKey(denom, wallet))?.hash ?? null}, deps),
+        queryFn: () => loadTokenDaoSetup({denom, creator: wallet, sentHash: loadPendingAt(setupStorage, tokenDaoTxKey(denom, wallet))?.hash ?? null}, deps),
         // Read again on every page that shows it: staking or creating the DAO changes it.
         staleTime: 0,
         // Not when the wallet's window closes, in the middle of a form.

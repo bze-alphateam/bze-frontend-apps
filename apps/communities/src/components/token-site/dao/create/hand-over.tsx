@@ -1,12 +1,12 @@
 'use client';
 
-import {useCallback, useState} from "react";
+import {useCallback} from "react";
 import {Box, chakra} from "@chakra-ui/react";
 import {LuCheck} from "react-icons/lu";
 import {type Asset, clearPendingAt, type Dao, LEDGER_NOTE, tokenDaoTxKey, truncateAddress, useSDKTx, useTokenHandOver} from "@bze/bze-ui-kit";
 
 import {tokenPagePath} from "@/hooks/useNavigation";
-import {setupStorage, useDaoReads, useReloadAfterProposalTx} from "@/hooks/token-site/useDaoReads";
+import {useDaoReads, useReloadAfterProposalTx} from "@/hooks/token-site/useDaoReads";
 import {useReloadToken} from "@/hooks/token-site/useReloadToken";
 
 import {TsButton, TsFeaturedCard, TsNotice} from "../../kit";
@@ -68,9 +68,8 @@ interface HandOverPageProps {
 /** The second signature: the DAO becomes the token's admin, and from then on it is the token's DAO. */
 export function HandOverPage({asset, wallet, dao, fee, onFinished}: HandOverPageProps) {
     const {denom, ticker} = asset;
-    const {setup: chain} = useDaoReads();
+    const {setup: chain, setupStorage: storage} = useDaoReads();
     const {tx} = useSDKTx();
-    const [storage] = useState(setupStorage);
     const reloadDaos = useReloadAfterProposalTx(denom);
     const reloadToken = useReloadToken(denom);
 

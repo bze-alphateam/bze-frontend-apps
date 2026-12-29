@@ -4,7 +4,7 @@ import {render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {WalletState} from "@interchain-kit/core";
 import BigNumber from "bignumber.js";
-import {type Asset, type Dao, DEFAULT_DENOM_BRANDING, type TokenDao, type TokenDaoSetupDeps, truncateAddress} from "@bze/bze-ui-kit";
+import {type Asset, type Dao, DEFAULT_DENOM_BRANDING, type TokenDao, type KeyValueStorage, type TokenDaoSetupDeps, truncateAddress, withPageMemory} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
 import {ALPHA, ALPHA_ASSET, daoReads, daoWrapper, ROOT, STAKING, WALLET} from "@/test-support/dao";
@@ -92,8 +92,8 @@ const path = (extra: Record<string, string> = {}) => `/token/dao?${new URLSearch
 
 /** What became of the create transaction, as the chain and BZE Scan answer it. */
 let chain: Partial<TokenDaoSetupDeps>;
-const open = () => {
-    const reads = daoReads();
+const open = (setupStorage?: KeyValueStorage) => {
+    const reads = daoReads(setupStorage && {reads: {setupStorage}});
     // Read at call time: a transaction changes the answers.
     const setup: TokenDaoSetupDeps = {
         ...reads.setup,
@@ -107,6 +107,14 @@ const open = () => {
 };
 const CREATE_KEY = `bze-dao:token-dao:${ALPHA}:${WALLET}:create`;
 const remember = (kind?: string) => window.localStorage.setItem(CREATE_KEY, JSON.stringify({v: 1, hash: HASH, ...(kind ? {kind} : {})}));
+/** A browser whose storage is full, as one page sees it. */
+const fullStorage = () => withPageMemory(() => ({getItem: () => null, setItem: () => { throw new Error("full"); }, removeItem: () => {}}));
+/** A read that answers when told to. */
+function held<T>() {
+    let answer!: (value: T) => void;
+    const promise = new Promise<T>((resolve) => { answer = resolve; });
+    return {read: () => promise, answer};
+}
 const landed: Partial<TokenDaoSetupDeps> = {landing: async () => "landed", events: async () => CREATED, getDao: async () => NEW};
 
 async function toReview(name = "Alpha Voters") {
@@ -299,6 +307,38 @@ describe("creating a token's DAO", () => {
         expect(window.localStorage.getItem(CREATE_KEY)).toBeNull();
     });
 
+    it("gives up only the transaction it asked about", async () => {
+        remember();
+        open();
+        await screen.findByTestId("create-unconfirmed");
+        await press("I checked: it did not land, let me create it again");
+        const dialog = await screen.findByRole("dialog", {name: "Create it again?"});
+        // Another tab sent a new one in the meantime.
+        const other = JSON.stringify({v: 1, hash: "B".repeat(64)});
+        window.localStorage.setItem(CREATE_KEY, other);
+        await user.click(within(dialog).getByRole("button", {name: "Create again"}));
+
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.getByRole("link", {name: "See the transaction"}).getAttribute("href")).toContain("B".repeat(64)));
+        expect(window.localStorage.getItem(CREATE_KEY)).toBe(other);
+        expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    });
+
+    it("never goes back to the form after a confirmed create, whatever is read next", async () => {
+        sign.mockImplementation(async (_msgs, options) => {
+            // Read without an error, but not as a DAO that can run the token.
+            chain = {...landed, getDao: async () => ({...NEW, admin: "bze1someone"})};
+            options.onBroadcast?.(HASH);
+            options.onSuccess?.({height: 5, txhash: HASH, code: 0, events: CREATED});
+            return true;
+        });
+        open();
+        await toReview();
+        await press("Create the DAO");
+        expect(await heading("The DAO was created")).toBeInTheDocument();
+        expect(screen.queryByRole("button", {name: "Create the DAO"})).not.toBeInTheDocument();
+    });
+
     it("never offers a second one after the chain confirmed the first, also when the node lags behind", async () => {
         sign.mockImplementation(async (_msgs, options) => {
             options.onBroadcast?.(HASH);
@@ -320,7 +360,93 @@ describe("creating a token's DAO", () => {
     });
 });
 
+describe("a browser that can't keep the transaction", () => {
+    it("still offers no second one after a timeout", async () => {
+        sign.mockImplementation(async (_msgs, options) => {
+            options.onBroadcast?.(HASH);
+            options.onFailure?.("timed out", {stage: "timeout", txHash: HASH});
+            return false;
+        });
+        const storage = fullStorage();
+        const {unmount} = open(storage);
+        await toReview();
+        await press("Create the DAO");
+        expect(await screen.findByTestId("create-unconfirmed")).toBeInTheDocument();
+        expect(screen.queryByRole("button", {name: "Create the DAO"})).not.toBeInTheDocument();
+        unmount();
+
+        // Back on the page without a reload.
+        open(storage);
+        expect(await screen.findByTestId("create-unconfirmed")).toBeInTheDocument();
+    });
+
+    it("still offers no second one after a confirmed create", async () => {
+        sign.mockImplementation(async (_msgs, options) => {
+            options.onBroadcast?.(HASH);
+            options.onSuccess?.({height: 5, txhash: HASH, code: 0, events: CREATED});
+            return true;
+        });
+        const storage = fullStorage();
+        const {unmount} = open(storage);
+        await toReview();
+        await press("Create the DAO");
+        expect(await heading("The DAO was created")).toBeInTheDocument();
+        unmount();
+
+        open(storage);
+        expect(await heading("The DAO was created")).toBeInTheDocument();
+        expect(screen.queryByRole("button", {name: /create it again/})).not.toBeInTheDocument();
+    });
+});
+
 describe("a form that was open for a while", () => {
+    it("signs nothing once the page was left during the check", async () => {
+        sign.mockResolvedValue(false);
+        const admin = held<string>();
+        const {unmount} = open();
+        await toReview("Left Behind");
+        chain = {denomAdmin: admin.read};
+        await press("Create the DAO");
+        expect(screen.getByTestId("create-working")).toHaveTextContent("Checking first");
+        unmount();
+        admin.answer(WALLET);
+
+        // A whole second run gives the first one every chance to sign.
+        chain = {};
+        open();
+        await toReview("Second Try");
+        await press("Create the DAO");
+        await screen.findByTestId("create-failed");
+        expect(sign.mock.calls.map(([[message]]) => message.value.name)).toEqual(["Second Try"]);
+    });
+
+    it("signs once for a double click", async () => {
+        sign.mockResolvedValue(false);
+        const admin = held<string>();
+        open();
+        await toReview();
+        chain = {denomAdmin: admin.read};
+        await user.dblClick(button("Create the DAO"));
+        admin.answer(WALLET);
+        await screen.findByTestId("create-failed");
+        expect(sign).toHaveBeenCalledTimes(1);
+    });
+
+    it("signs nothing while the staking can't be read, and comes back to the form as it was", async () => {
+        open();
+        await toReview();
+        chain = {getSources: async () => { throw new Error("down"); }};
+        await press("Create the DAO");
+        expect(await screen.findByText("Couldn't load ALPHA's DAO.")).toBeInTheDocument();
+        expect(sign).not.toHaveBeenCalled();
+
+        chain = {};
+        await press("Retry");
+        expect(await heading("Review")).toBeInTheDocument();
+        expect(screen.getByTestId("dao-row-review-name")).toHaveTextContent("Alpha Voters");
+        await waitFor(() => expect(button("Create the DAO")).toBeEnabled());
+    });
+
     it("signs nothing when another tab created the DAO", async () => {
         open();
         await toReview();

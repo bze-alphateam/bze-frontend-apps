@@ -3,7 +3,7 @@ import BigNumber from "bignumber.js";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {
-    type Asset, createSubDaoConsent, type Dao, type DaoParams, type DaoProposal, type DaoProposalResponse, type DaoStakeSource, type ProposalDeps, type ScanActivity, type StakeSource, type SubDaoConsentScan,
+    type Asset, browserStorage, createSubDaoConsent, type Dao, type DaoParams, type DaoProposal, type DaoProposalResponse, type DaoStakeSource, type ProposalDeps, type ScanActivity, type StakeSource, type SubDaoConsentScan, withPageMemory,
 } from "@bze/bze-ui-kit";
 
 import {type DaoReads, DaoReadsProvider} from "@/hooks/token-site/useDaoReads";
@@ -241,6 +241,8 @@ export function daoReads(over: Partial<DaoWorld> = {}): DaoReads {
             landing: async () => "notfound",
             events: async () => [],
         },
+        // A new one each time, as after a reload of the page.
+        setupStorage: withPageMemory(browserStorage),
         ...reads,
     };
 }

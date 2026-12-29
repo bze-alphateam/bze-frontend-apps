@@ -8,7 +8,7 @@ import {
 
 import {tokenPagePath} from "@/hooks/useNavigation";
 import {useConnectedWallet} from "@/hooks/token-site/useConnectedWallet";
-import {setupStorage, useDaoReads, useTokenDaoSetup} from "@/hooks/token-site/useDaoReads";
+import {useDaoReads, useTokenDaoSetup} from "@/hooks/token-site/useDaoReads";
 import {tokenDaoPath, tokenSectionPath} from "@/lib/token-activity/routes";
 import {type CreateStep, longEnough, startingVoters} from "@/lib/token-site/create-dao";
 
@@ -59,21 +59,24 @@ interface AdminCreateProps {
 
 /** What the token's admin does next: create the DAO, make the one it created the token's admin, or first get the token staked. */
 function AdminCreate({asset, wallet, onFinished, onAdminChanged}: AdminCreateProps) {
-    const {setup: deps} = useDaoReads();
+    const {setup: deps, setupStorage: storage} = useDaoReads();
     const {setup, isError, isFetching, reload} = useTokenDaoSetup(asset.denom, wallet);
     const {getAsset, denomTicker, denomDecimals} = useAssets();
     const {tx} = useSDKTx();
     const {denom, ticker} = asset;
-    const [storage] = useState(setupStorage);
     // Kept here, so a transaction that turns out refused leads back to the form as it was.
     const [saved, setSaved] = useState<CreateDaoDraft | null>(null);
     const [step, setStep] = useState<CreateStep>("name");
     const [sending, setSending] = useState(false);
     const [attempt, setAttempt] = useState(0);
-    const [asking, setAsking] = useState(false);
+    // The transaction the question "Create it again?" is about.
+    const [asking, setAsking] = useState<string | null>(null);
     const key = tokenDaoTxKey(denom, wallet);
     // The chain took the last transaction, whatever the node that is read from says yet.
-    const [confirmed, setConfirmed] = useState(() => loadPendingAt(storage, key)?.kind === CONFIRMED);
+    const isConfirmed = () => loadPendingAt(storage, key)?.kind === CONFIRMED;
+    const [confirmed, setConfirmed] = useState(isConfirmed);
+    // Said by the wallet in this very page: the form is over, whatever is read next.
+    const [created, setCreated] = useState(false);
 
     // A refusal is said once: the next visit starts afresh.
     const refusedHash = setup?.refusedHash ?? null;
@@ -97,7 +100,7 @@ function AdminCreate({asset, wallet, onFinished, onAdminChanged}: AdminCreatePro
         });
         return <HandOverPage key={unfinished.id} asset={asset} wallet={wallet} dao={unfinished} fee={/[1-9]/.test(fee.amount) ? amount : "No creation fee"} onFinished={onFinished}/>;
     }
-    if (confirmed && !sending && (isError || setup?.pendingHash)) {
+    if (!sending && (created || (confirmed && (isError || setup?.pendingHash)))) {
         return (
             <Message asset={asset}>
                 <StateCard title="The DAO was created" text="It could not be read yet. Try again in a moment.">
@@ -112,10 +115,10 @@ function AdminCreate({asset, wallet, onFinished, onAdminChanged}: AdminCreatePro
     if (!setup) return <Loading asset={asset}/>;
     if (setup.pendingHash && !sending) {
         const allowAgain = () => {
-            setAsking(false);
-            // Another tab may have seen it land in the meantime.
-            if (loadPendingAt(storage, key)?.kind === CONFIRMED) setConfirmed(true);
-            else clearPendingAt(storage, key);
+            setAsking(null);
+            // Another tab may have seen it land in the meantime, or sent another one.
+            if (isConfirmed()) setConfirmed(true);
+            else if (loadPendingAt(storage, key)?.hash === asking) clearPendingAt(storage, key);
             void reload();
         };
         return (
@@ -124,10 +127,10 @@ function AdminCreate({asset, wallet, onFinished, onAdminChanged}: AdminCreatePro
                     <span>{"The DAO may still be created, so don't send it again yet."}</span>
                     <TxLink denom={denom} hash={setup.pendingHash}/>
                     <TextButton disabled={isFetching} onClick={() => void reload()}>{isFetching ? "Checking…" : "Check again"}</TextButton>
-                    <TextButton textAlign="left" disabled={isFetching} onClick={() => setAsking(true)}>I checked: it did not land, let me create it again</TextButton>
+                    <TextButton textAlign="left" disabled={isFetching} onClick={() => setAsking(setup.pendingHash)}>I checked: it did not land, let me create it again</TextButton>
                 </Panel>
-                <TsDialog open={asking} title="Create it again?" onClose={() => setAsking(false)}>
-                    <div><Question text="If the first one landed, you pay the creation fee twice." no="Keep waiting" yes="Create again" onNo={() => setAsking(false)} onYes={allowAgain}/></div>
+                <TsDialog open={asking !== null} title="Create it again?" onClose={() => setAsking(null)}>
+                    <div><Question text="If the first one landed, you pay the creation fee twice." no="Keep waiting" yes="Create again" onNo={() => setAsking(null)} onYes={allowAgain}/></div>
                 </TsDialog>
             </Message>
         );
@@ -156,7 +159,7 @@ function AdminCreate({asset, wallet, onFinished, onAdminChanged}: AdminCreatePro
     const beforeSend = async (): Promise<string | null> => {
         const blocker = await tokenDaoCreateBlocker({denom, wallet, sentHash: () => loadPendingAt(storage, key)?.hash ?? null}, deps);
         if (!blocker) return null;
-        if (loadPendingAt(storage, key)?.kind === CONFIRMED) setConfirmed(true);
+        if (isConfirmed()) setConfirmed(true);
         // The page then shows what is there instead of the form.
         await (blocker === "not-admin" ? onAdminChanged() : reload());
         return BLOCKED[blocker];
@@ -183,6 +186,7 @@ function AdminCreate({asset, wallet, onFinished, onAdminChanged}: AdminCreatePro
                 const landed = status === "created" || status === "unread";
                 const hash = loadPendingAt(storage, key)?.hash;
                 setConfirmed(landed);
+                setCreated(landed);
                 if (landed && hash) savePendingAt(storage, key, hash, CONFIRMED);
                 // What the transaction came to is read from the chain, whatever the wallet answered.
                 await reload();

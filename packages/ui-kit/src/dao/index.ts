@@ -49,7 +49,7 @@ export type {SubAdminMode, AdminComposition} from './lib/actions/sub-dao';
 export type {ActionFields, ActionDraft, SubDao, ElectorateOption, IncomingNomination, ActionContext, ActionEntry} from './lib/actions/types';
 export {isNominationStale} from './lib/admin/nomination';
 export type {NominationChain, NominationDaoRef, NominationStaleness, NominatedDao} from './lib/admin/nomination';
-export {browserStorage} from './lib/browser-storage';
+export {browserStorage, withPageMemory} from './lib/browser-storage';
 export type {KeyValueStorage} from './lib/browser-storage';
 export {createCloseTimes, closeSourceOf, rowNeedsCloseTime, loadRowCloseTimes, rowWhen} from './lib/close-times';
 export type {CloseSource, CloseTimes} from './lib/close-times';
