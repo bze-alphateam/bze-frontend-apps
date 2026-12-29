@@ -9,7 +9,7 @@ import {TokenTxFeedProvider} from "@/hooks/token-site/useTokenLiveUpdates";
 // Made-up DAOs of one token and in-memory reads, for the tests of the token site's DAO parts.
 
 export const ALPHA = "factory/bze1rootdao/ualpha";
-export const ALPHA_ASSET: Asset = {type: "factory", denom: ALPHA, decimals: 6, name: "AlphaTeam", ticker: "ALPHA", logo: "", stable: false, verified: false};
+export const ALPHA_ASSET: Asset = {type: "factory", denom: ALPHA, decimals: 6, name: "AlphaTeam", ticker: "ALPHA", logo: "", stable: false, verified: false, supply: BigInt("1000000000000")};
 export const WALLET = "bze1walletwalletwallet";
 
 const HOUR = 3600;
