@@ -98,7 +98,7 @@ const coinsOf = (v: unknown): DaoCoin[] =>
         : [];
 
 /** A metadata message's fields; one left out is the chain's default. */
-const metadataFrom = (m: Record<string, unknown>): MetadataSDKType => ({
+export const metadataFrom = (m: Record<string, unknown>): MetadataSDKType => ({
     name: str(m.name),
     symbol: str(m.symbol),
     description: str(m.description),

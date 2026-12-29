@@ -69,11 +69,13 @@ interface TokenAction {
 }
 
 const tokenEntry = ({id, label, description, offered = () => true, initial, problem, warnings, message}: TokenAction): ActionEntry => {
+    // a draft holds what was typed (`ownFields`): everything else is as the token has it when the action runs
+    const filled = (token: AdminToken, fields: ActionFields): ActionFields => ({...(initial ? initial(token) : {}), ...fields});
     const validate = (fields: ActionFields, ctx: ActionContext): string | undefined => {
         if (!ctx.tokens) return 'The tokens of this DAO could not be read. Try again in a moment.';
         const token = tokenOfFields(fields, ctx);
-        if (!token) return 'Choose a token this DAO is the admin of.';
-        return problem(token, fields, ctx) || undefined;
+        if (!token) return handedOver(fields, ctx) ?? 'Choose a token this DAO is the admin of.';
+        return problem(token, filled(token, fields), ctx) || undefined;
     };
     return {
         id,
@@ -88,19 +90,29 @@ const tokenEntry = ({id, label, description, offered = () => true, initial, prob
         ...(warnings ? {
             warnings: (fields: ActionFields, ctx: ActionContext) => {
                 const token = tokenOfFields(fields, ctx);
-                return token ? warnings(token, fields, ctx) : [];
+                return token ? warnings(token, filled(token, fields), ctx) : [];
             },
         } : {}),
         build(fields, ctx) {
             const error = validate(fields, ctx);
             const token = tokenOfFields(fields, ctx);
             if (error || !token) throw new Error(error ?? 'the token is not known');
-            return message(token, fields, ctx);
+            return message(token, filled(token, fields), ctx);
         },
     };
 };
 
-const mintingIsOff = (token: AdminToken, ctx: ActionContext) => (token.mintable ? undefined : `Minting ${adminTokenTicker(token, ctx)} is off for good.`);
+/** Why a token of the DAO is not its own any more by the time the action runs; undefined when it never was. */
+const handedOver = (fields: ActionFields, ctx: ActionContext): string | undefined => {
+    const token = ctx.tokensBefore?.find((t) => t.denom === fields.denom && t.admin === ctx.dao.address);
+    return token && `An earlier action gives up the admin of ${adminTokenTicker(token, ctx)}.`;
+};
+
+const mintingIsOff = (token: AdminToken, ctx: ActionContext) => {
+    if (token.mintable) return undefined;
+    const ticker = adminTokenTicker(token, ctx);
+    return ctx.tokensBefore?.some((t) => t.denom === token.denom && t.mintable) ? `An earlier action turns off minting ${ticker} for good.` : `Minting ${ticker} is off for good.`;
+};
 
 /** What an amount form says when the token's exponent is not known: no amount can be turned into base units. */
 export const unknownDecimalsText = (ticker: string): string => `The decimals of ${ticker} are not known, so an amount can't be entered.`;
@@ -335,6 +347,26 @@ export const TOKEN_ACTION_IDS: readonly string[] = TOKEN_ENTRIES.map((e) => e.id
 /** A form's starting fields. A token action starts from the token `denom` names, not from the DAO's first one. */
 export const startingFields = (entry: ActionEntry, ctx: ActionContext, denom?: string): ActionFields =>
     entry.initialFields(denom !== undefined && TOKEN_ACTION_IDS.includes(entry.id) ? onlyToken(ctx, denom) : ctx);
+
+/** Where a token form starts at this place of the list; undefined for any other action, or a token the DAO does not have there. */
+const startOf = (type: string, fields: ActionFields, ctx: ActionContext): ActionFields | undefined => {
+    const entry = TOKEN_ENTRIES.find((e) => e.id === type);
+    return entry && tokenOfFields(fields, ctx) ? startingFields(entry, ctx, fields.denom) : undefined;
+};
+
+/**
+ * What a draft keeps of a form's fields: the token, and only the values that differ from what the token has at this
+ * place of the list. The rest is filled in again when the action is built or shown (`formFields`), so a value nobody
+ * touched follows the token: an earlier action that is added, moved or removed, or a transaction that landed.
+ * `whole` marks a form filled in one go (a brand template): every value was picked, so all are kept.
+ */
+export function ownFields(type: string, fields: ActionFields, ctx: ActionContext): ActionFields {
+    const start = fields.whole ? undefined : startOf(type, fields, ctx);
+    return start ? Object.fromEntries(Object.entries(fields).filter(([key, value]) => key === 'denom' || value !== start[key])) : fields;
+}
+
+/** A draft's fields as its form shows them: what was typed over what the token has at this place of the list. */
+export const formFields = (type: string, fields: ActionFields, ctx: ActionContext): ActionFields => ({...startOf(type, fields, ctx), ...fields});
 
 /** One of the DAO's tokens in the picker, with the actions offered for it. */
 export interface TokenActionGroup {

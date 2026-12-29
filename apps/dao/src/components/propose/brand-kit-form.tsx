@@ -106,7 +106,7 @@ const BrandKitEditor = ({fields, onChange, token, ticker}: TokenFormProps) => {
     const kit = brandKitFromFields(fields);
     return (
         <>
-            <Templates applied={templateOfKit(kit)} onApply={(t) => onChange({...fields, ...brandKitToFields(brandingFromTemplate(t))})} />
+            <Templates applied={templateOfKit(kit)} onApply={(t) => onChange({...fields, ...brandKitToFields(brandingFromTemplate(t)), whole: 'yes'})} />
             <Field.Root>
                 <Field.Label {...label}>Font</Field.Label>
                 <NativeSelect.Root>

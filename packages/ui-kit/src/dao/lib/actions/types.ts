@@ -50,6 +50,8 @@ export interface ActionContext {
      * offers the ones of `dao`); null when they could not be read, absent when the app does not read them.
      */
     tokens?: AdminToken[] | null;
+    /** `tokens` as they were read, when earlier actions of the same list change them (`tokens` then has what those leave). */
+    tokensBefore?: AdminToken[];
     /** The treasury's coins; null when they could not be read. */
     treasury: DaoCoin[] | null;
     /** What earlier actions of the same list mint into the treasury, already counted in `treasury`; absent when they mint nothing. */

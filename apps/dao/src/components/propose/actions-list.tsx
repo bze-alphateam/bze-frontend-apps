@@ -5,7 +5,7 @@ import {chakra, Flex} from '@chakra-ui/react';
 import {LuArrowDown, LuArrowUp, LuTrash2} from 'react-icons/lu';
 import {
     composeActions, contextAfter, tokenMetadataIn, availableActions, findAction, ACCEPT_ID, CREATE_SUB_DAO_ID, innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, tryDescribe, staleNominationText,
-    groupOf, PICKER_GROUPS, pickerTestId, STALE_NOTE, startingFields, SUB_IDS, TOKEN_GROUP, tokenActionGroups, type DaoCoin, type ComposedAction, type ActionContext, type ActionDraft, type ActionEntry,
+    groupOf, PICKER_GROUPS, pickerTestId, STALE_NOTE, formFields, ownFields, startingFields, SUB_IDS, TOKEN_GROUP, tokenActionGroups, type DaoCoin, type ComposedAction, type ActionContext, type ActionDraft, type ActionEntry,
     type ActionFields, type StaleNomination,
 } from '@bze/bze-ui-kit';
 import {Described} from '@/components/proposal/actions-panel';
@@ -156,7 +156,8 @@ const ActionRow = ({index, count, draft, composed, ctx, formatCoin, onChange, on
     if (!entry || !Form) return null;
 
     // an untouched form is not an error yet
-    const dirty = JSON.stringify(draft.fields) !== JSON.stringify(startingFields(entry, ctx, draft.fields.denom));
+    const fields = formFields(draft.type, draft.fields, ctx);
+    const dirty = JSON.stringify(fields) !== JSON.stringify(startingFields(entry, ctx, draft.fields.denom));
     const read = composed?.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker, tokenMetadataIn(ctx)) : null;
 
     return (
@@ -171,8 +172,8 @@ const ActionRow = ({index, count, draft, composed, ctx, formatCoin, onChange, on
                     </Flex>
                 </Flex>
                 <Form
-                    fields={draft.fields}
-                    onChange={(fields) => onChange({...draft, fields})}
+                    fields={fields}
+                    onChange={(next) => onChange({...draft, fields: ownFields(draft.type, next, ctx)})}
                     ctx={ctx}
                     error={dirty ? composed?.error : undefined}
                     renderActions={(nested) => (
@@ -213,11 +214,14 @@ const InlineList = ({drafts, composed: given, ctx, maxActions, formatCoin, onCha
     const entries = availableActions(ctx.dao, ctx).filter((e) => e.id !== CREATE_SUB_DAO_ID);
     const composed = given ?? composeActions(drafts, ctx, findAction);
     const full = drafts.length >= maxActions;
+    /** The context of the action at `index`: after the ones before it. */
+    const ctxAt = (index: number) => contextAfter(composed.slice(0, index).flatMap((c) => (c.msg ? [c.msg] : [])), ctx);
+    const atEnd = ctxAt(drafts.length);
 
     const add = (type: string, preset: ActionFields = {}) => {
         const entry = findAction(type);
         if (!entry) return;
-        onChange([...drafts, {key: nested ? innerKey(1 + Math.max(-1, ...drafts.map((d) => Number(d.key.replace('inner', '')) || 0))) : newKey(), type, fields: {...entry.initialFields(ctx), ...preset}}]);
+        onChange([...drafts, {key: nested ? innerKey(1 + Math.max(-1, ...drafts.map((d) => Number(d.key.replace('inner', '')) || 0))) : newKey(), type, fields: ownFields(type, {...entry.initialFields(atEnd), ...preset}, atEnd)}]);
         setPicking(false);
     };
     // the SubDAO actions are offered per SubDAO when the list is known; unreadable, the entries stay generic (their form says so)
@@ -225,7 +229,7 @@ const InlineList = ({drafts, composed: given, ctx, maxActions, formatCoin, onCha
     const groups = PICKER_GROUPS.flatMap((group, i): PickerGroup[] => {
         // one group per token the DAO is the admin of: the row also chooses the token
         if (group.title === TOKEN_GROUP) {
-            return tokenActionGroups(ctx).map((t) => ({title: t.title, denom: t.denom, plain: t.entries, subs: [], stale: [], nominations: false}));
+            return tokenActionGroups(atEnd).map((t) => ({title: t.title, denom: t.denom, plain: t.entries, subs: [], stale: [], nominations: false}));
         }
         const inGroup = entries.filter((e) => groupOf(e.id) === i);
         const subs = perSub ? inGroup.filter((e) => SUB_IDS.includes(e.id)) : [];
@@ -257,7 +261,7 @@ const InlineList = ({drafts, composed: given, ctx, maxActions, formatCoin, onCha
                             count={drafts.length}
                             draft={draft}
                             composed={composed.find((c) => c.key === draft.key)}
-                            ctx={contextAfter(composed.slice(0, i).flatMap((c) => (c.msg ? [c.msg] : [])), ctx)}
+                            ctx={ctxAt(i)}
                             formatCoin={formatCoin}
                             onChange={(d) => onChange(drafts.map((x) => (x.key === d.key ? d : x)))}
                             onMove={(by) => move(i, by)}
@@ -280,7 +284,7 @@ const InlineList = ({drafts, composed: given, ctx, maxActions, formatCoin, onCha
                             {group.nominations && (
                                 <chakra.p m="0" fontSize="13px" color="fg.muted" data-testid="picker-stale-note">{STALE_NOTE}</chakra.p>
                             )}
-                            {group.plain.map((entry) => <EntryItems key={entry.id} entry={entry} ctx={ctx} onAdd={(type, preset) => add(type, preset ?? (group.denom === undefined ? undefined : startingFields(entry, ctx, group.denom)))} />)}
+                            {group.plain.map((entry) => <EntryItems key={entry.id} entry={entry} ctx={ctx} onAdd={(type, preset) => add(type, preset ?? (group.denom === undefined ? undefined : startingFields(entry, atEnd, group.denom)))} />)}
                             {group.stale.map((stale) => <StaleItem key={stale.dao.id} stale={stale} />)}
                             {group.subs.length > 0 && <SubDaoItems entries={group.subs} ctx={ctx} onAdd={add} />}
                         </Flex>

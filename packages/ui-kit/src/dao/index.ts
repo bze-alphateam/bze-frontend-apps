@@ -28,7 +28,7 @@ export {RULES_ID, CURRENT_RULES, rulesToFields, rulesFromFields, rulesConfig, ru
 export type {RulesPresetId, RulesConfig} from './lib/actions/rules';
 export {
     TOKEN_MINT_ID, TOKEN_BURN_ID, TOKEN_STOP_MINTING_ID, TOKEN_METADATA_ID, TOKEN_BRAND_KIT_ID, TOKEN_FEES_ID, TOKEN_TRANSFER_ID, TOKEN_RENOUNCE_ID, TOKEN_ACTION_IDS,
-    TOKEN_ENTRIES, tokensOf, tokenOfFields, adminTokenTicker, adminTokenDecimals, adminTokenFees, unknownDecimalsText, tokenMetadataIn, heldOf, tokenFeeChanges, startingFields, tokenActionGroups,
+    TOKEN_ENTRIES, tokensOf, tokenOfFields, adminTokenTicker, adminTokenDecimals, adminTokenFees, unknownDecimalsText, tokenMetadataIn, heldOf, tokenFeeChanges, startingFields, ownFields, formFields, tokenActionGroups,
     brandKitMode, brandKitToFields, brandKitFromFields,
 } from './lib/actions/token';
 export type {TokenActionGroup, BrandKitMode} from './lib/actions/token';
@@ -162,7 +162,7 @@ export {
     pendingKey, forgetLegacyDraft, savePendingAt, clearPendingAt, loadPendingAt, savePending, clearPending, loadPending, readProposalId,
 } from './lib/propose/pending';
 export type {PendingRecord, FetchTxEvents as FetchProposalTxEvents} from './lib/propose/pending';
-export {NOMINATION_LIMIT, loadNominations, loadRelations, createRelationScan, splitStaleNominations, staleNominationText} from './lib/propose/relations';
+export {NOMINATION_LIMIT, loadNominations, loadRelations, reloadTokens, createRelationScan, splitStaleNominations, staleNominationText} from './lib/propose/relations';
 export type {RelationChain, RelationScan, RelationDeps, CheckedNomination, Relations, NominationDeps, StaleNomination} from './lib/propose/relations';
 export {
     SHORTCUT_PARAM, shortcutOf, shortcutApplies, shortcutDraft, shortcutInDraft, isLastMember, LAST_MEMBER_TEXT, shortcutLabel,

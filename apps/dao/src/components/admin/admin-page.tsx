@@ -5,10 +5,11 @@ import NextLink from 'next/link';
 import {chakra, Flex} from '@chakra-ui/react';
 import {useChain} from '@interchain-kit/react';
 import {
-    getChainName, getTxLanding, NotFoundCard, PageContainer, PageState, Shimmer, useAsync, loadDaoView, loadRelations, useDaoExtras, type NominationChain,
+    getChainName, getTxLanding, NotFoundCard, PageContainer, PageState, Shimmer, useAsync, loadDaoView, useDaoExtras, type NominationChain,
     type DaoSearchClient, type DaoView, type DaoViewDeps, type RelationDeps,
 } from '@bze/bze-ui-kit';
 import {controlFingerprint} from '@/lib/admin/access';
+import {useRelations} from '@/hooks/useRelations';
 import {liveDaoSearch, liveDaoViewDeps, liveNominationChain, liveRelationDeps, liveSubDaoLookup} from '@/lib/dao-chain';
 import {DaoShell} from '@/components/dao/page/dao-shell';
 import {Unsupported} from '@/components/dao/unsupported';
@@ -31,7 +32,8 @@ export const AdminPage = ({id, deps = liveDaoViewDeps, relationDeps = liveRelati
     const key = `${id}:${reload}`;
     const result = useAsync(key, () => loadDaoView(deps, id));
     const loaded = result.data?.state === 'ok' ? result.data.view : null;
-    const relations = useAsync(loaded ? `${key}:relations` : null, () => loadRelations(relationDeps, loaded!.dao));
+    const relations = useRelations(relationDeps, key, loaded?.dao ?? null);
+    const {reread} = relations;
 
     // the DAO as it was read last: the first read, then every re-read after a transaction
     const [fresh, setFresh] = useState<{key: string; view: DaoView} | null>(null);
@@ -42,18 +44,14 @@ export const AdminPage = ({id, deps = liveDaoViewDeps, relationDeps = liveRelati
     }, [view]);
 
     const refresh = useCallback(async (): Promise<'ok' | 'failed'> => {
-        // what ran may have changed a token's admin, minting or metadata
-        relationDeps.authorities?.invalidate();
-        try {
-            const next = await loadDaoView(deps, id);
-            if (next.state !== 'ok') return 'failed';
-            latest.current = next.view;
-            setFresh({key, view: next.view});
-            return 'ok';
-        } catch {
-            return 'failed';
-        }
-    }, [deps, id, key, relationDeps]);
+        // what ran may have changed the DAO, its SubDAOs or its tokens. Both reads end before anything can be sent again,
+        // also when the DAO's own fails: no form is left with what was there before
+        const [next] = await Promise.all([loadDaoView(deps, id).catch(() => null), reread()]);
+        if (next?.state !== 'ok') return 'failed';
+        latest.current = next.view;
+        setFresh({key, view: next.view});
+        return 'ok';
+    }, [deps, id, key, reread]);
     const fingerprint = useCallback(() => (latest.current ? controlFingerprint(latest.current.dao) : ''), []);
 
     // the wallet the console's flow belongs to: the last one connected, so a disconnect (a failed signing can cause one) keeps what the flow shows.
@@ -103,7 +101,7 @@ export const AdminPage = ({id, deps = liveDaoViewDeps, relationDeps = liveRelati
                             <Console
                                 key={`${view.dao.id}:${flowWallet}`}
                                 view={view}
-                                relations={relations.data ?? {subDaos: null, incoming: null, sources: null}}
+                                relations={relations.relations}
                                 wallet={address ?? null}
                                 flowWallet={flowWallet}
                                 nominationChain={nominationChain}

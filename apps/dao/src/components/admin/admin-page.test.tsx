@@ -1,10 +1,10 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
-import {render, screen} from "@testing-library/react";
+import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type {Dao, NominationChain, DaoViewDeps, RelationDeps} from "@bze/bze-ui-kit";
 
-const nav = vi.hoisted(() => ({push: vi.fn(), replace: vi.fn(), address: undefined as string | undefined}));
+const nav = vi.hoisted(() => ({push: vi.fn(), replace: vi.fn(), tx: vi.fn(), address: undefined as string | undefined}));
 
 vi.mock("next/navigation", () => ({useRouter: () => ({push: nav.push, replace: nav.replace})}));
 vi.mock("@interchain-kit/react", () => ({useChain: () => ({address: nav.address})}));
@@ -12,8 +12,8 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
     getChainName: () => "beezee",
     getTxLanding: vi.fn(async () => "notfound"),
-    useSDKTx: () => ({tx: vi.fn(), progressTrack: ""}),
-    useToast: () => ({toast: {error: vi.fn()}}),
+    useSDKTx: () => ({tx: nav.tx, progressTrack: ""}),
+    useToast: () => ({toast: {error: vi.fn(), success: vi.fn(), clickableSuccess: vi.fn()}}),
     useAssets: () => ({
         getAsset: (denom: string) => (denom === "ubze" ? {denom, decimals: 6} : undefined),
         denomTicker: (denom: string) => (denom === "ubze" ? "BZE" : denom),
@@ -22,7 +22,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
 }));
 vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveRelationDeps: {}, liveNominationChain: {}, liveProposalDeps: {}, liveSubDaoDeps: {}, liveSubDaoLookup: {}, liveDaoSearch: null}));
 
-import {PARAMS, THIRD, WALLET} from "@/test/composer-fixtures";
+import {ALPHA, PARAMS, THIRD, tokenWith, WALLET} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
 import {AdminPage} from "./admin-page";
 
@@ -66,6 +66,7 @@ const page = (dao: Dao) => (
 
 beforeEach(() => {
     nav.push.mockReset();
+    nav.tx.mockReset();
     window.localStorage.clear();
 });
 
@@ -107,6 +108,56 @@ describe("the admin console page", () => {
         render(page(administered));
         expect(await screen.findByTestId("no-console")).toBeInTheDocument();
         expect(screen.queryByTestId("admin-console-link")).toBeNull();
+    });
+});
+
+describe("the token forms after a transaction", () => {
+    const administered = pageDao({admin: WALLET});
+    const openPicker = async () => {
+        fireEvent.click(screen.getByTestId("add-action"));
+        return screen.findByTestId("action-picker");
+    };
+    const openFees = async () => {
+        fireEvent.click(within(await openPicker()).getByTestId("add-token-fees"));
+        await waitFor(() => expect(screen.queryByTestId("action-picker")).toBeNull());
+    };
+
+    it("start from what the token has now, not from what the page read first", async () => {
+        nav.address = WALLET;
+        const before = tokenWith().fees!;
+        const chain = {fees: before, mintable: true};
+        const list = () => Promise.resolve([{denom: ALPHA, admin: administered.address, mintable: chain.mintable, metadata: tokenWith().metadata}]);
+        // like the real one: the list is remembered until it is told to forget it
+        let kept: ReturnType<typeof list> | null = null;
+        const withTokens: RelationDeps = {
+            ...relationDeps,
+            tokens: {allMetadata: async () => [tokenWith().metadata], authority: async () => ({admin: administered.address, mintable: chain.mintable}), supply: async () => "210322000000", fees: async () => chain.fees, brandKit: async () => null},
+            authorities: {load: () => (kept ??= list()), invalidate: () => { kept = null; }},
+        };
+        // the transaction runs, but its confirmation never arrives
+        nav.tx.mockImplementation(async (_msgs, o) => {
+            chain.fees = {...before, transferFee: before.transferFee.plus("0.01")};
+            chain.mintable = false;
+            o.onBroadcast("H9");
+            o.onFailure("slow", {stage: "timeout", txHash: "H9"});
+            return false;
+        });
+        render(<ChakraProvider value={defaultSystem}><AdminPage id={administered.id} deps={deps(administered)} relationDeps={withTokens} nominationChain={nominationChain} /></ChakraProvider>);
+        await screen.findByTestId("admin-console");
+        await openFees();
+        expect(screen.getByTestId("token-transfer-fee")).toHaveValue("0");
+        fireEvent.change(screen.getByTestId("token-transfer-fee"), {target: {value: "1"}});
+        fireEvent.click(screen.getByTestId("action-commit"));
+        fireEvent.click(screen.getByTestId("execute-submit"));
+        fireEvent.click(await screen.findByTestId("action-release"));
+
+        // the action that already ran changes nothing any more, so it cannot be sent again
+        expect(await screen.findByText("Change a setting: all three are the same as today.")).toBeInTheDocument();
+        expect(screen.getByTestId("execute-submit")).toBeDisabled();
+        fireEvent.click(screen.getByTestId("action-remove"));
+        expect(within(await openPicker()).queryByTestId("add-token-mint")).toBeNull();
+        fireEvent.click(within(screen.getByTestId("action-picker")).getByTestId("add-token-fees"));
+        expect(await screen.findByTestId("token-transfer-fee")).toHaveValue("1");
     });
 });
 
