@@ -61,7 +61,7 @@ test("the admin DAO mints and changes the fees of its token", async ({page, netw
 
 test("the admin DAO changes and removes the brand kit of its token", async ({page, network}) => {
     administer(network, true);
-    await page.goto("/dao/2/propose");
+    await openComposer(page);
     await (await openPicker(page)).getByTestId("add-token-brand-kit").click();
     await expect(page.getByTestId("brand-font")).toHaveValue("roboto");
     await page.getByTestId("brand-template-ocean").click();
