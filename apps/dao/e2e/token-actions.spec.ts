@@ -1,8 +1,11 @@
 import type {Page} from "@playwright/test";
+import {connectWallet, installFakeKeplr} from "./support/fake-keplr";
 import {expect, test, type MockNetwork} from "./support/mock-network";
 
 // The composer's token actions. DAO 2 "Founders" is made the tokenfactory admin of TUSDC (6 decimals); the
 // recorded fixtures give every factory token an outside admin.
+// a member of DAO 2
+const WALLET = "bze1qqqpkg3fxqmnu32v2ddxz6r0we7cfzuju395lw";
 const DAO_2_ADDRESS = "bze1qpnpkg3fxqmnu32v2ddxz6r0we7cfzuju9qjws";
 const TUSDC = "factory/bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l/testusd";
 
@@ -13,6 +16,18 @@ function administer(network: MockNetwork, mintable: boolean) {
     answer("/bze/tokenfactory/denom_config", {config: {community_pool: "", transfer_fee: "0.000000000000000000", gas_surcharge: "0.000000000000000000"}});
 }
 
+/** Opens the composer with the wallet connected and its sidebar closed. */
+const openComposer = async (page: Page) => {
+    await installFakeKeplr(page, WALLET);
+    await page.goto("/dao/2/propose");
+    await connectWallet(page);
+    const backdrop = page.getByTestId("sidebar-backdrop");
+    await expect(async () => {
+        if ((await backdrop.count()) > 0) await backdrop.click({position: {x: 5, y: 5}});
+        await expect(backdrop).toHaveCount(0, {timeout: 1000});
+    }).toPass({timeout: 15_000});
+};
+
 const openPicker = async (page: Page) => {
     await page.getByTestId("add-action").click();
     return page.getByTestId("action-picker");
@@ -20,7 +35,7 @@ const openPicker = async (page: Page) => {
 
 test("the admin DAO mints and changes the fees of its token", async ({page, network}) => {
     administer(network, true);
-    await page.goto("/dao/2/propose");
+    await openComposer(page);
 
     const group = (await openPicker(page)).getByTestId("picker-group-token");
     await expect(group).toContainText("Token · TUSDC");
@@ -43,7 +58,7 @@ test("the admin DAO mints and changes the fees of its token", async ({page, netw
 
 test("once minting is off there is no mint action", async ({page, network}) => {
     administer(network, false);
-    await page.goto("/dao/2/propose");
+    await openComposer(page);
     const group = (await openPicker(page)).getByTestId("picker-group-token");
     await expect(group.getByTestId("add-token-burn")).toBeVisible();
     await expect(group.getByTestId("add-token-mint")).toHaveCount(0);
@@ -51,7 +66,7 @@ test("once minting is off there is no mint action", async ({page, network}) => {
 });
 
 test("a DAO that is no token's admin has no Token group", async ({page}) => {
-    await page.goto("/dao/2/propose");
+    await openComposer(page);
     const picker = await openPicker(page);
     await expect(picker.getByTestId("picker-group-basics")).toBeVisible();
     await expect(picker.getByTestId("picker-group-token")).toHaveCount(0);
