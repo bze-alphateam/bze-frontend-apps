@@ -17,7 +17,7 @@ import {
     type TokenElectorate,
 } from "@bze/bze-ui-kit";
 
-import {type PrizeOf, sourceTitles, unlockText} from "./dao";
+import {isPositive, type PrizeOf, sourceTitles, unlockText} from "./dao";
 
 // The words and small models of "Create a DAO for T", on top of ui-kit's create logic.
 
@@ -32,8 +32,14 @@ export const CREATE_STEPS: { id: CreateStep; label: string; title: string }[] = 
 
 type Sources = Pick<TokenDaoSetup, "sources" | "params">;
 
-/** The sources of T that can vote in its DAO, as the DAO starts with them. */
-export function startingVoters(denom: string, {sources, params}: Sources): TokenElectorate {
+/** What of T's staking can vote in its DAO: the DAO starts with the sources that have stake. */
+export function startingVoters(denom: string, {sources, params}: Sources): Pick<TokenElectorate, "electorate" | "hasSources" | "live"> {
+    const {hasSources, live} = pick(denom, sources, params);
+    const {electorate} = pick(denom, sources.filter((source) => isPositive(source.staked)), params);
+    return {electorate, hasSources, live};
+}
+
+function pick(denom: string, sources: readonly DaoStakeSource[], params: Sources["params"]): TokenElectorate {
     const pool = sources.find((source) => source.kind === "dr");
     return pickTokenElectorate({
         denom,

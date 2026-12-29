@@ -2,7 +2,7 @@
 
 import React from "react";
 import {Box, chakra, Flex} from "@chakra-ui/react";
-import {LuCheck, LuCopy} from "react-icons/lu";
+import {LuCheck} from "react-icons/lu";
 import {type DaoView, describeControl, truncateAddress} from "@bze/bze-ui-kit";
 
 import {tokenPagePath} from "@/hooks/useNavigation";
@@ -11,9 +11,9 @@ import {tokenHolderPath} from "@/lib/token-activity/routes";
 import {type DaoTab, hasNoVoters, votersText} from "@/lib/token-site/dao";
 
 import {InnerHero} from "../activity/inner-site";
-import {useCopy} from "../activity/parts";
 import {TsLink, ts} from "../kit";
 import {mono, OwnWords} from "./bits";
+import {CopyAddress} from "./copy-address";
 import type {DaoPageModel} from "./types";
 
 /** A label and its value on the hero's line of facts. */
@@ -23,28 +23,6 @@ const Fact = ({label, children}: { label: string; children: React.ReactNode }) =
         {children}
     </Flex>
 );
-
-function CopyAddress({address}: { address: string }) {
-    const {copied, copy} = useCopy(address);
-    const Icon = copied ? LuCheck : LuCopy;
-
-    return (
-        <chakra.button
-            type="button"
-            aria-label={copied ? "Copied" : "Copy the DAO address"}
-            onClick={copy}
-            display="inline-flex"
-            p="6px"
-            border="0"
-            bg="transparent"
-            color={ts.muted}
-            cursor="pointer"
-            _focusVisible={{outline: `2px solid ${ts.fg}`, outlineOffset: "2px"}}
-        >
-            <Icon size={15} aria-hidden="true"/>
-        </chakra.button>
-    );
-}
 
 /** Who can act for the token's DAO without a vote: nobody, or the account or DAO that is its admin. */
 function Admin({view, denom}: { view: DaoView; denom: string }) {

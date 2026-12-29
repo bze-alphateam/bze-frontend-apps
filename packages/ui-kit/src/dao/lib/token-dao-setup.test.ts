@@ -3,7 +3,7 @@ import type {Dao} from '../../types/dao';
 import type {DaoStakeSource} from '../../utils/dao/create-sources';
 import {PARAMS} from '../test/composer-fixtures';
 import {pageDao} from '../test/dao-page-fixtures';
-import {buildChangeTokenAdminMsg, handOverTarget, loadTokenDaoSetup, type TokenDaoSetupDeps} from './token-dao-setup';
+import {buildChangeTokenAdminMsg, handOverTarget, loadTokenDaoSetup, tokenDaoCreateBlocker, type TokenDaoSetupDeps} from './token-dao-setup';
 
 const HONEY = 'factory/bze1creator/honey';
 const CREATOR = 'bze1creator';
@@ -45,7 +45,7 @@ const down = async (): Promise<never> => { throw new Error('down'); };
 describe('loadTokenDaoSetup', () => {
     it("has the token's own sources and no DAO when the wallet made none", async () => {
         const deps = world([]);
-        expect(await load(deps)).toEqual({params: PARAMS, sources: [pool, program], unfinished: null, pendingHash: null, refused: false});
+        expect(await load(deps)).toEqual({params: PARAMS, sources: [pool, program], unfinished: null, pendingHash: null, refusedHash: null});
         expect(deps.scan.listDaos).toHaveBeenCalledWith({type: 'stake', sources: [`dr/${HONEY}`, 'sr/12'], limit: 100, cursor: null});
     });
 
@@ -74,7 +74,7 @@ describe('loadTokenDaoSetup', () => {
     });
 
     it('says when the chain refused the remembered transaction', async () => {
-        expect(await load(world([], {landing: async () => 'failed'}), HASH)).toMatchObject({unfinished: null, pendingHash: null, refused: true});
+        expect(await load(world([], {landing: async () => 'failed'}), HASH)).toMatchObject({unfinished: null, pendingHash: null, refusedHash: HASH});
     });
 
     it.each<[string, Partial<TokenDaoSetupDeps>, string | null]>([
@@ -84,6 +84,33 @@ describe('loadTokenDaoSetup', () => {
         ['the sources cannot be read', {getSources: down}, null],
     ])('throws rather than say "no DAO" when %s', async (_, over, hash) => {
         await expect(load(world([], over), hash)).rejects.toThrow();
+    });
+});
+
+describe('tokenDaoCreateBlocker', () => {
+    const blocker = (deps: TokenDaoSetupDeps, sentHash: () => string | null = () => null) => tokenDaoCreateBlocker({denom: HONEY, wallet: CREATOR, sentHash}, deps);
+
+    it('lets the admin create a DAO when there is none, also after a refused one', async () => {
+        expect(await blocker(world([]))).toBeNull();
+        expect(await blocker(world([], {landing: async () => 'failed'}), () => HASH)).toBeNull();
+    });
+
+    it.each<[string, TokenDaoSetupDeps, string | null, string]>([
+        ['another admin', world([], {denomAdmin: async () => 'bze1someone'}), null, 'not-admin'],
+        ['another admin while Scan is down', world([], {denomAdmin: async () => 'bze1someone', getSources: down}), null, 'not-admin'],
+        ['a DAO already created', world([honeyDao('5')]), null, 'exists'],
+        ['a transaction on its way', world([]), HASH, 'exists'],
+        ['an unread admin', world([], {denomAdmin: async () => undefined}), null, 'unread'],
+        ['an admin read that fails', world([], {denomAdmin: down}), null, 'unread'],
+        ['a failed look-up', world([], {getSources: down}), null, 'unread'],
+    ])('stops at %s', async (_, deps, hash, expected) => {
+        expect(await blocker(deps, () => hash)).toBe(expected);
+    });
+
+    it('sees a transaction another tab sends during the look-up', async () => {
+        let hash: string | null = null;
+        const deps = world([], {getSources: async () => { hash = HASH; return [pool]; }});
+        expect(await blocker(deps, () => hash)).toBe('exists');
     });
 });
 

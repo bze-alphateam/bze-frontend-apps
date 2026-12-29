@@ -184,8 +184,8 @@ export type {
 } from './lib/treasury-activity';
 export {checkTreasury, treasuryWarnings} from './lib/treasury-check';
 export type {TreasuryShortfall, TreasuryCheck, TreasuryCheckInput, TreasuryWarnings} from './lib/treasury-check';
-export {loadTokenDaoSetup, handOverTarget, buildChangeTokenAdminMsg, tokenDaoTxKey, tokenHandOverKey} from './lib/token-dao-setup';
-export type {TokenDaoSetup, TokenDaoSetupDeps} from './lib/token-dao-setup';
+export {loadTokenDaoSetup, tokenDaoCreateBlocker, handOverTarget, buildChangeTokenAdminMsg, tokenDaoTxKey, tokenHandOverKey} from './lib/token-dao-setup';
+export type {TokenDaoSetup, TokenDaoSetupDeps, TokenDaoCreateBlocker} from './lib/token-dao-setup';
 export {ACTIONS_FAILED_TEXT, actionsFailed, plainSuccess} from './lib/tx-result';
 export {useActionFlow} from './hooks/useActionFlow';
 export type {ActionKind, FlowState, ActionFlowDeps, ActionFlow} from './hooks/useActionFlow';

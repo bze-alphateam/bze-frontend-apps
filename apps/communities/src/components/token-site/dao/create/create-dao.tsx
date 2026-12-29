@@ -1,20 +1,21 @@
 'use client';
 
-import React, {useCallback, useState} from "react";
+import React, {useCallback, useEffect, useState} from "react";
 import {
-    type Asset, clearPendingAt, type CreateDaoContext, type CreateDaoDraft, type CreateDaoStatus, type CreateDaoTx, type Dao, daoCreationFeeText, daoSupplyOf,
-    getChainNativeAssetDenom, initialDraft, savePendingAt, type TokenDao, type TokenDaoSetup, tokenDaoTxKey, useAssets, useSDKTx, withPresetDeposit,
+    type Asset, clearPendingAt, type CreateDaoContext, type CreateDaoDraft, type CreateDaoTx, type Dao, daoCreationFeeText, daoSupplyOf,
+    getChainNativeAssetDenom, initialDraft, loadPendingAt, savePendingAt, type TokenDao, type TokenDaoCreateBlocker, tokenDaoCreateBlocker, type TokenDaoSetup, tokenDaoTxKey, useAssets, useSDKTx, withPresetDeposit,
 } from "@bze/bze-ui-kit";
 
 import {tokenPagePath} from "@/hooks/useNavigation";
 import {useConnectedWallet} from "@/hooks/token-site/useConnectedWallet";
-import {setupStorage, useTokenDaoSetup} from "@/hooks/token-site/useDaoReads";
+import {setupStorage, useDaoReads, useTokenDaoSetup} from "@/hooks/token-site/useDaoReads";
 import {tokenDaoPath, tokenSectionPath} from "@/lib/token-activity/routes";
 import {type CreateStep, longEnough, startingVoters} from "@/lib/token-site/create-dao";
 
 import {Shimmer} from "../../activity/parts";
-import {TsButton, TsLinkButton} from "../../kit";
+import {TsButton, TsDialog, TsLinkButton} from "../../kit";
 import {TextButton, Unread} from "../bits";
+import {Question} from "../composer/dialogs";
 import {Panel, TxLink} from "../proposal/tx-panel";
 import {HandOverPage} from "./hand-over";
 import {CreateHero, StateCard} from "./parts";
@@ -37,15 +38,28 @@ const Message = ({asset, children}: { asset: Asset; children: React.ReactNode })
 
 const BackButton = ({asset}: { asset: Asset }) => <TsLinkButton variant="ghost" href={tokenPagePath(asset.denom)}>{`Back to ${asset.ticker}`}</TsLinkButton>;
 
+/** Marks a remembered transaction the chain confirmed: the DAO exists, it only has to be read. */
+const CONFIRMED = "confirmed";
+
+/** Why nothing was sent, for the moment the page itself still shows the form. */
+const BLOCKED: Record<TokenDaoCreateBlocker, string> = {
+    "not-admin": "This wallet is no longer the token's admin.",
+    exists: "The token's DAO was already created. Try again in a moment.",
+    unread: "The DAO could not be checked. Try again in a moment.",
+};
+
 interface AdminCreateProps {
     asset: Asset;
     /** The token's admin. */
     wallet: string;
     onFinished: (dao: Dao) => void;
+    /** The wallet turned out not to be the admin any more: reads the token's DAO again. */
+    onAdminChanged: () => Promise<void>;
 }
 
 /** What the token's admin does next: create the DAO, make the one it created the token's admin, or first get the token staked. */
-function AdminCreate({asset, wallet, onFinished}: AdminCreateProps) {
+function AdminCreate({asset, wallet, onFinished, onAdminChanged}: AdminCreateProps) {
+    const {setup: deps} = useDaoReads();
     const {setup, isError, isFetching, reload} = useTokenDaoSetup(asset.denom, wallet);
     const {getAsset, denomTicker, denomDecimals} = useAssets();
     const {tx} = useSDKTx();
@@ -55,9 +69,17 @@ function AdminCreate({asset, wallet, onFinished}: AdminCreateProps) {
     const [saved, setSaved] = useState<CreateDaoDraft | null>(null);
     const [step, setStep] = useState<CreateStep>("name");
     const [sending, setSending] = useState(false);
-    const [sent, setSent] = useState<CreateDaoStatus | null>(null);
     const [attempt, setAttempt] = useState(0);
+    const [asking, setAsking] = useState(false);
     const key = tokenDaoTxKey(denom, wallet);
+    // The chain took the last transaction, whatever the node that is read from says yet.
+    const [confirmed, setConfirmed] = useState(() => loadPendingAt(storage, key)?.kind === CONFIRMED);
+
+    // A refusal is said once: the next visit starts afresh.
+    const refusedHash = setup?.refusedHash ?? null;
+    useEffect(() => {
+        if (refusedHash && loadPendingAt(storage, key)?.hash === refusedHash) clearPendingAt(storage, key);
+    }, [refusedHash, storage, key]);
 
     const sign = useCallback<CreateDaoTx>((msgs, options) => tx(msgs, {
         ...options,
@@ -75,23 +97,25 @@ function AdminCreate({asset, wallet, onFinished}: AdminCreateProps) {
         });
         return <HandOverPage key={unfinished.id} asset={asset} wallet={wallet} dao={unfinished} fee={/[1-9]/.test(fee.amount) ? amount : "No creation fee"} onFinished={onFinished}/>;
     }
-    if (isError && !sending) {
+    if (confirmed && !sending && (isError || setup?.pendingHash)) {
         return (
             <Message asset={asset}>
-                {sent === "created" || sent === "unread"
-                    ? (
-                        <StateCard title="The DAO was created" text="It could not be read yet. Try again in a moment.">
-                            <TsButton disabled={isFetching} onClick={() => void reload()}>Retry</TsButton>
-                        </StateCard>
-                    )
-                    : <Unread what={`${ticker}'s DAO`} onRetry={() => void reload()}/>}
+                <StateCard title="The DAO was created" text="It could not be read yet. Try again in a moment.">
+                    <TsButton disabled={isFetching} onClick={() => void reload()}>Retry</TsButton>
+                </StateCard>
             </Message>
         );
+    }
+    if (isError && !sending) {
+        return <Message asset={asset}><Unread what={`${ticker}'s DAO`} onRetry={() => void reload()}/></Message>;
     }
     if (!setup) return <Loading asset={asset}/>;
     if (setup.pendingHash && !sending) {
         const allowAgain = () => {
-            clearPendingAt(storage, key);
+            setAsking(false);
+            // Another tab may have seen it land in the meantime.
+            if (loadPendingAt(storage, key)?.kind === CONFIRMED) setConfirmed(true);
+            else clearPendingAt(storage, key);
             void reload();
         };
         return (
@@ -100,8 +124,11 @@ function AdminCreate({asset, wallet, onFinished}: AdminCreateProps) {
                     <span>{"The DAO may still be created, so don't send it again yet."}</span>
                     <TxLink denom={denom} hash={setup.pendingHash}/>
                     <TextButton disabled={isFetching} onClick={() => void reload()}>{isFetching ? "Checking…" : "Check again"}</TextButton>
-                    <TextButton textAlign="left" disabled={isFetching} onClick={allowAgain}>I checked: it did not land, let me create it again</TextButton>
+                    <TextButton textAlign="left" disabled={isFetching} onClick={() => setAsking(true)}>I checked: it did not land, let me create it again</TextButton>
                 </Panel>
+                <TsDialog open={asking} title="Create it again?" onClose={() => setAsking(false)}>
+                    <div><Question text="If the first one landed, you pay the creation fee twice." no="Keep waiting" yes="Create again" onNo={() => setAsking(false)} onYes={allowAgain}/></div>
+                </TsDialog>
             </Message>
         );
     }
@@ -126,6 +153,14 @@ function AdminCreate({asset, wallet, onFinished}: AdminCreateProps) {
         );
     }
 
+    const beforeSend = async (): Promise<string | null> => {
+        const blocker = await tokenDaoCreateBlocker({denom, wallet, sentHash: () => loadPendingAt(storage, key)?.hash ?? null}, deps);
+        if (!blocker) return null;
+        if (loadPendingAt(storage, key)?.kind === CONFIRMED) setConfirmed(true);
+        // The page then shows what is there instead of the form.
+        await (blocker === "not-admin" ? onAdminChanged() : reload());
+        return BLOCKED[blocker];
+    };
     const ctx: CreateDaoContext = {
         creator: wallet, params: setup.params, sources: setup.sources, lockedStakingDenom: denom, nativeDenom: getChainNativeAssetDenom(),
         decimalsOf: denomDecimals, tickerOf: denomTicker, supplyOf: daoSupplyOf(getAsset),
@@ -140,11 +175,15 @@ function AdminCreate({asset, wallet, onFinished}: AdminCreateProps) {
             step={step}
             onStep={setStep}
             sign={sign}
-            refused={setup.refused}
+            refused={refusedHash !== null && !isFetching}
+            beforeSend={beforeSend}
             checking={isFetching || isError}
             onSending={() => setSending(true)}
             onSent={async (status) => {
-                setSent(status);
+                const landed = status === "created" || status === "unread";
+                const hash = loadPendingAt(storage, key)?.hash;
+                setConfirmed(landed);
+                if (landed && hash) savePendingAt(storage, key, hash, CONFIRMED);
                 // What the transaction came to is read from the chain, whatever the wallet answered.
                 await reload();
                 // An unconfirmed one keeps its form locked: should it turn out refused, the next one starts afresh.
@@ -191,7 +230,7 @@ interface CreateDaoProps {
     /** From `useTokenDao`; undefined while it loads. */
     tokenDao: TokenDao | undefined;
     /** Reads the token's DAO again. */
-    onRetry: () => void;
+    onRetry: () => Promise<void>;
 }
 
 /**
@@ -218,11 +257,11 @@ export function CreateDao({asset, tokenDao, onRetry}: CreateDaoProps) {
         );
     }
     const unread = !tokenDao || tokenDao.status === "unknown";
-    if (wallet && (isAdmin || (unread && admitted === wallet))) return <AdminCreate key={wallet} asset={asset} wallet={wallet} onFinished={setFinished}/>;
+    if (wallet && (isAdmin || (unread && admitted === wallet))) return <AdminCreate key={wallet} asset={asset} wallet={wallet} onFinished={setFinished} onAdminChanged={onRetry}/>;
     if (!tokenDao) return <Loading asset={asset}/>;
     return (
         <Message asset={asset}>
-            {tokenDao.status === "unknown" ? <Unread what={`${asset.ticker}'s DAO`} onRetry={onRetry}/> : <NotHere asset={asset} tokenDao={tokenDao}/>}
+            {tokenDao.status === "unknown" ? <Unread what={`${asset.ticker}'s DAO`} onRetry={() => void onRetry()}/> : <NotHere asset={asset} tokenDao={tokenDao}/>}
         </Message>
     );
 }

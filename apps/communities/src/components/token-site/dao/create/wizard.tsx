@@ -87,13 +87,15 @@ export interface CreateWizardProps {
     refused: boolean;
     /** What is already there is being read again: nothing is sent meanwhile. */
     checking: boolean;
+    /** Reads right before the wallet opens whether the DAO may still be created: why not, or null. */
+    beforeSend: () => Promise<string | null>;
     /** Around a submit: nothing takes the form away in between. `onSent` hears how it ended. */
     onSending: () => void;
     onSent: (status: CreateDaoStatus) => Promise<void>;
 }
 
 /** The four steps of the token's new DAO, and beside them what it will be and cost. */
-export function CreateWizard({asset, ctx, draft, onDraft, step, onStep, sign, refused, checking, onSending, onSent}: CreateWizardProps) {
+export function CreateWizard({asset, ctx, draft, onDraft, step, onStep, sign, refused, checking, beforeSend, onSending, onSent}: CreateWizardProps) {
     const {denom, ticker} = asset;
     const {params, sources, nativeDenom, supplyOf} = ctx;
     const {transactions} = useDaoReads();
@@ -110,8 +112,16 @@ export function CreateWizard({asset, ctx, draft, onDraft, step, onStep, sign, re
     const [asked, setAsked] = useState(false);
     const [moved, setMoved] = useState(false);
     const [unfolded, setUnfolded] = useState(false);
-    const [working, setWorking] = useState(false);
+    const [phase, setPhase] = useState<"checking" | "sending" | null>(null);
+    const working = phase !== null;
     const [thrown, setThrown] = useState<string | null>(null);
+    // The step changed or another transaction was tried since the refusal was said.
+    const [movedOn, setMovedOn] = useState(false);
+    const isHere = useRef(false);
+    useEffect(() => {
+        isHere.current = true;
+        return () => { isHere.current = false; };
+    }, []);
 
     const index = CREATE_STEPS.findIndex(({id}) => id === step);
     const {electorate, rules, presetId} = draft;
@@ -135,6 +145,7 @@ export function CreateWizard({asset, ctx, draft, onDraft, step, onStep, sign, re
     const goTo = (next: CreateStep) => {
         setAsked(false);
         setMoved(true);
+        setMovedOn(true);
         setUnfolded(false);
         onStep(next);
     };
@@ -142,7 +153,17 @@ export function CreateWizard({asset, ctx, draft, onDraft, step, onStep, sign, re
         const message = buildCreateDaoFromDraft(draft, ctx);
         if ("error" in message) return;
         setThrown(null);
-        setWorking(true);
+        setMovedOn(true);
+        setPhase("checking");
+        const blocked = await beforeSend();
+        // The page was left, or shows something else now: the wallet must not open.
+        if (!isHere.current) return;
+        if (blocked) {
+            setThrown(blocked);
+            setPhase(null);
+            return;
+        }
+        setPhase("sending");
         onSending();
         let end: CreateDaoStatus = "failed";
         try {
@@ -151,9 +172,9 @@ export function CreateWizard({asset, ctx, draft, onDraft, step, onStep, sign, re
             setThrown(e instanceof Error ? e.message : String(e));
         }
         // Not created: said at once. Else the form waits for the DAO to be read.
-        if (end === "failed") setWorking(false);
+        if (end === "failed") setPhase(null);
         await onSent(end);
-        setWorking(false);
+        setPhase(null);
     };
     const onNext = () => {
         if (problem) setAsked(true);
@@ -241,21 +262,20 @@ export function CreateWizard({asset, ctx, draft, onDraft, step, onStep, sign, re
                             <TwoSignatures ticker={ticker} fee={cost.hasFee ? cost.text.amount : "No creation fee"} current={1}/>
                         </TsInset>
                         <Muted>{"A DAO can't be deleted."}</Muted>
-                        {cost.cannotPay && (
-                            <TsNotice tone="danger" data-testid="create-short">
-                                <chakra.strong display="block">{`You need ${cost.text.amount}`}</chakra.strong>
-                                {`You hold ${coins.format({denom: cost.fee.denom, amount: getBalanceByDenom(cost.fee.denom).amount.toFixed(0)})}${
-                                    getBalanceByDenom(cost.fee.denom).amount.lt(cost.fee.amount) ? "." : ", not enough for the network fee on top."
-                                }`}
-                            </TsNotice>
-                        )}
                     </>
                 );
         }
     };
 
     const isReview = step === "review";
-    const failure = working ? null : status === "failed" ? error : thrown ?? (refused ? "The chain refused the transaction. You can try again." : null);
+    // Without the creation fee there is nothing to press: what is missing takes the button's place. Not while sending: the fee may just have been paid.
+    const short = isReview && !working && cost.cannotPay;
+    const held = getBalanceByDenom(cost.fee.denom).amount;
+    const refusal = refused && !movedOn ? "The chain refused the transaction. You can try again." : null;
+    const failure = working ? null : (isReview ? thrown ?? (status === "failed" ? error : null) : null) ?? refusal;
+    const [panelTitle, panelText] = phase === "checking"
+        ? ["Checking first", `Making sure ${ticker} has no DAO yet…`]
+        : status === "signing" ? ["Confirm in your wallet", "Nothing happens until you approve there."] : ["Almost there", "Looking for the DAO on the chain…"];
     const foldable = index >= 2;
     const rowOf = (n: number, folded: boolean) => {
         const {id, label} = CREATE_STEPS[n];
@@ -280,19 +300,27 @@ export function CreateWizard({asset, ctx, draft, onDraft, step, onStep, sign, re
                             {body()}
                             {asked && <Problem>{problem}</Problem>}
                             {isReview && working && (
-                                <Panel title={status === "signing" ? "Confirm in your wallet" : "Almost there"} testId="create-working">
-                                    <span>{status === "signing" ? "Nothing happens until you approve there." : "Looking for the DAO on the chain…"}</span>
-                                    {status === "signing" && <Muted>Waiting for the wallet…</Muted>}
+                                <Panel title={panelTitle} testId="create-working">
+                                    <span>{panelText}</span>
+                                    {phase === "sending" && status === "signing" && <Muted>Waiting for the wallet…</Muted>}
                                 </Panel>
                             )}
-                            {isReview && failure && <Panel tone="danger" title="The DAO was not created" testId="create-failed"><span>{failure}</span></Panel>}
+                            {failure && <Panel tone="danger" title="The DAO was not created" testId="create-failed"><span>{failure}</span></Panel>}
+                            {short && (
+                                <TsNotice tone="danger" data-testid="create-short">
+                                    <chakra.strong display="block">{`You need ${cost.text.amount}`}</chakra.strong>
+                                    {`You hold ${coins.format({denom: cost.fee.denom, amount: held.toFixed(0)})}${held.lt(cost.fee.amount) ? "." : ", not enough for the network fee on top."}`}
+                                </TsNotice>
+                            )}
                             <Flex justify="space-between" gap="12px" pt="18px" borderTopWidth="1px" borderTopStyle="solid" borderTopColor={ts.border}>
                                 {index > 0 ? <TsButton variant="ghost" disabled={working} onClick={() => goTo(CREATE_STEPS[index - 1].id)}>Back</TsButton> : <span/>}
-                                <TsButton disabled={isReview && (working || checking || cost.cannotPay)} onClick={onNext}>
-                                    {isReview ? "Create the DAO" : step === "rules" ? "Review" : "Continue"}
-                                </TsButton>
+                                {!short && (
+                                    <TsButton disabled={isReview && (working || checking)} onClick={onNext}>
+                                        {isReview ? "Create the DAO" : step === "rules" ? "Review" : "Continue"}
+                                    </TsButton>
+                                )}
                             </Flex>
-                            {isReview && <Muted fontSize="12px">{LEDGER_NOTE}</Muted>}
+                            {isReview && !short && <Muted fontSize="12px">{LEDGER_NOTE}</Muted>}
                         </OpenStep>
                         {CREATE_STEPS.slice(index + 1).map((_, i) => rowOf(index + 1 + i, false))}
                     </Flex>

@@ -220,7 +220,7 @@ function DaoLoader({asset}: { asset: Asset }) {
     const own = tokenDao?.status === "qualifies" && (!kept || tokenDao.dao.id === kept.root.id) ? tokenDao.dao : undefined;
     const root = own ?? kept?.root;
 
-    if (params.get("create")) return <CreateDao asset={asset} tokenDao={tokenDao} onRetry={() => void reload()}/>;
+    if (params.get("create")) return <CreateDao asset={asset} tokenDao={tokenDao} onRetry={reload}/>;
     if (!root) {
         if (!tokenDao) return <PageSkeleton/>;
         if (tokenDao.status === "unknown") {

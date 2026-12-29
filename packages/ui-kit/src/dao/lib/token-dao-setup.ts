@@ -37,8 +37,8 @@ export interface TokenDaoSetup {
     unfinished: Dao | null;
     /** The remembered transaction is not on chain yet: a DAO may still come out of it. */
     pendingHash: string | null;
-    /** The chain refused the remembered transaction. */
-    refused: boolean;
+    /** The remembered transaction, when the chain refused it. */
+    refusedHash: string | null;
 }
 
 /** Where a wallet's create transaction, and its hand-over, are remembered for a token (`savePendingAt`). */
@@ -90,7 +90,7 @@ export async function loadTokenDaoSetup(
 ): Promise<TokenDaoSetup> {
     const [params, all, landing] = await Promise.all([deps.getParams(), deps.getSources(), sentHash ? deps.landing(sentHash) : null]);
     const sources = all.filter((source) => source.stakingDenom === denom);
-    const base: TokenDaoSetup = {params, sources, unfinished: null, pendingHash: null, refused: landing === 'failed'};
+    const base: TokenDaoSetup = {params, sources, unfinished: null, pendingHash: null, refusedHash: landing === 'failed' ? sentHash : null};
 
     let unread = false;
     if (sentHash && landing === 'landed') {
@@ -110,6 +110,33 @@ export async function loadTokenDaoSetup(
     }
     if (!found && unread) throw new Error('the new DAO could not be read');
     return {...base, unfinished: found, pendingHash: found ? null : pendingHash};
+}
+
+/**
+ * - `not-admin`: the wallet is not the token's admin any more;
+ * - `exists`: a DAO for the token is there or on its way;
+ * - `unread`: one of the two could not be told.
+ */
+export type TokenDaoCreateBlocker = 'not-admin' | 'exists' | 'unread';
+
+/**
+ * Why the token's DAO must not be created now, read from the chain right before signing; null when it can be. The form
+ * may have been open for a while: another tab may have created the DAO, or the token may have a new admin.
+ * `sentHash` reads the remembered transaction, which another tab can write at any time.
+ */
+export async function tokenDaoCreateBlocker(
+    {denom, wallet, sentHash}: {denom: string; wallet: string; sentHash: () => string | null},
+    deps: TokenDaoSetupDeps,
+): Promise<TokenDaoCreateBlocker | null> {
+    const before = sentHash();
+    const [admin, setup] = await Promise.all([
+        deps.denomAdmin(denom).catch(() => undefined),
+        loadTokenDaoSetup({denom, creator: wallet, sentHash: before}, deps).catch(() => undefined),
+    ]);
+    if (admin !== undefined && admin !== wallet) return 'not-admin';
+    if (admin === undefined || !setup) return 'unread';
+    const now = sentHash();
+    return setup.unfinished || setup.pendingHash || (now && now !== before) ? 'exists' : null;
 }
 
 /**

@@ -3,14 +3,15 @@
 import {useCallback, useState} from "react";
 import {Box, chakra} from "@chakra-ui/react";
 import {LuCheck} from "react-icons/lu";
-import {type Asset, clearPendingAt, type Dao, LEDGER_NOTE, tokenDaoTxKey, useSDKTx, useTokenHandOver} from "@bze/bze-ui-kit";
+import {type Asset, clearPendingAt, type Dao, LEDGER_NOTE, tokenDaoTxKey, truncateAddress, useSDKTx, useTokenHandOver} from "@bze/bze-ui-kit";
 
 import {tokenPagePath} from "@/hooks/useNavigation";
 import {setupStorage, useDaoReads, useReloadAfterProposalTx} from "@/hooks/token-site/useDaoReads";
 import {useReloadToken} from "@/hooks/token-site/useReloadToken";
 
 import {TsButton, TsFeaturedCard, TsNotice} from "../../kit";
-import {DaoRows, Muted, TextButton, TextLink} from "../bits";
+import {DaoRows, mono, Muted, TextButton, TextLink} from "../bits";
+import {CopyAddress} from "../copy-address";
 import {Panel, TxLink} from "../proposal/tx-panel";
 import {CreateHero, TwoSignatures} from "./parts";
 
@@ -46,6 +47,7 @@ function Attempt({denom, handOver: {state, checking, check, allowResubmit}}: { d
                     {state.note && <span>{state.note}</span>}
                     <TxLink denom={denom} hash={state.hash ?? undefined}/>
                     <TextButton disabled={checking} onClick={() => void check()}>{checking ? "Checking…" : "Check again"}</TextButton>
+                    {/* One click: a second one the first made pointless is refused, and costs no creation fee. */}
                     <TextButton textAlign="left" disabled={checking} onClick={allowResubmit}>I checked: it did not land, let me send it again</TextButton>
                 </Panel>
             );
@@ -93,7 +95,10 @@ export function HandOverPage({asset, wallet, dao, fee, onFinished}: HandOverPage
                     rows={[
                         {id: "token", label: "Token", value: ticker},
                         {id: "admin-now", label: "Admin now", value: "You"},
-                        {id: "new-admin", label: "New admin", value: dao.name},
+                        {
+                            id: "new-admin", label: "New admin", value: dao.name,
+                            sub: <><chakra.span title={dao.address} {...mono}>{truncateAddress(dao.address)}</chakra.span><CopyAddress address={dao.address}/></>,
+                        },
                     ]}
                 />
                 <TsButton minH="48px" disabled={phase !== "idle" && phase !== "failed"} onClick={() => void handOver.submit()}>{`Make it ${ticker}'s admin`}</TsButton>

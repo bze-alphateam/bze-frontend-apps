@@ -11,10 +11,12 @@ const options = (sources: DaoStakeSource[], electorate = {sr_ids: ["0012"], dr_d
     voterOptions({sources, params, electorate, denom: ALPHA, ticker: "ALPHA", prizeOf});
 
 describe("the voters of a new DAO", () => {
-    it("start with every source that locks long enough", () => {
-        expect(startingVoters(ALPHA, {sources: ofAlpha, params: PARAMS})).toMatchObject({electorate: {sr_ids: ["0012"], dr_denom: ALPHA}, hasSources: true, live: true});
+    it("start with every source that locks long enough and has stake", () => {
+        const start = (sources: DaoStakeSource[]) => startingVoters(ALPHA, {sources, params: PARAMS});
+        expect(start(ofAlpha)).toEqual({electorate: {sr_ids: [], dr_denom: ALPHA}, hasSources: true, live: true});
+        expect(start([ofAlpha[0], {...ofAlpha[1], staked: "1"}, ofAlpha[2]]).electorate).toEqual({sr_ids: ["0012"], dr_denom: ALPHA});
         expect(startingVoters(ALPHA, {sources: [ofAlpha[2]], params: PARAMS}).hasSources).toBe(false);
-        expect(startingVoters(ALPHA, {sources: [ofAlpha[1]], params: PARAMS})).toMatchObject({hasSources: true, live: false});
+        expect(startingVoters(ALPHA, {sources: [ofAlpha[1]], params: PARAMS})).toEqual({electorate: {sr_ids: [], dr_denom: ""}, hasSources: true, live: false});
     });
 
     it("are offered by what they are, the ones that can't vote last with why", () => {

@@ -4,7 +4,7 @@ import {render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {WalletState} from "@interchain-kit/core";
 import BigNumber from "bignumber.js";
-import {type Asset, type Dao, DEFAULT_DENOM_BRANDING, type TokenDao, type TokenDaoSetupDeps} from "@bze/bze-ui-kit";
+import {type Asset, type Dao, DEFAULT_DENOM_BRANDING, type TokenDao, type TokenDaoSetupDeps, truncateAddress} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
 import {ALPHA, ALPHA_ASSET, daoReads, daoWrapper, ROOT, STAKING, WALLET} from "@/test-support/dao";
@@ -57,10 +57,22 @@ vi.mock("../../activity/inner-site", async (importOriginal) => ({
     InnerSite: ({children}: { children: (asset: Asset) => ReactNode }) => <TokenSiteTheme kit={DEFAULT_DENOM_BRANDING}>{children(ALPHA_ASSET)}</TokenSiteTheme>,
 }));
 let tokenDao: TokenDao | undefined;
-vi.mock("@/hooks/token-site/useTokenDao", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/hooks/token-site/useTokenDao")>()),
-    useTokenDao: () => ({tokenDao, isLoading: false, reload: vi.fn()}),
-}));
+/** What a reload finds; the same as before when unset. */
+let tokenDaoNow: TokenDao | undefined;
+vi.mock("@/hooks/token-site/useTokenDao", async (importOriginal) => {
+    const {useState} = await import("react");
+    return {
+        ...(await importOriginal<typeof import("@/hooks/token-site/useTokenDao")>()),
+        useTokenDao: () => {
+            const [, draw] = useState(0);
+            const reload = async () => {
+                tokenDao = tokenDaoNow ?? tokenDao;
+                draw((n) => n + 1);
+            };
+            return {tokenDao, isLoading: false, reload};
+        },
+    };
+});
 const reloadToken = vi.fn(async () => {});
 vi.mock("@/hooks/token-site/useReloadToken", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/hooks/token-site/useReloadToken")>()),
@@ -85,6 +97,7 @@ const open = () => {
     // Read at call time: a transaction changes the answers.
     const setup: TokenDaoSetupDeps = {
         ...reads.setup,
+        denomAdmin: (denom) => (chain.denomAdmin ?? reads.setup.denomAdmin)(denom),
         getSources: () => (chain.getSources ?? reads.setup.getSources)(),
         getDao: (id) => (chain.getDao ?? reads.setup.getDao)(id),
         landing: (hash) => (chain.landing ?? reads.setup.landing)(hash),
@@ -92,6 +105,8 @@ const open = () => {
     };
     return render(<DaoPage/>, {wrapper: daoWrapper({...reads, setup})});
 };
+const CREATE_KEY = `bze-dao:token-dao:${ALPHA}:${WALLET}:create`;
+const remember = (kind?: string) => window.localStorage.setItem(CREATE_KEY, JSON.stringify({v: 1, hash: HASH, ...(kind ? {kind} : {})}));
 const landed: Partial<TokenDaoSetupDeps> = {landing: async () => "landed", events: async () => CREATED, getDao: async () => NEW};
 
 async function toReview(name = "Alpha Voters") {
@@ -107,6 +122,7 @@ async function toReview(name = "Alpha Voters") {
 beforeEach(() => {
     wallet = WALLET;
     tokenDao = {status: "none", reason: "not-a-dao", admin: WALLET};
+    tokenDaoNow = undefined;
     cannotPay = false;
     chain = {};
     window.localStorage.clear();
@@ -131,7 +147,8 @@ describe("creating a token's DAO", () => {
 
         expect(await heading("Whose stake votes?")).toHaveFocus();
         expect(screen.getByRole("checkbox", {name: /Holders pool/})).toBeChecked();
-        await user.click(await screen.findByRole("checkbox", {name: /Fixed-term program, pays BZE/}));
+        // Nobody stakes in it: it can be picked, but isn't to start with.
+        expect(await screen.findByRole("checkbox", {name: /Fixed-term program, pays BZE/})).not.toBeChecked();
         expect(screen.getByRole("checkbox", {name: /Unlocks in 3 days\. A DAO needs 5 or more\./})).toBeDisabled();
         expect(screen.getByText("12,500 ALPHA")).toBeInTheDocument();
         await press("Continue");
@@ -161,6 +178,9 @@ describe("creating a token's DAO", () => {
         await press("Continue");
         await user.click(await screen.findByRole("checkbox", {name: /Holders pool/}));
         await press("Continue");
+        expect(screen.getByRole("alert")).toHaveTextContent("Pick at least one.");
+        await user.click(screen.getByRole("checkbox", {name: /14 days to unlock/}));
+        await press("Continue");
         expect(screen.getByRole("alert")).toHaveTextContent("Nobody stakes in these yet. Pick one that has stake.");
         await user.click(screen.getByRole("checkbox", {name: /Holders pool/}));
         await press("Continue");
@@ -185,7 +205,10 @@ describe("creating a token's DAO", () => {
         open();
         await toReview();
         expect(screen.getByTestId("create-short")).toHaveTextContent("You need 50,000 BZEYou hold 8,200 BZE.");
-        expect(button("Create the DAO")).toBeDisabled();
+        expect(screen.queryByRole("button", {name: "Create the DAO"})).not.toBeInTheDocument();
+        await press("Back");
+        expect(await heading("How are decisions made?")).toBeInTheDocument();
+        expect(screen.queryByTestId("create-short")).not.toBeInTheDocument();
     });
 
     it("keeps the form after the wallet declined", async () => {
@@ -240,11 +263,117 @@ describe("creating a token's DAO", () => {
         await press("Create the DAO");
         await waitFor(() => expect(sign).toHaveBeenCalledTimes(2));
     });
+
+    it("says a refusal once, not on every visit", async () => {
+        remember();
+        chain = {landing: async () => "failed"};
+        const {unmount} = open();
+        expect(await screen.findByTestId("create-failed")).toHaveTextContent("The chain refused the transaction.");
+        await user.type(screen.getByRole("textbox", {name: "Name"}), "Alpha Voters");
+        await press("Continue");
+        await heading("Whose stake votes?");
+        expect(screen.queryByTestId("create-failed")).not.toBeInTheDocument();
+        unmount();
+
+        open();
+        await screen.findByRole("textbox", {name: "Name"});
+        expect(window.localStorage.getItem(CREATE_KEY)).toBeNull();
+        expect(screen.queryByTestId("create-failed")).not.toBeInTheDocument();
+    });
+
+    it("asks before an unconfirmed one is given up", async () => {
+        remember();
+        open();
+        const again = "I checked: it did not land, let me create it again";
+        await screen.findByTestId("create-unconfirmed");
+        await press(again);
+        const dialog = await screen.findByRole("dialog", {name: "Create it again?"});
+        expect(dialog).toHaveTextContent("If the first one landed, you pay the creation fee twice.");
+        await user.click(within(dialog).getByRole("button", {name: "Keep waiting"}));
+        expect(window.localStorage.getItem(CREATE_KEY)).not.toBeNull();
+        expect(screen.getByTestId("create-unconfirmed")).toBeInTheDocument();
+
+        await press(again);
+        await user.click(within(await screen.findByRole("dialog", {name: "Create it again?"})).getByRole("button", {name: "Create again"}));
+        expect(await screen.findByRole("textbox", {name: "Name"})).toBeInTheDocument();
+        expect(window.localStorage.getItem(CREATE_KEY)).toBeNull();
+    });
+
+    it("never offers a second one after the chain confirmed the first, also when the node lags behind", async () => {
+        sign.mockImplementation(async (_msgs, options) => {
+            options.onBroadcast?.(HASH);
+            options.onSuccess?.({height: 5, txhash: HASH, code: 0, events: CREATED});
+            return true;
+        });
+        const {unmount} = open();
+        await toReview();
+        await press("Create the DAO");
+        expect(await heading("The DAO was created")).toBeInTheDocument();
+        expect(screen.queryByRole("button", {name: /create it again/})).not.toBeInTheDocument();
+        unmount();
+
+        open();
+        expect(await heading("The DAO was created")).toBeInTheDocument();
+        chain = landed;
+        await press("Retry");
+        expect(await heading("Alpha Voters is created")).toBeInTheDocument();
+    });
+});
+
+describe("a form that was open for a while", () => {
+    it("signs nothing when another tab created the DAO", async () => {
+        open();
+        await toReview();
+        remember();
+        chain = landed;
+        await press("Create the DAO");
+        expect(await heading("Alpha Voters is created")).toBeInTheDocument();
+        expect(sign).not.toHaveBeenCalled();
+    });
+
+    it("signs nothing while another tab's transaction is on its way", async () => {
+        open();
+        await toReview();
+        remember();
+        await press("Create the DAO");
+        expect(await screen.findByTestId("create-unconfirmed")).toBeInTheDocument();
+        expect(sign).not.toHaveBeenCalled();
+    });
+
+    it("never offers a second one when another tab saw the first confirmed", async () => {
+        open();
+        await toReview();
+        remember("confirmed");
+        await press("Create the DAO");
+        expect(await heading("The DAO was created")).toBeInTheDocument();
+        expect(screen.queryByRole("button", {name: /create it again/})).not.toBeInTheDocument();
+        expect(sign).not.toHaveBeenCalled();
+    });
+
+    it("signs nothing when the token has another admin by now", async () => {
+        open();
+        await toReview();
+        chain = {denomAdmin: async () => "bze1someone"};
+        tokenDaoNow = {status: "none", reason: "not-a-dao", admin: "bze1someone"};
+        await press("Create the DAO");
+        expect(await heading("Only ALPHA's admin can do this")).toBeInTheDocument();
+        expect(sign).not.toHaveBeenCalled();
+    });
+
+    it("signs nothing when that can't be told, and keeps the form", async () => {
+        open();
+        await toReview();
+        chain = {denomAdmin: async () => undefined};
+        await press("Create the DAO");
+        expect(await screen.findByTestId("create-failed")).toHaveTextContent("The DAO could not be checked. Try again in a moment.");
+        expect(sign).not.toHaveBeenCalled();
+        await waitFor(() => expect(button("Create the DAO")).toBeEnabled());
+    });
 });
 
 describe("making the new DAO the token's admin", () => {
     beforeEach(() => {
-        window.localStorage.setItem(`bze-dao:token-dao:${ALPHA}:${WALLET}:create`, JSON.stringify({v: 1, hash: HASH}));
+        remember();
         chain = landed;
     });
 
@@ -257,7 +386,8 @@ describe("making the new DAO the token's admin", () => {
         open();
         expect(await heading("One more step")).toBeInTheDocument();
         expect(screen.getByText("You stop being ALPHA's admin. From then on its stakers decide, by vote. You can't undo this.")).toBeInTheDocument();
-        expect(screen.getByTestId("dao-row-new-admin")).toHaveTextContent("Alpha Voters");
+        expect(screen.getByTestId("dao-row-new-admin")).toHaveTextContent(`Alpha Voters${truncateAddress(NEW.address)}`);
+        expect(button("Copy the DAO address")).toBeInTheDocument();
         expect(screen.getByRole("link", {name: "Later"})).toBeInTheDocument();
         await press("Make it ALPHA's admin");
 
@@ -292,6 +422,8 @@ describe("making the new DAO the token's admin", () => {
         const panel = await screen.findByTestId("hand-over-unconfirmed");
         expect(within(panel).getByRole("link", {name: "See the transaction"})).toBeInTheDocument();
         expect(button("Make it ALPHA's admin")).toBeDisabled();
+        await press("I checked: it did not land, let me send it again");
+        expect(button("Make it ALPHA's admin")).toBeEnabled();
     });
 });
 
