@@ -11,10 +11,11 @@ import {
 
 import {useCoinFormat} from "@/hooks/token-site/useCoinFormat";
 import {useConnectedWallet} from "@/hooks/token-site/useConnectedWallet";
-import {useDaoReads, useReloadAfterProposalTx} from "@/hooks/token-site/useDaoReads";
+import {useDaoReads, useProgramPrizes, useReloadAfterProposalTx} from "@/hooks/token-site/useDaoReads";
 import {useProposalActions} from "@/hooks/token-site/useProposalActions";
+import {useReloadToken} from "@/hooks/token-site/useReloadToken";
 import {tokenDaoPath, tokenSectionPath} from "@/lib/token-activity/routes";
-import {type ActionContext, allActionWords, effectLine, nextStep, weightText} from "@/lib/token-site/dao-proposal";
+import {type ActionContext, allActionWords, effectOf, nextStep, programIdsOf, weightText} from "@/lib/token-site/dao-proposal";
 
 import {InnerHero} from "../../activity/inner-site";
 import {Shimmer} from "../../activity/parts";
@@ -35,7 +36,7 @@ const titleStyle = {
     m: "0", fontSize: {base: "28px", md: "36px"}, lineHeight: "1.1", fontWeight: 800, letterSpacing: "-0.02em", overflowWrap: "anywhere",
 } as const;
 
-const backTo = ({asset, view: {dao}, parent}: DaoPageModel) => ({
+const backTo = ({asset, view: {dao}, parent, left}: DaoPageModel) => left?.back ?? ({
     href: tokenDaoPath(asset.denom, {dao: parent && dao.id, tab: "proposals"}),
     label: `${dao.name} · proposals`,
 });
@@ -96,9 +97,10 @@ interface ProposalContentProps {
     model: DaoPageModel;
     data: ProposalPageData;
     page: ReturnType<typeof useProposalPage>;
+    onLanded: () => void;
 }
 
-function ProposalContent({model, data, page: {reload, refresh, version, polls, peek}}: ProposalContentProps) {
+function ProposalContent({model, data, onLanded, page: {reload, refresh, version, polls, peek}}: ProposalContentProps) {
     const {asset, view: {dao}} = model;
     const {model: proposal, weightDenom} = data;
     const {id, status, msgs} = proposal;
@@ -108,6 +110,7 @@ function ProposalContent({model, data, page: {reload, refresh, version, polls, p
     const {getAsset} = useAssets();
     const {wallet, connect} = useConnectedWallet();
     const reloadDaos = useReloadAfterProposalTx(asset.denom);
+    const reloadToken = useReloadToken(asset.denom);
     const closedAt = useCloseTime(deps.closeTimes, proposal);
     const params = data.params.ok ? data.params.value : null;
 
@@ -131,12 +134,17 @@ function ProposalContent({model, data, page: {reload, refresh, version, polls, p
     // The DAOs the actions name by number.
     const otherIds = daoIdsOf(actions).filter((daoId) => daoId !== dao.id);
     const refs = useAsync(otherIds.length > 0 ? `${id}:${otherIds.join(",")}` : null, () => loadDaoRefs(deps, otherIds));
+    const prizeOf = useProgramPrizes(programIdsOf(actions));
     const context: ActionContext = {
         formatCoin: coins.format,
         nameOf: (address) => (address === dao.address ? dao.name : undefined),
         daoOf: (daoId) => (daoId === dao.id ? dao : refs.data?.[daoId]),
         daoId: dao.id,
         siteDenom: asset.denom,
+        prizeOf: (rewardId) => {
+            const prize = prizeOf(rewardId);
+            return prize && coins.ticker(prize);
+        },
         // Only while it votes: later the supply may already hold the mint.
         tokenFacts: (denom): TokenFacts | undefined => {
             const token = status === "VOTING" ? getAsset(denom) : undefined;
@@ -155,12 +163,20 @@ function ProposalContent({model, data, page: {reload, refresh, version, polls, p
     const staleText = stale && staleId !== undefined ? staleRetryText(context.daoOf(staleId)?.name ?? "the DAO", stale) : undefined;
 
     const proposalActions = useProposalActions({
-        deps,
+        deps: {
+            ...deps,
+            // After a transaction on a proposal that changes a token: the site shows that token.
+            tokensChanged: () => {
+                deps.tokensChanged?.();
+                void reloadToken();
+            },
+        },
         data,
         wallet: wallet ?? null,
         nowMs,
         mine,
         refresh: async () => {
+            onLanded();
             const result = await refresh();
             void reloadDaos();
             return result;
@@ -227,6 +243,7 @@ function ProposalContent({model, data, page: {reload, refresh, version, polls, p
     return (
         <>
             <ProposalHero model={model} data={data} nowMs={nowMs}/>
+            {model.left && <TsNotice mb="16px" role="status" data-testid="dao-left">{model.left.text}</TsNotice>}
             {data.scanFailed && (
                 <TsNotice mb="16px" data-testid="scan-retry">
                     <Flex wrap="wrap" align="center" justify="space-between" gap="4px 16px">
@@ -267,7 +284,7 @@ function ProposalContent({model, data, page: {reload, refresh, version, polls, p
                 weights={weights}
                 mine={mine}
                 step={step}
-                effect={effectLine(actions, context)}
+                effect={effectOf(actions, context)}
                 warnings={warnings}
                 formatCoin={coins.format}
             />
@@ -275,8 +292,15 @@ function ProposalContent({model, data, page: {reload, refresh, version, polls, p
     );
 }
 
+interface ProposalViewProps {
+    model: DaoPageModel;
+    id: string;
+    /** Called when a transaction on the proposal may have landed, before anything is read again. */
+    onLanded: () => void;
+}
+
 /** One proposal of the DAO on the page: what it does, how the vote stands and what the wallet can do about it. */
-export function ProposalView({model, id}: { model: DaoPageModel; id: string }) {
+export function ProposalView({model, id, onLanded}: ProposalViewProps) {
     const {proposals: deps} = useDaoReads();
     const page = useProposalPage(deps, id);
     const {load, data, reload} = page;
@@ -294,5 +318,5 @@ export function ProposalView({model, id}: { model: DaoPageModel; id: string }) {
     if (!data) return <Message model={model} title={`Proposal #${id}`}><Unread what="this proposal" onRetry={reload}/></Message>;
     // The number is the chain's, not the DAO's: another DAO's proposal has no page on this site.
     if (data.model.daoId !== model.view.dao.id) return <NotThisDaosProposal model={model}/>;
-    return <ProposalContent model={model} data={data} page={page}/>;
+    return <ProposalContent model={model} data={data} page={page} onLanded={onLanded}/>;
 }

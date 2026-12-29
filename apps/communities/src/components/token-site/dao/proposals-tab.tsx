@@ -13,7 +13,6 @@ import {
     PROPOSALS_PAGE,
     rowNeedsCloseTime,
     rowStatus,
-    rowWhen,
     segmentCounts,
     truncateAddress,
     useAsync,
@@ -24,7 +23,7 @@ import {
 import {useDaoReads} from "@/hooks/token-site/useDaoReads";
 import {useProposalsUrl} from "@/hooks/token-site/useProposalsUrl";
 import {tokenDaoPath} from "@/lib/token-activity/routes";
-import {shareLine} from "@/lib/token-site/dao";
+import {closedOrEnds, shareLine} from "@/lib/token-site/dao";
 
 import {Shimmer} from "../activity/parts";
 import {TsCard, TsLink, TsNotice, TsTable, ts, tsMix} from "../kit";
@@ -61,7 +60,7 @@ function ProposalTable({rows, nowMs, hrefOf, closed, nameOf}: RowsProps) {
                 <tbody>
                     {rows.map((row) => (
                         <chakra.tr key={row.id} data-testid="proposal-row" bg={isActiveRow(row) ? tsMix(ts.pri, 6, "transparent") : undefined}>
-                            <chakra.td color={ts.muted}>{row.id}</chakra.td>
+                            <chakra.td color={ts.muted}>{`#${row.id}`}</chakra.td>
                             <td>
                                 <TsLink href={hrefOf(row)} display="block" color={ts.fg} fontSize="15px" fontWeight={700} textDecoration="none" overflowWrap="anywhere" _hover={{opacity: 0.85}}>
                                     {row.title}
@@ -70,7 +69,7 @@ function ProposalTable({rows, nowMs, hrefOf, closed, nameOf}: RowsProps) {
                             </td>
                             <td><Flex gap="6px" wrap="wrap"><StatusPills status={rowStatus(row, nowMs)} expedited={row.expedited}/></Flex></td>
                             <chakra.td whiteSpace="nowrap">{shareLine(row.tally)}</chakra.td>
-                            <chakra.td color={ts.muted}>{rowWhen(row, nowMs, closed)}</chakra.td>
+                            <chakra.td color={ts.muted}>{closedOrEnds(row, nowMs, closed) || "—"}</chakra.td>
                         </chakra.tr>
                     ))}
                 </tbody>
@@ -91,7 +90,7 @@ function ProposalCards({rows, nowMs, hrefOf, closed}: RowsProps) {
                             <StatusPills status={rowStatus(row, nowMs)} expedited={row.expedited}/>
                         </Flex>
                         <chakra.strong fontSize="16px" lineHeight="1.35" overflowWrap="anywhere">{row.title}</chakra.strong>
-                        <Muted>{`${shareLine(row.tally)} · ${rowWhen(row, nowMs, closed)}`}</Muted>
+                        <Muted>{[shareLine(row.tally), closedOrEnds(row, nowMs, closed)].filter(Boolean).join(" · ")}</Muted>
                     </TsCard>
                 </TsLink>
             ))}

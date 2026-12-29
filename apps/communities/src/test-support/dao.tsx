@@ -56,7 +56,7 @@ export const activityRow = (over: Partial<ScanActivity> = {}): ScanActivity => (
 const isoOf = (unixSeconds: string): string => new Date(Number(unixSeconds) * 1000).toISOString();
 
 /** A proposal as BZE Scan lists it. */
-export const scanRow = (item: DaoProposal) => ({
+const scanRow = (item: DaoProposal) => ({
     id: Number(item.id), dao_id: Number(item.dao_id), title: item.title, status: item.status.toLowerCase(), proposer: item.proposer, proposer_label: null,
     expedited: item.expedited, submit_time: isoOf(item.submit_time), voting_end: isoOf(item.voting_end), yes: item.yes, no: item.no, abstain: item.abstain,
     denominator: item.pinned_denominator, settled_height: null, message_types: [],
@@ -158,6 +158,7 @@ export function daoReads(over: Partial<DaoWorld> = {}): DaoReads {
         },
         ballot,
         stakingRewardDenom: async () => ALPHA,
+        programPrizes: async () => new Map([["0012", "ubze"]]),
         ...reads,
     };
 }

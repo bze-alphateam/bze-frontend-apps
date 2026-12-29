@@ -91,7 +91,7 @@ function answerWithDaos(network: MockNetwork) {
         });
     }
     const scan = (path: string, body: unknown, query: Record<string, string> = {}) => network.use("scan", {path: `/api/scan/${path}`, query, status: 200, body});
-    for (const {id} of [council, ...subDaos] as { id: string }[]) {
+    for (const {id} of [council, ...subDaos] as (typeof council & { id: string })[]) {
         const isCouncil = id === "7";
         scan(`daos/${id}`, {id: Number(id), proposals_open: isCouncil ? 1 : 0, proposals_total: isCouncil ? 5 : 0});
     }
@@ -185,6 +185,7 @@ test("the Proposals tab lists the proposals and keeps its filter in the address"
     await tab.click();
 
     const list = page.getByRole("region", {name: "Proposals"});
+    await expect(list.getByTestId("proposal-row")).toContainText("#20");
     await expect(list.getByTestId("proposal-row")).toContainText("Pay for the server");
     await expect(list.getByRole("button", {name: "All 5"})).toHaveAttribute("aria-pressed", "true");
     await list.getByRole("button", {name: "Cancelled 0"}).click();

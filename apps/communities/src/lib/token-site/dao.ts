@@ -14,7 +14,9 @@ import {
     plural,
     type ProposalRow,
     rowFromChain,
+    rowNeedsCloseTime,
     rowStatus,
+    rowWhen,
     type ScanActivity,
     type StakeSource,
     type TreasuryView,
@@ -23,8 +25,6 @@ import {
     whenLine,
     yesShare,
 } from "@bze/bze-ui-kit";
-
-import {programName} from "@/lib/token-activity/stake-exits";
 
 // The words and small models of the token site's DAO section and DAO page, on top of ui-kit's
 // shared DAO logic.
@@ -106,6 +106,17 @@ export function proposalLine(row: ProposalRow, type: DaoType, nowMs: number): st
 export const shareLine = (tally: ProposalRow["tally"]): string =>
     tally ? `${oneDecimal(yesShare(tally))} · ${oneDecimal(turnoutShare(tally))}` : "—";
 
+/**
+ * The list's When: "Ends in 14 hours" while it votes, then only the day it closed ("2 Dec 2026"). `closed` are the
+ * close times read for the rows on screen. Empty while the day isn't known: the planned end is never shown for it.
+ */
+export function closedOrEnds(row: ProposalRow, nowMs: number, closed: Record<string, string> | "loading"): string {
+    if (row.status === "VOTING") return rowWhen(row, nowMs, closed);
+    if (closed === "loading") return rowNeedsCloseTime(row) ? "" : formatDay(row.votingEnd);
+    if (closed[row.id]) return formatDay(closed[row.id]);
+    return row.status !== "CANCELLED" && endOf(row) <= nowMs ? formatDay(row.votingEnd) : "";
+}
+
 /** What the wallet did, or can do, on an open proposal. `unknown`: not read, so nothing is said. */
 export type MyVoteOn =
     | { kind: "voted" | "not-voted" | "cannot"; text: string }
@@ -138,12 +149,16 @@ export function treasuryText({rows, total}: Pick<TreasuryView, "rows" | "total">
     return rows.length === 1 ? `${rows[0].amount} ${rows[0].ticker}` : `${rows.length} tokens`;
 }
 
-/** A voting source as the token site's Stake section names it. */
-export function sourceTitle(source: StakeSource): string {
-    if (source.kind === "dr") return "Holders pool";
-    const name = programName(source.id);
-    return name[0].toUpperCase() + name.slice(1);
+/** A reward program by what it pays, "Fixed-term program (BZE)"; by its number while that isn't known. */
+export function programTitle(rewardId: string, prizeTicker?: string): string {
+    if (prizeTicker) return `Fixed-term program (${prizeTicker})`;
+    const n = Number(rewardId);
+    return `Fixed-term program #${Number.isSafeInteger(n) ? n : rewardId}`;
 }
+
+/** A voting source as the token site's Stake section names it. */
+export const sourceTitle = (source: StakeSource, prizeTicker?: string): string =>
+    source.kind === "dr" ? "Holders pool" : programTitle(source.id, prizeTicker);
 
 export const unlockText = ({lockDays}: Pick<StakeSource, "lockDays">): string => `${lockDays} ${plural(lockDays, "day", "days")} to unlock`;
 

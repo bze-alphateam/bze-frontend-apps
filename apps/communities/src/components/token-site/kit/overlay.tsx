@@ -74,7 +74,16 @@ function OverlayLayer({open, onClose, title, subtitle, icon, children, placement
         };
         document.addEventListener("keydown", onKey);
 
+        // The focused element can leave with a part of the content, which drops the focus on the page's body: back
+        // into the layer then. A focus somewhere else (a wallet's own window) is left alone.
+        const lostFocus = new MutationObserver(() => {
+            const active = document.activeElement;
+            if (!active || active === document.body) panel.current?.focus();
+        });
+        if (panel.current) lostFocus.observe(panel.current, {childList: true, subtree: true});
+
         return () => {
+            lostFocus.disconnect();
             document.removeEventListener("keydown", onKey);
             // Back to whatever opened the layer, as long as it is still on the page.
             if (opener?.isConnected) opener.focus();

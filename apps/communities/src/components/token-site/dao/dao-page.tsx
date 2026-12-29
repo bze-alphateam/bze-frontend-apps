@@ -1,6 +1,6 @@
 'use client';
 
-import React, {Suspense} from "react";
+import React, {Suspense, useState} from "react";
 import {useSearchParams} from "next/navigation";
 import {chakra, Flex} from "@chakra-ui/react";
 import {type Asset, type Dao, DEFAULT_DENOM_BRANDING, parseDaoId, truncateAddress} from "@bze/bze-ui-kit";
@@ -122,9 +122,14 @@ interface DaoContentProps {
     tab: DaoTab;
     /** The proposal asked for, as the address has it; null for the DAO itself. */
     proposal: string | null;
+    /** A transaction was sent from this proposal's page: it stays on screen whatever that did to the DAOs. */
+    kept: boolean;
+    /** `root` was the token's DAO and no longer is. */
+    rootLeft: boolean;
+    onLanded: () => void;
 }
 
-function DaoContent({asset, root, id, tab, proposal}: DaoContentProps) {
+function DaoContent({asset, root, id, tab, proposal, kept, rootLeft, onLanded}: DaoContentProps) {
     const isRoot = id === root.id;
     const {directSubDaos} = useDaoReads();
     const {view, isError, reload} = useDaoView(id);
@@ -147,18 +152,25 @@ function DaoContent({asset, root, id, tab, proposal}: DaoContentProps) {
     const {dao, controller, knownDaos} = view;
     // Only the DAOs below the token's own belong to its site.
     let above: string[] = [root.address];
+    let left: DaoPageModel["left"];
     if (!isRoot) {
-        if (!controller.ok || !controller.value) return unread;
-        const lineage = lineageTo(controller.value.path, root.address);
-        if (!lineage) return notFound;
-        above = lineage;
+        const read = controller.ok ? controller.value : null;
+        if (!read && !kept) return unread;
+        const lineage = read && lineageTo(read.path, root.address);
+        if (read && !lineage) {
+            if (!kept) return notFound;
+            left = {text: `${dao.name} is no longer one of ${asset.ticker}'s DAOs.`, back: rootPage};
+        }
+        above = lineage ?? above;
     }
+    if (rootLeft) left = {text: `${root.name} is no longer ${asset.ticker}'s DAO.`, back: {href: tokenPagePath(asset.denom), label: asset.name}};
 
     const parentId = dao.admin === root.address ? undefined : knownDaos.get(dao.admin)?.id;
     const parentName = dao.admin === root.address ? root.name : knownDaos.get(dao.admin)?.name;
     const model: DaoPageModel = {
         asset,
         view,
+        left,
         reload,
         parent: isRoot ? undefined : {
             name: parentName ?? truncateAddress(dao.admin),
@@ -168,7 +180,7 @@ function DaoContent({asset, root, id, tab, proposal}: DaoContentProps) {
     };
     if (proposal !== null) {
         const proposalId = parseDaoId(proposal);
-        return proposalId ? <ProposalView key={proposalId} model={model} id={proposalId}/> : <NotThisDaosProposal model={model}/>;
+        return proposalId ? <ProposalView key={proposalId} model={model} id={proposalId} onLanded={onLanded}/> : <NotThisDaosProposal model={model}/>;
     }
 
     // Two DAOs can administer each other: the ones above this one are not listed below it again.
@@ -191,23 +203,44 @@ function DaoLoader({asset}: { asset: Asset }) {
     const params = useSearchParams();
     const {tokenDao, reload} = useTokenDao(asset.denom);
     const back = {href: tokenPagePath(asset.denom), label: asset.name};
+    // The address a transaction was sent from, with the token's DAO as it was then: settling a proposal can take
+    // the DAO away from the token, and must not take its own page off the screen.
+    const [landed, setLanded] = useState<{ address: string; root: Dao } | null>(null);
+    const address = params.toString();
+    const kept = landed?.address === address ? landed : null;
+    const own = tokenDao?.status === "qualifies" && (!kept || tokenDao.dao.id === kept.root.id) ? tokenDao.dao : undefined;
+    const root = own ?? kept?.root;
 
-    if (!tokenDao) return <PageSkeleton/>;
-    if (tokenDao.status === "unknown") {
-        return (
-            <DaoMessage back={back} title={`${asset.ticker}'s DAO`}>
-                <Unread what={`${asset.ticker}'s DAO`} onRetry={() => void reload()}/>
-            </DaoMessage>
-        );
+    if (!root) {
+        if (!tokenDao) return <PageSkeleton/>;
+        if (tokenDao.status === "unknown") {
+            return (
+                <DaoMessage back={back} title={`${asset.ticker}'s DAO`}>
+                    <Unread what={`${asset.ticker}'s DAO`} onRetry={() => void reload()}/>
+                </DaoMessage>
+            );
+        }
+        return <DaoMessage back={back} title={`${asset.ticker} has no DAO`}/>;
     }
-    if (tokenDao.status !== "qualifies") return <DaoMessage back={back} title={`${asset.ticker} has no DAO`}/>;
 
     const asked = params.get("dao");
-    const id = asked ? parseDaoId(asked) : tokenDao.dao.id;
+    const id = asked ? parseDaoId(asked) : root.id;
     if (!id) {
-        return <DaoMessage back={{href: tokenDaoPath(asset.denom), label: tokenDao.dao.name}} title={`This is not one of ${asset.ticker}'s DAOs`}/>;
+        return <DaoMessage back={{href: tokenDaoPath(asset.denom), label: root.name}} title={`This is not one of ${asset.ticker}'s DAOs`}/>;
     }
-    return <DaoContent key={id} asset={asset} root={tokenDao.dao} id={id} tab={parseDaoTab(params.get("tab"))} proposal={params.get("proposal")}/>;
+    return (
+        <DaoContent
+            key={id}
+            asset={asset}
+            root={root}
+            id={id}
+            tab={parseDaoTab(params.get("tab"))}
+            proposal={params.get("proposal")}
+            kept={kept !== null}
+            rootLeft={!own && tokenDao !== undefined && tokenDao.status !== "unknown"}
+            onLanded={() => setLanded({address, root})}
+        />
+    );
 }
 
 function DaoPageContent() {

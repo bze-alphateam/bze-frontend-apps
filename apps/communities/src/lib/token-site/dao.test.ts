@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest";
 import type {Dao, DaoVotingPowerResponse, ProposalRow} from "@bze/bze-ui-kit";
 
 import {
-    activityWords, featuredRow, hasNoVoters, lineageTo, myVoteOn, openRows, parseDaoTab, powerShare, proposalLine, shareLine, sourceTitle, treasuryText, votersText,
+    activityWords, closedOrEnds, featuredRow, hasNoVoters, lineageTo, myVoteOn, openRows, parseDaoTab, powerShare, proposalLine, shareLine, sourceTitle, treasuryText, votersText,
 } from "./dao";
 import {proposal} from "@/test-support/dao";
 
@@ -13,6 +13,24 @@ const row = (over: Partial<ProposalRow> = {}): ProposalRow => ({
     tally: {denominator: "12500", yes: "5000", no: "1000", abstain: "0"} as ProposalRow["tally"], ...over,
 });
 const voters = (over: object) => ({type: "DAO_TYPE_STAKE", members: [], electorate: {sr_ids: [], dr_denom: ""}, ...over}) as unknown as Dao;
+
+describe("closedOrEnds", () => {
+    const closed = (over: Partial<ProposalRow>, times: Record<string, string> | "loading" = {}) => closedOrEnds(row({votingEnd: "2026-12-02T10:00:00Z", ...over}), NOW, times);
+
+    it("tells when a vote ends, and only the day once it is over", () => {
+        expect(closed({votingEnd: "2026-12-30T00:30:00Z"})).toBe("Ends in 14 hours");
+        expect(closed({status: "EXECUTED"})).toBe("2 Dec 2026");
+        expect(closed({status: "REJECTED"}, "loading")).toBe("2 Dec 2026");
+        expect(closed({status: "EXECUTED", expedited: true}, {20: "2026-12-01T10:00:00Z"})).toBe("1 Dec 2026");
+        expect(closed({status: "CANCELLED"}, {20: "2026-11-20T10:00:00Z"})).toBe("20 Nov 2026");
+    });
+
+    it("never shows a planned end as the day it closed", () => {
+        expect(closed({status: "CANCELLED"}, "loading")).toBe("");
+        expect(closed({status: "CANCELLED"})).toBe("");
+        expect(closed({status: "EXECUTED", votingEnd: "2026-12-30T00:00:00Z"})).toBe("");
+    });
+});
 
 describe("parseDaoTab", () => {
     it.each([["proposals", "proposals"], ["treasury", "treasury"], ["subdaos", "subdaos"], ["nope", "overview"], [null, "overview"]])("reads %s as %s", (value, tab) => {
@@ -115,9 +133,10 @@ describe("the words of the numbers", () => {
         expect(powerShare(part, whole)).toBe(share);
     });
 
-    it("names the voting sources as the Stake section does", () => {
+    it("names the voting sources as the Stake section does, a program by what it pays", () => {
         expect(sourceTitle({kind: "dr", stakingDenom: "a", lockDays: 7, staked: "1", own: "0"})).toBe("Holders pool");
-        expect(sourceTitle({kind: "sr", id: "0007", stakingDenom: "a", lockDays: 7, staked: "1", own: "0"})).toBe("Reward program #7");
+        expect(sourceTitle({kind: "sr", id: "0007", stakingDenom: "a", lockDays: 7, staked: "1", own: "0"})).toBe("Fixed-term program #7");
+        expect(sourceTitle({kind: "sr", id: "0007", stakingDenom: "a", lockDays: 7, staked: "1", own: "0"}, "BZE")).toBe("Fixed-term program (BZE)");
     });
 
     it("says what moved and who was on the other side", () => {

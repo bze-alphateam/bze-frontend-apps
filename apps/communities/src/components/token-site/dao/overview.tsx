@@ -19,7 +19,7 @@ import {
 
 import {useCoinFormat} from "@/hooks/token-site/useCoinFormat";
 import {useConnectedWallet} from "@/hooks/token-site/useConnectedWallet";
-import {useMyDaoPower, useSubDaoCounts, useVoterDenoms} from "@/hooks/token-site/useDaoReads";
+import {useMyDaoPower, useProgramPrizes, useSubDaoCounts, useVoterDenoms} from "@/hooks/token-site/useDaoReads";
 import {tokenDaoPath, tokenHolderPath, tokenSectionPath} from "@/lib/token-activity/routes";
 import {hasNoVoters, isPositive, myVoteOn, openRows, powerShare, sourceTitle, unlockText, votersText} from "@/lib/token-site/dao";
 
@@ -151,6 +151,7 @@ function VotersCard({model, wallet}: { model: DaoPageModel; wallet: string | und
     const coins = useCoinFormat();
     const [showAll, setShowAll] = useState(false);
     const {asset, view: {dao, sources}, reload} = model;
+    const prizeOf = useProgramPrizes(sources.ok ? sources.value.flatMap((source) => (source.kind === "sr" ? [source.id] : [])) : []);
 
     if (dao.type === "DAO_TYPE_STATIC_LIST") {
         const {shown, hidden} = memberPreview(dao.members, showAll);
@@ -172,12 +173,15 @@ function VotersCard({model, wallet}: { model: DaoPageModel; wallet: string | und
     const denom = stakingDenomFor(sources.value, []);
     return (
         <DaoCard title="Who votes" aside={denom && <strong>{coins.format({denom, amount: totalVotingPower(sources.value)})}</strong>}>
-            <DaoRows rows={sources.value.map((source) => ({
-                id: source.kind === "sr" ? `sr-${source.id}` : "dr",
-                label: sourceTitle(source),
-                value: coins.format({denom: source.stakingDenom, amount: source.staked}),
-                sub: unlockText(source),
-            }))}/>
+            <DaoRows rows={sources.value.map((source) => {
+                const prize = source.kind === "sr" ? prizeOf(source.id) : undefined;
+                return {
+                    id: source.kind === "sr" ? `sr-${source.id}` : "dr",
+                    label: sourceTitle(source, prize && coins.ticker(prize)),
+                    value: coins.format({denom: source.stakingDenom, amount: source.staked}),
+                    sub: unlockText(source),
+                };
+            })}/>
         </DaoCard>
     );
 }

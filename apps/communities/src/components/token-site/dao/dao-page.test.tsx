@@ -172,10 +172,12 @@ describe("the Proposals tab", () => {
         const rows = await screen.findAllByTestId("proposal-row");
 
         expect(rows).toHaveLength(2);
-        expect(rows[0]).toHaveTextContent("20Sell some ALPHA");
+        expect(rows[0]).toHaveTextContent("#20Sell some ALPHA");
         expect(rows[0]).toHaveTextContent("VotingExpedited83.3% · 48%");
         expect(within(rows[0]).getByRole("link")).toHaveAttribute("href", path({proposal: "20"}));
-        expect(rows[1]).toHaveTextContent("Passed · executed");
+        expect(rows[1]).toHaveTextContent(/Passed · executed83\.3% · 48%20 Dec 2026$/);
+        expect(screen.getAllByTestId("proposal-card")[1]).toHaveTextContent(/· 20 Dec 2026$/);
+        expect(screen.getByText("2 proposals")).toBeInTheDocument();
         expect(screen.getAllByTestId("proposal-card").map((link) => link.getAttribute("href"))).toEqual([path({proposal: "20"}), path({proposal: "19"})]);
     });
 
@@ -185,7 +187,11 @@ describe("the Proposals tab", () => {
 
         expect(await screen.findByText("No proposals with this status")).toBeInTheDocument();
         expect(listForDao).toHaveBeenCalledWith(ROOT.id, {statuses: ["rejected"], page: 1, limit: 20});
-        await userEvent.click(screen.getByRole("button", {name: "Active 1"}));
+        // The buttons are the desktop's, and the test has no width: they count as hidden behind the phone's select.
+        await userEvent.click(screen.getByRole("button", {name: "Active 1", hidden: true}));
+        expect(router.replace).toHaveBeenCalledWith(path({tab: "proposals", status: "active"}), {scroll: false});
+        router.replace.mockReset();
+        await userEvent.selectOptions(screen.getByRole("combobox", {name: "Status"}), "active");
         expect(router.replace).toHaveBeenCalledWith(path({tab: "proposals", status: "active"}), {scroll: false});
     });
 

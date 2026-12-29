@@ -1,4 +1,5 @@
 import {
+    DAO_RULE_NAMES,
     type DaoCoin,
     type DaoType,
     type DenomBranding,
@@ -28,9 +29,7 @@ import {
     type VoteChoice,
 } from "@bze/bze-ui-kit";
 
-import {programName} from "@/lib/token-activity/stake-exits";
-
-import {oneDecimal} from "./dao";
+import {oneDecimal, programTitle} from "./dao";
 
 // The words of a proposal's page on the token site, on top of ui-kit's shared proposal logic.
 
@@ -43,15 +42,23 @@ export const actionsCount = (n: number): string => `${n} ${plural(n, "action", "
 
 // Private-use characters: they stand in a text for "an account starts / ends here", so it can be drawn as a link.
 const MARK = "\uE000";
-const MARKED = new RegExp(`${MARK}([0-9a-z]+)${MARK}`);
+const MARKED = new RegExp(`${MARK}([^${MARK}]*)${MARK}`);
+const LINKABLE = /^[0-9a-z]+$/;
 
-const account = (address: string): string => `${MARK}${address}${MARK}`;
+const withoutMarks = (text: string): string => text.split(MARK).join("");
+
+/** `address` comes from a message anyone can write: it may be empty or no address at all. */
+const account = (address: string): string => (address ? `${MARK}${withoutMarks(address)}${MARK}` : "nobody");
 
 export type TextPart = string | { address: string };
 
-/** A text of this file, cut at the accounts it names. */
+/** A text of this file, cut at the accounts it names; what can't be linked stays text. No mark is ever left in it. */
 export const textParts = (text: string): TextPart[] =>
-    text.split(MARKED).flatMap((part, i): TextPart[] => (i % 2 === 1 ? [{address: part}] : part ? [part] : []));
+    text.split(MARKED).flatMap((part, i): TextPart[] => {
+        if (i % 2 === 1 && LINKABLE.test(part)) return [{address: part}];
+        const plain = withoutMarks(part);
+        return plain ? [plain] : [];
+    });
 
 /** The same text for where no link can go (a title attribute): its accounts shortened. */
 export const plainText = (text: string): string =>
@@ -75,6 +82,8 @@ export interface ActionContext {
     siteDenom: string;
     /** A token as it is now, for a mint's supply before and after; only while the proposal votes. */
     tokenFacts?: (denom: string) => TokenFacts | undefined;
+    /** The ticker a reward program pays, once known. */
+    prizeOf?: (rewardId: string) => string | undefined;
 }
 
 export interface ActionWords {
@@ -95,6 +104,27 @@ const daoLabel = (daoId: string, {daoOf, nameOf}: ActionContext): string => {
     const ref = daoOf(daoId);
     return ref?.name ?? (ref?.address ? nameOf(ref.address) ?? account(ref.address) : `DAO ${daoId}`);
 };
+
+/** The rules a proposal changes, named as the site's Rules card names them. */
+const RULE_LABELS: Record<string, string> = {
+    min_quorum: DAO_RULE_NAMES.turnout,
+    threshold: DAO_RULE_NAMES.yes,
+    voting_period: DAO_RULE_NAMES.votingTime,
+    allow_expedite: "Expedited",
+    expedited_period: DAO_RULE_NAMES.expeditedVotingTime,
+    expedite_quorum: "Expedited turnout",
+    expedite_threshold: "Expedited yes",
+    open_submission: "Who can propose",
+    proposal_cost: "Cost",
+    proposal_deposit: "Deposit",
+    deposit_refund_policy: "Deposit",
+    cost_destination: "Cost",
+    kept_deposit_destination: "Kept deposit",
+};
+
+/** The reward programs the actions name, also those inside a SubDAO's. */
+export const programIdsOf = (actions: readonly MsgAction[]): string[] =>
+    actions.flatMap((action) => (action.type === "update_electorate" ? action.srIds : action.type === "admin_execute" ? programIdsOf(action.actions) : []));
 
 const description = (text: string): Pick<ActionWords, "more"> => (text ? {more: [{label: "Description", text}]} : {});
 
@@ -121,7 +151,7 @@ function tokenWords(action: TokenAction, ctx: ActionContext, who: (address: stri
 }
 
 /** One action in words. `before` are the actions that run ahead of it, `members` the members it leaves (when known). */
-export function actionWords(action: MsgAction, ctx: ActionContext, before: readonly MsgAction[] = [], members: number | null = null): ActionWords {
+function actionWords(action: MsgAction, ctx: ActionContext, before: readonly MsgAction[] = [], members: number | null = null): ActionWords {
     const who = (address: string) => ctx.nameOf(address) ?? account(address);
     const at: ActionContext = {...ctx, tokenFacts: tokenFactsAfter(before, ctx.tokenFacts)};
     // The DAO of the proposal, or the one named.
@@ -144,7 +174,10 @@ export function actionWords(action: MsgAction, ctx: ActionContext, before: reado
                 title: "Change the voting rules",
                 lines: [
                     ...(action.unchanged ? ["The same rules the DAO had when it started"] : []),
-                    ...action.changes.map((change) => (change.before === null ? `${change.label} ${change.after}` : `${change.label} ${change.before} → ${change.after}`)),
+                    ...action.changes.map(({field, label, before: from, after}) => {
+                        const name = RULE_LABELS[field] ?? capital(label);
+                        return from === null ? `${name} ${after}` : `${name} ${from} → ${after}`;
+                    }),
                 ],
             };
         case "update_metadata":
@@ -164,7 +197,7 @@ export function actionWords(action: MsgAction, ctx: ActionContext, before: reado
             };
         case "update_electorate": {
             const pool = action.drDenom === ctx.siteDenom ? "Holders pool" : `Holders pool of ${action.drToken}`;
-            const sources = [...(action.drDenom ? [pool] : []), ...action.srIds.map((id) => capital(programName(id)))];
+            const sources = [...(action.drDenom ? [pool] : []), ...action.srIds.map((id) => programTitle(id, ctx.prizeOf?.(id)))];
             return {title: "Change who votes", lines: [sources.join(", ") || "Nobody"]};
         }
         case "nominate_admin":
@@ -194,15 +227,37 @@ export function allActionWords(actions: readonly MsgAction[], ctx: ActionContext
     return actions.map((action, i) => actionWords(action, ctx, actions.slice(0, i), after[i]));
 }
 
-/** What passing it does right away, in one sentence: "Pays 200 BZE to bze1q7… right away." */
-export function effectLine(actions: readonly MsgAction[], ctx: ActionContext): string {
-    if (actions.length === 0) return "It has no actions to run.";
-    if (actions.length === 1 && actions[0].type === "send") {
-        const {title, lines} = actionWords(actions[0], ctx);
-        return `${title.replace(/^Pay /, "Pays ")} ${lines[0]} right away.`;
+/** What passing a proposal does right away, for the dialog that signs it. The texts have accounts in them, see `textParts`. */
+export interface Effect {
+    /** One payment, as a sentence: "Pays 200 BZE to bze1q7… right away." */
+    payment?: { amount: string; to: string };
+    /** Anything else, one line per thing it does; empty when it does nothing. */
+    items: string[];
+}
+
+/** What an action does, naming everyone it pays, adds or removes. */
+function effectItems(action: MsgAction, ctx: ActionContext, before: readonly MsgAction[]): string[] {
+    if (action.type === "admin_execute") {
+        const as = `As ${daoLabel(action.daoId, ctx)}`;
+        const at: ActionContext = {...ctx, daoId: action.daoId};
+        return action.actions.flatMap((item, i) => effectItems(item, at, action.actions.slice(0, i))).map((item) => `${as}: ${lower(item)}`);
     }
-    const titles = actions.map((action, i) => actionWords(action, ctx, actions.slice(0, i)).title);
-    return `Runs ${plural(actions.length, "this", "these")} right away: ${titles.map(lower).join("; ")}.`;
+    const {title, lines} = actionWords(action, ctx, before);
+    if (action.type === "send") {
+        const [to, ...warnings] = lines;
+        return [[`${title} ${to}`, ...warnings].join(". ")];
+    }
+    return action.type === "update_members" && lines.length > 0 ? lines : [title];
+}
+
+export function effectOf(actions: readonly MsgAction[], ctx: ActionContext): Effect {
+    const [only] = actions;
+    if (actions.length === 1 && only.type === "send") {
+        const {title, lines} = actionWords(only, ctx);
+        // More lines are warnings: they need the list.
+        if (lines.length === 1) return {payment: {amount: title.replace(/^Pay /, ""), to: lines[0]}, items: []};
+    }
+    return {items: actions.flatMap((action, i) => effectItems(action, ctx, actions.slice(0, i)))};
 }
 
 // ---- votes and the tally ----

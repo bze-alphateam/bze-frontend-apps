@@ -62,7 +62,7 @@ export function NextStepCard({denom, model, step, actions, warnings}: NextStepCa
                                 <LuTrash2 size={16} aria-hidden="true"/>
                                 Clean up
                             </TsButton>
-                            <Muted>{cleanup.enabled ? "Frees chain storage. The history stays on BZE Scan." : `Can't clean up: ${cleanup.reason}`}</Muted>
+                            {!cleanup.enabled && <Muted>{`Can't clean up: ${cleanup.reason}`}</Muted>}
                         </>
                     )}
                 </TsCard>

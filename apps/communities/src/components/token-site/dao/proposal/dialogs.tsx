@@ -10,7 +10,7 @@ import {
 
 import {oneDecimal} from "@/lib/token-site/dao";
 import {
-    actionsCount, cancelText, DIALOG_TITLES, needText, type NextStep, plainText, resultText, voteButton, voteEffect,
+    actionsCount, cancelText, DIALOG_TITLES, type Effect, needText, type NextStep, plainText, resultText, voteButton, voteEffect,
 } from "@/lib/token-site/dao-proposal";
 
 import {TsButton, TsDialog, TsInset, TsNotice, ts, tsMix} from "../../kit";
@@ -28,7 +28,7 @@ interface FormProps {
 /** Pick an option and send it; the one voted before can't be sent again. */
 function VoteForm({actions, model, weights, initial}: FormProps & { initial: VoteChoice | null }) {
     const vote = actions.view.vote;
-    const [choice, setChoice] = useState<VoteChoice | null>(initial ?? vote?.options.find((option) => !option.disabled)?.option ?? null);
+    const [choice, setChoice] = useState<VoteChoice | null>(initial ?? vote?.options.find(({option, disabled}) => !disabled && option !== vote.current)?.option ?? null);
     if (!vote) return <Muted>Voting is over.</Muted>;
 
     return (
@@ -82,15 +82,31 @@ function VoteForm({actions, model, weights, initial}: FormProps & { initial: Vot
                 {choice ? voteButton(choice, vote.current) : "Pick an option"}
             </TsButton>
             {vote.reason && <Muted data-testid="vote-disabled-reason">{vote.reason}</Muted>}
-            <Muted>You can change your vote until voting ends.</Muted>
+            {!vote.current && <Muted>You can change your vote until voting ends.</Muted>}
         </>
     );
 }
 
 const Short = ({text}: { text: string }) => (text ? <TsNotice tone="warning" data-testid="treasury-short">{text}</TsNotice> : null);
 
+/** What signing it runs: who is paid, who joins and who leaves are always named. */
+const EffectText = ({effect: {payment, items}}: { effect: Effect }) => (
+    <Box fontSize="14px" overflowWrap="anywhere" data-testid="vote-and-settle-effect">
+        {payment ? <>Pays <strong>{payment.amount}</strong>{` ${plainText(payment.to)} right away.`}</>
+            : items.length === 0 ? "It has no actions to run."
+                : (
+                    <>
+                        Runs right away:
+                        <chakra.ul m="6px 0 0" pl="18px" listStyleType="disc">
+                            {items.map((item, i) => <li key={i}>{plainText(item)}</li>)}
+                        </chakra.ul>
+                    </>
+                )}
+    </Box>
+);
+
 /** The yes that passes the proposal, and its settle, in one transaction. */
-function VoteSettleForm({actions, model, weights, mine, effect, warnings}: FormProps & { mine: AsyncValue<MyVote>; effect: string; warnings: TreasuryWarnings }) {
+function VoteSettleForm({actions, model, weights, mine, effect, warnings}: FormProps & { mine: AsyncValue<MyVote>; effect: Effect; warnings: TreasuryWarnings }) {
     const both = actions.view.voteAndSettle;
     if (!both) return <Muted>{"Your yes doesn't pass it right away any more."}</Muted>;
 
@@ -119,7 +135,7 @@ function VoteSettleForm({actions, model, weights, mine, effect, warnings}: FormP
                 </TsInset>
             )}
             {model.msgs.length > 0 && <Short text={warnings.settle}/>}
-            <chakra.p m="0" fontSize="14px" overflowWrap="anywhere" data-testid="vote-and-settle-effect">{plainText(effect)}</chakra.p>
+            <EffectText effect={effect}/>
             <TsButton minH="48px" disabled={!both.enabled} onClick={actions.voteAndSettle} data-testid="vote-and-settle-confirm">
                 <LuCheck size={16} aria-hidden="true"/>
                 Vote yes and settle
@@ -212,8 +228,8 @@ interface ProposalDialogsProps extends FormProps {
     denom: string;
     mine: AsyncValue<MyVote>;
     step: NextStep | null;
-    /** What passing it does right away (`effectLine`). */
-    effect: string;
+    /** What passing it does right away (`effectOf`). */
+    effect: Effect;
     warnings: TreasuryWarnings;
     formatCoin: (coin: DaoCoin) => string;
 }

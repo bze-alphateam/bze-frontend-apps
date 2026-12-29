@@ -4,7 +4,7 @@ import {render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {WalletState} from "@interchain-kit/core";
 import BigNumber from "bignumber.js";
-import {type Asset, type DaoProposal, DEFAULT_DENOM_BRANDING} from "@bze/bze-ui-kit";
+import {type Asset, type DaoProposal, DEFAULT_DENOM_BRANDING, type TokenDao} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
 import {ALPHA, ALPHA_ASSET, CREW, daoReads, daoWrapper, type DaoWorld, inHours, proposal, ROOT, STRANGER, WALLET} from "@/test-support/dao";
@@ -18,12 +18,18 @@ interface TxOptions {
 const tx = vi.fn<(msgs: { typeUrl: string; value: object }[], options: TxOptions) => Promise<boolean>>();
 const toast = {clickableSuccess: vi.fn(), success: vi.fn(), error: vi.fn()};
 let balance = 1000;
+const refreshAssetsAfterTx = vi.fn(async () => {});
+const getDenomBranding = vi.fn<(denom: string) => Promise<null>>(async () => null);
+const getDenomConfigInfo = vi.fn<(denom: string, options?: object) => Promise<object>>(async () => ({status: "ok"}));
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
     useAssets: () => ({
         getAsset: (denom: string) => ({denom, decimals: 6, logo: ""}),
         denomTicker: (denom: string) => (denom === "ubze" ? "BZE" : "ALPHA"),
     }),
+    useAssetsContext: () => ({refreshAssetsAfterTx}),
+    getDenomBranding: (denom: string) => getDenomBranding(denom),
+    getDenomConfigInfo: (denom: string, options?: object) => getDenomConfigInfo(denom, options),
     useAssetsValue: () => ({denomUsdValue: () => new BigNumber(0)}),
     useSDKTx: () => ({tx, progressTrack: ""}),
     useToast: () => ({toast}),
@@ -54,9 +60,10 @@ vi.mock("../../activity/inner-site", async (importOriginal) => ({
         <TokenSiteTheme kit={DEFAULT_DENOM_BRANDING}>{children(ALPHA_ASSET)}</TokenSiteTheme>
     ),
 }));
+let tokenDao: TokenDao;
 vi.mock("@/hooks/token-site/useTokenDao", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/hooks/token-site/useTokenDao")>()),
-    useTokenDao: () => ({tokenDao: {status: "qualifies", dao: ROOT}, isLoading: false, reload: vi.fn()}),
+    useTokenDao: () => ({tokenDao, isLoading: false, reload: vi.fn()}),
 }));
 
 import {TokenSiteTheme} from "../../kit";
@@ -75,8 +82,9 @@ const POWER = {[ROOT.id]: "2500000000"};
 async function renderProposal(over: Partial<DaoProposal> = {}, world: Partial<DaoWorld> = {}, search: Record<string, string> = {}) {
     query = {proposal: "20", ...search};
     const item = proposal({msgs: [PAY], ...over});
-    render(<DaoPage/>, {wrapper: daoWrapper(daoReads({proposals: {[item.dao_id]: [item]}, ...world}))});
+    const {unmount} = render(<DaoPage/>, {wrapper: daoWrapper(daoReads({proposals: {[item.dao_id]: [item]}, ...world}))});
     await screen.findByRole("heading", {level: 1, name: item.title});
+    return {item, unmount};
 }
 
 /** The chain takes the transaction; `then` is what it changes. */
@@ -90,10 +98,12 @@ const sentTypes = () => tx.mock.calls.map(([msgs]) => msgs.map((msg) => msg.type
 
 beforeEach(() => {
     wallet = undefined;
+    tokenDao = {status: "qualifies", dao: ROOT};
     balance = 1000;
     connect.mockReset();
     tx.mockReset();
     Object.values(toast).forEach((fn) => fn.mockReset());
+    [refreshAssetsAfterTx, getDenomBranding, getDenomConfigInfo].forEach((fn) => fn.mockClear());
 });
 
 describe("a proposal on the token's site", () => {
@@ -205,6 +215,7 @@ describe("the wallet's vote", () => {
         const dialog = screen.getByRole("dialog", {name: "Vote on this proposal"});
         expect(dialog).toHaveTextContent("#20 · Sell some ALPHA");
         expect(dialog).toHaveTextContent("Your vote counts for 2,500 ALPHA");
+        expect(dialog).toHaveTextContent("You can change your vote until voting ends.");
         expect(within(dialog).getByRole("radio", {name: /^No/})).toBeChecked();
         const reads = getOpenProposals.mock.calls.length;
         await userEvent.click(within(dialog).getByRole("button", {name: "Vote no"}));
@@ -222,7 +233,9 @@ describe("the wallet's vote", () => {
         await userEvent.click(await screen.findByRole("button", {name: "Change vote"}));
         const dialog = screen.getByRole("dialog", {name: "Change your vote"});
         expect(within(dialog).getByRole("radio", {name: /^Yes/})).toBeDisabled();
+        expect(within(dialog).getByRole("radio", {name: /^No/})).toBeChecked();
         expect(within(dialog).getByRole("button", {name: "Change to No"})).toBeEnabled();
+        expect(dialog).not.toHaveTextContent("You can change your vote");
     });
 
     it("says why a wallet without a stake at the start can't vote", async () => {
@@ -271,8 +284,26 @@ describe("the wallet's vote", () => {
         const dialog = screen.getByRole("dialog", {name: "Vote yes and settle"});
         expect(dialog).toHaveTextContent("With your yes: 2 of 3 members");
         expect(within(dialog).getByTestId("vote-and-settle-effect")).toHaveTextContent(/^Pays 500 BZE to bze1.* right away\.$/);
+        expect(within(dialog).getByText("500 BZE").tagName).toBe("STRONG");
         await userEvent.click(within(dialog).getByTestId("vote-and-settle-confirm"));
         await waitFor(() => expect(sentTypes()).toEqual([["MsgVote", "MsgSettleProposal"]]));
+    });
+
+    it("lists everyone a proposal with several actions pays before the wallet signs them", async () => {
+        wallet = WALLET;
+        const pay = (to_address: string, amount: string) => ({...PAY, from_address: CREW.address, to_address, amount: [{denom: "ubze", amount}]});
+        await renderProposal(
+            {
+                dao_id: CREW.id, pinned_electorate: null, pinned_config: HALF, pinned_denominator: "3", yes: "1", no: "0",
+                msgs: [pay("bze1firstfirstfirstfirst", "200000000"), pay("bze1secondsecondsecond", "300000000")],
+            },
+            {power: {[CREW.id]: "1"}},
+            {dao: CREW.id},
+        );
+
+        await userEvent.click(await screen.findByRole("button", {name: "Vote yes and settle now"}));
+        const items = within(screen.getByTestId("vote-and-settle-effect")).getAllByRole("listitem").map((item) => item.textContent);
+        expect(items).toEqual([expect.stringMatching(/^Pay 200 BZE to bze1.*irst$/), expect.stringMatching(/^Pay 300 BZE to bze1.*cond$/)]);
     });
 });
 
@@ -289,6 +320,77 @@ describe("what comes after the vote", () => {
         expect(dialog).toHaveTextContent("Runs 1 action now. Anyone can settle.");
         await userEvent.click(within(dialog).getByRole("button", {name: "Settle and run"}));
         await waitFor(() => expect(sentTypes()).toEqual([["MsgSettleProposal"]]));
+    });
+
+    it("reads the token itself again once a proposal that changes it was settled", async () => {
+        wallet = WALLET;
+        land();
+        await renderProposal({voting_end: inHours(-1), msgs: [{"@type": "/bze.tokenfactory.MsgSetDenomBranding", creator: ROOT.address, denom: ALPHA, branding: null}]});
+        await userEvent.click(screen.getByTestId("settle-button"));
+        expect(refreshAssetsAfterTx).not.toHaveBeenCalled();
+        await userEvent.click(screen.getByTestId("settle-confirm"));
+
+        await waitFor(() => expect(refreshAssetsAfterTx).toHaveBeenCalledWith(ALPHA));
+        expect(getDenomBranding).toHaveBeenCalledWith(ALPHA);
+        expect(getDenomConfigInfo).toHaveBeenCalledWith(ALPHA, {fresh: true});
+    });
+
+    it("leaves the token alone after a proposal that doesn't change it", async () => {
+        wallet = WALLET;
+        land();
+        await renderProposal({voting_end: inHours(-1)});
+        await userEvent.click(screen.getByTestId("settle-button"));
+        await userEvent.click(screen.getByTestId("settle-confirm"));
+
+        await waitFor(() => expect(toast.clickableSuccess).toHaveBeenCalled());
+        expect(refreshAssetsAfterTx).not.toHaveBeenCalled();
+    });
+
+    it("stays on screen when settling it took the DAO away from the token, for this visit only", async () => {
+        wallet = WALLET;
+        const {item, unmount} = await renderProposal({
+            voting_end: inHours(-1), msgs: [{"@type": "/bze.tokenfactory.MsgChangeAdmin", creator: ROOT.address, denom: ALPHA, new_admin: "bze1newadminnewadmin"}],
+        });
+        land(() => {
+            item.status = "EXECUTED";
+            tokenDao = {status: "none", reason: "not-a-dao"};
+        });
+        expect(screen.queryByTestId("dao-left")).not.toBeInTheDocument();
+        await userEvent.click(screen.getByTestId("settle-button"));
+        await userEvent.click(screen.getByTestId("settle-confirm"));
+
+        expect(await screen.findByTestId("dao-left")).toHaveTextContent("AlphaTeam Council is no longer ALPHA's DAO.");
+        await waitFor(() => expect(card("Sell some ALPHA")).toHaveTextContent("Passed · executed"));
+        expect(within(card("Sell some ALPHA")).getByRole("link", {name: "AlphaTeam"})).toHaveAttribute("href", expect.stringMatching(/^\/token\?/));
+
+        unmount();
+        render(<DaoPage/>, {wrapper: daoWrapper(daoReads({proposals: {[item.dao_id]: [item]}}))});
+        expect(await screen.findByRole("heading", {level: 1, name: "ALPHA has no DAO"})).toBeInTheDocument();
+    });
+
+    it("stays on screen when settling it let the SubDAO go", async () => {
+        wallet = WALLET;
+        let path = [CREW.address, ROOT.address];
+        const getController = async () => ({controller: path[path.length - 1], end_reason: "SELF_OWNED", path}) as never;
+        land(() => { path = [CREW.address]; });
+        await renderProposal(
+            {dao_id: CREW.id, voting_end: inHours(-1), pinned_electorate: null, pinned_denominator: "3", yes: "2", no: "0", msgs: []},
+            {chain: {getController}},
+            {dao: CREW.id},
+        );
+        await userEvent.click(screen.getByTestId("settle-button"));
+        await userEvent.click(screen.getByTestId("settle-confirm"));
+
+        expect(await screen.findByTestId("dao-left")).toHaveTextContent("Alpha Dev Crew is no longer one of ALPHA's DAOs.");
+        expect(card("Sell some ALPHA")).toBeInTheDocument();
+    });
+
+    it("says no more than when it was settled once its actions ran", async () => {
+        wallet = WALLET;
+        await renderProposal({status: "EXECUTED", voting_end: inHours(-2000), submit_time: inHours(-2100)});
+
+        expect(await screen.findByTestId("cleanup-button")).toBeInTheDocument();
+        expect(screen.getByTestId("next-step")).toHaveTextContent(/^Passed · executedDone.*\.Clean up$/);
     });
 
     it("needs a wallet to settle", async () => {

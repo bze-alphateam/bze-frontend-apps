@@ -114,6 +114,54 @@ describe("createBrandKitCache", () => {
     });
 });
 
+describe("createBrandKitCache: reload", () => {
+    const NEW_KIT: DenomBranding = {...KIT, font: "roboto"};
+
+    it("reads the kit again within the TTL and tells the listeners, until they leave", async () => {
+        const fetchKit = vi.fn().mockResolvedValueOnce(KIT).mockResolvedValue(NEW_KIT);
+        const cache = createBrandKitCache(fetchKit, 1000, () => 0);
+        const listener = vi.fn();
+        const stop = cache.onReload(listener);
+        await cache.get("factory/a/u");
+
+        await cache.reload("factory/a/u");
+        expect(cache.peek("factory/a/u")).toBe(NEW_KIT);
+        expect(listener.mock.calls).toEqual([["factory/a/u"]]);
+        expect(fetchKit).toHaveBeenCalledTimes(2);
+
+        stop();
+        await cache.reload("factory/a/u");
+        expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    it("never keeps the answer of a read that started before it", async () => {
+        let release: (kit: DenomBranding | null) => void = () => {};
+        const fetchKit = vi.fn()
+            .mockImplementationOnce(() => new Promise<DenomBranding | null>((resolve) => { release = resolve; }))
+            .mockResolvedValue(NEW_KIT);
+        const cache = createBrandKitCache(fetchKit, 1000, () => 0);
+
+        const before = cache.get("factory/a/u");
+        await cache.reload("factory/a/u");
+        release(KIT);
+        expect(await before).toBe(NEW_KIT);
+        expect(cache.peek("factory/a/u")).toBe(NEW_KIT);
+    });
+
+    it("keeps the kit it had when the read fails, and asks again next time", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const fetchKit = vi.fn().mockResolvedValueOnce(KIT).mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(NEW_KIT);
+        const cache = createBrandKitCache(fetchKit, 1000, () => 0);
+        await cache.get("factory/a/u");
+        const shown: (DenomBranding | null)[] = [];
+        cache.onReload((denom) => void cache.get(denom).then((kit) => shown.push(kit)));
+
+        await cache.reload("factory/a/u");
+        await vi.waitFor(() => expect(shown).toEqual([KIT]));
+        expect(await cache.get("factory/a/u")).toBe(NEW_KIT);
+    });
+});
+
 describe("createBrandKitCache: callers asking at the same time", () => {
     it("share one query per denom", async () => {
         let release: (kit: DenomBranding | null) => void = () => {};

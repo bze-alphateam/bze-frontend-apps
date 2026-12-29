@@ -11,6 +11,7 @@ import {
     type DaoVotingPowerResponse,
     defaultDirectSubDaosServices,
     defaultTokenDaoServices,
+    getStakingRewards,
     type DirectSubDaosServices,
     liveDaoViewDeps,
     liveProposalDeps,
@@ -45,6 +46,8 @@ export interface DaoReads {
     ballot: (proposalId: string, voter: string) => Promise<DaoBallot | null>;
     /** The denom a reward program stakes. Throws when it could not be read. */
     stakingRewardDenom: (rewardId: string) => Promise<string>;
+    /** The denom each reward program pays, by the program's id. */
+    programPrizes: () => Promise<ReadonlyMap<string, string>>;
 }
 
 export const liveDaoReads: DaoReads = {
@@ -60,6 +63,7 @@ export const liveDaoReads: DaoReads = {
     proposals: liveProposalDeps,
     ballot: liveProposalDeps.chain.getBallot,
     stakingRewardDenom: defaultTokenDaoServices.stakingRewardDenom,
+    programPrizes: async () => new Map((await getStakingRewards()).list.map((program) => [program.reward_id, program.prize_denom])),
 };
 
 const DaoReadsContext = createContext<DaoReads>(liveDaoReads);
@@ -215,6 +219,19 @@ export function useVoterDenoms(daos: readonly Dao[]): (dao: Dao) => string[] {
         const denoms = [electorate?.dr_denom, ...(electorate?.sr_ids ?? []).map((id) => data?.get(id))];
         return [...new Set(denoms.filter((denom): denom is string => Boolean(denom)))];
     };
+}
+
+/** The denom a reward program pays, for the programs in `ids`; undefined while it isn't known. */
+export function useProgramPrizes(ids: readonly string[]): (rewardId: string) => string | undefined {
+    const {programPrizes} = useDaoReads();
+    const {data} = useQuery({
+        queryKey: [...ROOT_KEY, "program-prizes"],
+        queryFn: programPrizes,
+        enabled: ids.length > 0,
+        staleTime: STALE_TIME,
+    });
+
+    return (rewardId) => data?.get(rewardId);
 }
 
 /** The balances of a DAO's account, for a list of DAOs. */

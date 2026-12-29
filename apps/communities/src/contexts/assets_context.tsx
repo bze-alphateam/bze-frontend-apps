@@ -4,7 +4,7 @@ import {useState, ReactNode, useEffect, useCallback} from 'react';
 import {
     AssetsContext,
     Asset, ChainAssets, IBCData, LP_ASSETS_DECIMALS,
-    getChainAssets,
+    getChainAssets, getChainAssetsAfterTx,
     Market, MarketData,
     createMarketId,
     getMarketHistory, getMarkets,
@@ -36,6 +36,12 @@ import {BurnedCoinsSDKType} from "@bze/bzejs/bze/burner/burned_coins";
 import type { AssetsContextType as BaseAssetsContextType } from "@bze/bze-ui-kit";
 
 export interface AssetsContextType extends BaseAssetsContextType {
+    /**
+     * Reads the assets again after a transaction that changed `denom` (its name, its supply): at once from the
+     * chain, then until BZE Scan has caught up (see ui-kit's getChainAssetsAfterTx).
+     */
+    refreshAssetsAfterTx: (denom: string) => Promise<void>;
+
     nextBurn: NextBurn | undefined;
     updateNextBurn: () => Promise<void>;
 
@@ -219,6 +225,13 @@ export function AssetsProvider({ children }: AssetsProviderProps) {
         const newAssets = await getChainAssets()
         return doUpdateAssets(newAssets)
     }, [doUpdateAssets]);
+    const refreshAssetsAfterTx = useCallback(async (denom: string) => {
+        // A node that doesn't answer gives no assets at all: keep the ones shown.
+        const show = (newAssets: ChainAssets) => {
+            if (newAssets.assets.size > 0) doUpdateAssets(newAssets)
+        }
+        show(await getChainAssetsAfterTx(denom, show))
+    }, [doUpdateAssets]);
     const updateMarkets = useCallback(async () => {
         const newMarkets = await getMarkets()
         doUpdateMarkets(newMarkets)
@@ -310,6 +323,7 @@ export function AssetsProvider({ children }: AssetsProviderProps) {
         <AssetsContext.Provider value={{
             assetsMap,
             updateAssets,
+            refreshAssetsAfterTx,
             marketsMap,
             updateMarkets,
             isLoading,
