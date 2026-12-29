@@ -182,7 +182,7 @@ function DaoContent({asset, root, id, tab, proposal, propose, kept, rootLeft, on
             proposeHref: parentName ? (propose) => tokenDaoPath(asset.denom, {dao: parentId, propose}) : undefined,
         },
     };
-    if (propose !== null) return <NewProposal model={model} start={propose}/>;
+    if (propose !== null) return <NewProposal key={id} model={model} start={propose}/>;
     if (proposal !== null) {
         const proposalId = parseDaoId(proposal);
         return proposalId ? <ProposalView key={proposalId} model={model} id={proposalId} onSend={onSend}/> : <NotThisDaosProposal model={model}/>;

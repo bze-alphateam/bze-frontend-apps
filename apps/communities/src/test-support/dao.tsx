@@ -1,7 +1,8 @@
 import type {ReactNode} from "react";
+import BigNumber from "bignumber.js";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
-import type {Asset, Dao, DaoProposal, DaoProposalResponse, ProposalDeps, ScanActivity, StakeSource} from "@bze/bze-ui-kit";
+import type {Asset, Dao, DaoParams, DaoProposal, DaoProposalResponse, ProposalDeps, ScanActivity, StakeSource} from "@bze/bze-ui-kit";
 
 import {type DaoReads, DaoReadsProvider} from "@/hooks/token-site/useDaoReads";
 import {TokenTxFeedProvider} from "@/hooks/token-site/useTokenLiveUpdates";
@@ -62,6 +63,19 @@ const scanRow = (item: DaoProposal) => ({
     denominator: item.pinned_denominator, settled_height: null, message_types: [],
 }) as Awaited<ReturnType<ProposalDeps["scan"]["listForDao"]>>["items"][number];
 
+/** The chain's limits. */
+const PARAMS: DaoParams = {
+    max_sr_per_dao: "5", max_static_members: "128", max_open_proposals: "10", max_msgs_per_proposal: "16", max_proposal_bytes: "20000", max_title_len: "140",
+    max_summary_len: "5000", min_voting_period: "3600s", max_voting_period: "7776000s", execution_window: "1209600s", cleanup_batch_size: "100",
+    dao_creation_fee: {denom: "ubze", amount: "50000000000"}, dao_creation_fee_destination: "burner", min_electorate_lock_days: 5, min_expedite_delay: "86400s",
+};
+
+/** ALPHA, as the chain has it: the token's DAO is its admin and can mint it. */
+const ALPHA_METADATA = {
+    description: "The token of AlphaTeam.", denom_units: [{denom: ALPHA, exponent: 0, aliases: []}, {denom: "ALPHA", exponent: 6, aliases: []}],
+    base: ALPHA, display: "ALPHA", name: "AlphaTeam", symbol: "ALPHA", uri: "", uri_hash: "",
+};
+
 const unused = async (): Promise<never> => {
     throw new Error("not read by these tests");
 };
@@ -96,7 +110,14 @@ export function daoReads(over: Partial<DaoWorld> = {}): DaoReads {
         ? {proposal_id: proposalId, voter, option: ballots[proposalId], weight: "1", shares: []}
         : null);
     const getDao = async (id: string) => daos.find((item) => item.id === id) ?? null;
-    const getParams = async () => ({min_expedite_delay: "86400s", execution_window: "1209600s"}) as never;
+    const getParams = async () => PARAMS;
+    const balancesOf = async (address: string) => (address === ROOT.address ? [{denom: ALPHA, amount: "15000000000"}, {denom: "ubze", amount: "5000000000"}] : []);
+    const getController = async (id: string) => {
+        const path = pathOf(daos.find((item) => item.id === id)!);
+        return {controller: path[path.length - 1], end_reason: "SELF_OWNED", path} as never;
+    };
+    const getDaoByAddress = async (address: string) => byAddress(address);
+    const daosByAdmin = async (admin: string) => ({items: daos.filter((item) => item.admin === admin), nextKey: null});
     const getVotingPower = async (id: string) => ({
         current: power[id] ?? "0",
         proposals: (proposals[id] ?? []).map((item) => ({proposal_id: item.id, eligible_weight: power[id] ?? "0", shares: []})),
@@ -106,13 +127,10 @@ export function daoReads(over: Partial<DaoWorld> = {}): DaoReads {
         view: {
             chain: {
                 getDao,
-                getDaoByAddress: async (address) => byAddress(address),
+                getDaoByAddress,
                 getParams,
-                getController: async (id) => {
-                    const path = pathOf(daos.find((item) => item.id === id)!);
-                    return {controller: path[path.length - 1], end_reason: "SELF_OWNED", path} as never;
-                },
-                getBalances: async (address) => (address === ROOT.address ? [{denom: ALPHA, amount: "15000000000"}, {denom: "ubze", amount: "5000000000"}] : []),
+                getController,
+                getBalances: balancesOf,
                 getOpenProposals: async (id) => proposals[id] ?? [],
                 getStakeSources: async (electorate) => (electorate.dr_denom ? [POOL] : []),
                 getVotingPower,
@@ -120,9 +138,9 @@ export function daoReads(over: Partial<DaoWorld> = {}): DaoReads {
             },
             scan: {daoDetail: async () => null, history: unused, votesByVoter: unused} as never,
         },
-        directSubDaos: {daosByAdmin: async (admin) => ({items: daos.filter((item) => item.admin === admin), nextKey: null})},
+        directSubDaos: {daosByAdmin},
         subDaoCounts: {
-            chain: {getDaosByAdmin: async (admin: string) => ({items: daos.filter((item) => item.admin === admin), nextKey: null})},
+            chain: {getDaosByAdmin: daosByAdmin},
             scan: {
                 listDaos: async ({admin}: { admin?: string }) => ({
                     items: daos.filter((item) => item.admin === admin).map((item) => ({id: Number(item.id), proposals_open: (proposals[item.id] ?? []).length})),
@@ -159,6 +177,25 @@ export function daoReads(over: Partial<DaoWorld> = {}): DaoReads {
         ballot,
         stakingRewardDenom: async () => ALPHA,
         programPrizes: async () => new Map([["0012", "ubze"]]),
+        relations: {
+            chain: {
+                getDao,
+                getDaosByAdmin: daosByAdmin,
+                getBalances: balancesOf,
+                getStakeOptions: async () => [{kind: "dr", id: ALPHA, stakingDenom: ALPHA, lock: 7, staked: "12500000000", own: "0"}],
+            },
+            scan: {daosNominating: async () => []},
+            tokens: {
+                allMetadata: async () => [ALPHA_METADATA],
+                authority: async () => ({admin: ROOT.address, mintable: true}),
+                supply: async () => "210322000000",
+                fees: async () => ({communityPool: "", transferFee: new BigNumber(0), gasSurcharge: new BigNumber(0)}),
+                brandKit: async () => null,
+            },
+        },
+        nominations: {getController, getDaoByAddress},
+        daoSearch: null,
+        transactions: {landing: async () => "notfound", events: async () => []},
         ...reads,
     };
 }

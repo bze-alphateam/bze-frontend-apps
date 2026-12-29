@@ -91,6 +91,9 @@ function Attempt({denom, composer: {state, checkLanding, allowResubmit}, proposa
     }
 }
 
+/** The number of an amount whose token is named right after it. */
+const withoutTicker = (amount: string): string => amount.split(" ")[0];
+
 /** What the actions take from the treasury above what it holds, a sentence per token. */
 function shortfalls({check}: ProposalComposer, formatCoin: SubmitCardProps["formatCoin"]): string[] {
     const treasury = check?.ctx.treasury;
@@ -129,7 +132,7 @@ export function SubmitCard(props: SubmitCardProps) {
             {wallet && !gate && short.length > 0 && (
                 <Said tone="danger" title="Not enough for the deposit">
                     {short.map(({denom, balance, needed}) => (
-                        <span key={denom}>{`You hold ${formatCoin({denom, amount: balance ?? "0"})} of ${formatCoin({denom, amount: needed})}.`}</span>
+                        <span key={denom}>{`You hold ${withoutTicker(formatCoin({denom, amount: balance ?? "0"}))} of ${formatCoin({denom, amount: needed})}.`}</span>
                     ))}
                 </Said>
             )}

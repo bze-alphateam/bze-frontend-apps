@@ -17,7 +17,7 @@ import {EMPTY_START, parseProposeStart} from "@/lib/token-site/propose-start";
 
 import {InnerHero} from "../../activity/inner-site";
 import {Shimmer} from "../../activity/parts";
-import {TsCard, TsDialog, ts} from "../../kit";
+import {TsCard, TsDialog, ts, tsEyebrow} from "../../kit";
 import {DaoCard, Muted, TextButton, Unread} from "../bits";
 import type {DaoPageModel} from "../types";
 import {ActionEditor} from "./action-form";
@@ -78,7 +78,7 @@ function BrandKitPage({staged, editor, place, words}: BrandKitPageProps) {
         <>
             <Flex as="section" aria-labelledby="brand-kit-title" direction="column" gap="12px" {...heroSpace}>
                 <TextButton alignSelf="flex-start" color={ts.muted} onClick={leave}><LuArrowLeft size={14} aria-hidden="true"/>New proposal</TextButton>
-                <chakra.span fontSize="12px" letterSpacing="0.14em" textTransform="uppercase" fontWeight={700} color={ts.pri}>Add an action</chakra.span>
+                <chakra.span {...tsEyebrow} color={ts.pri}>Add an action</chakra.span>
                 <chakra.h1 id="brand-kit-title" {...titleStyle}>Brand kit</chakra.h1>
             </Flex>
             <Columns

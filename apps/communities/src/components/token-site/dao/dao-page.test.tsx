@@ -346,6 +346,39 @@ describe("the SubDAOs", () => {
     });
 });
 
+describe("the ways to a new proposal", () => {
+    it("starts one from the overview and from the Proposals tab", async () => {
+        const {unmount} = renderPage();
+        await title("AlphaTeam Council");
+        expect(within(card("Open proposals")).getByRole("link", {name: "New proposal"})).toHaveAttribute("href", path({propose: "new"}));
+        unmount();
+
+        renderPage({tab: "proposals", dao: CREW.id});
+        await title("Alpha Dev Crew");
+        expect(await screen.findByRole("link", {name: "New proposal"})).toHaveAttribute("href", path({dao: CREW.id, propose: "new"}));
+    });
+
+    it("starts a payment from the treasury", async () => {
+        renderPage({tab: "treasury"});
+        await title("AlphaTeam Council");
+        expect(within(card("Balance")).getByRole("link", {name: "Propose a payment"})).toHaveAttribute("href", path({propose: "payment"}));
+    });
+
+    it("creates a SubDAO and manages one by proposal", async () => {
+        renderPage({tab: "subdaos"});
+        const crew = await screen.findByRole("article", {name: "Alpha Dev Crew"});
+        expect(within(crew).getByRole("link", {name: "Manage Alpha Dev Crew by proposal"})).toHaveAttribute("href", path({propose: "manage-8"}));
+        expect(screen.getByRole("link", {name: "Propose a new SubDAO"})).toHaveAttribute("href", path({propose: "sub-dao"}));
+    });
+
+    it("leads to the DAO above when nobody votes", async () => {
+        renderPage({dao: GRANTS.id});
+        expect(await screen.findByRole("link", {name: "Propose for Alpha Grants"})).toHaveAttribute("href", path({propose: "manage-9"}));
+        expect(screen.getByRole("link", {name: "Propose its voters"})).toHaveAttribute("href", path({propose: "voters-9"}));
+        expect(screen.queryByRole("link", {name: "New proposal"})).not.toBeInTheDocument();
+    });
+});
+
 describe("a token without a DAO to show", () => {
     it("says so", async () => {
         tokenDao = {status: "none", reason: "not-a-dao"};

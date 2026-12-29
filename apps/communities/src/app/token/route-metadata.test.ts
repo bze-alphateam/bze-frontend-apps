@@ -35,6 +35,10 @@ const routes: Array<{route: string; generate: GenerateMetadata; extra: Record<st
     {route: "/token/holder", generate: holderMetadata, extra: {address: "bze1holder"}, title: "Holder · CoinTrunk (CTR) | BeeZee Communities", url: `/token/holder?denom=${ENCODED}&address=bze1holder`},
     {route: "/token/dao", generate: daoMetadata, extra: {}, title: "DAO · CoinTrunk (CTR) | BeeZee Communities", url: `/token/dao?denom=${ENCODED}`},
     {route: "/token/dao (a SubDAO)", generate: daoMetadata, extra: {dao: "8"}, title: "DAO · CoinTrunk (CTR) | BeeZee Communities", url: `/token/dao?denom=${ENCODED}&dao=8`},
+    {
+        route: "/token/dao (a new proposal)", generate: daoMetadata, extra: {dao: "8", propose: "payment"},
+        title: "New proposal · CoinTrunk (CTR) | BeeZee Communities", url: `/token/dao?denom=${ENCODED}&dao=8&propose=new`,
+    },
 ];
 
 beforeEach(() => {

@@ -245,3 +245,51 @@ test("a SubDAO opens on the same page and leads back to the DAO that runs it", a
     await page.getByRole("region", {name: "NOAD Dev Crew"}).getByRole("link", {name: "NOAD Council"}).first().click();
     await expect(page.getByRole("heading", {level: 1, name: "NOAD Council"})).toBeVisible();
 });
+
+/** What the composer reads besides the DAO's page. */
+function answerComposer(network: MockNetwork) {
+    const lcd = (path: string, body: unknown, query: Record<string, string> = {}) => network.use("lcd", {path, query, status: 200, body});
+    lcd(`/bze/dao/daos_by_admin/${COUNCIL}`, {daos: [council, crew, grants], pagination: LAST_PAGE}, {"pagination.limit": "50"});
+    lcd("/bze/rewards/all_staking_rewards", {list: [], pagination: LAST_PAGE}, ALL_IN_ONE_PAGE);
+    for (const address of [COUNCIL, GRANTS]) lcd(`/bze/rewards/staking_reward_participant/${address}`, {list: [], pagination: LAST_PAGE}, ALL_IN_ONE_PAGE);
+    network.use("scan", {path: "/api/scan/daos", query: {pending_admin: COUNCIL, limit: "20"}, status: 200, body: {items: [], next_cursor: null, supported: true}});
+    // The council's account is the admin of every recorded factory token.
+    for (const name of ["noadmin", "testusd", "uxfct", "vidulum"]) {
+        const denom = `factory/${COUNCIL}/${name}`;
+        lcd("/cosmos/bank/v1beta1/supply/by_denom", {amount: {denom, amount: "1000000000"}}, {denom});
+    }
+}
+
+test("a new proposal takes actions and waits for a wallet", async ({page, network}) => {
+    answerWithDaos(network);
+    answerComposer(network);
+    await page.goto(daoPage());
+    await page.getByRole("region", {name: "Open proposals"}).getByRole("link", {name: "New proposal"}).click();
+    await expect(page.getByRole("heading", {level: 1, name: "New proposal"})).toBeVisible();
+    await expect(page).toHaveURL(daoPage({propose: "new"}));
+
+    await page.getByRole("textbox", {name: "Title"}).fill("Pay for the server");
+    await page.getByRole("button", {name: "Add an action"}).click();
+    await page.getByRole("dialog", {name: "Add an action"}).getByRole("button", {name: "Pay from the treasury"}).click();
+
+    const form = page.getByRole("dialog", {name: "Pay from the treasury"});
+    await form.getByRole("textbox", {name: "Amount"}).fill("500");
+    await form.getByRole("textbox", {name: "To"}).fill(MEMBERS[1]);
+    await form.getByRole("button", {name: "Add to proposal"}).click();
+    await expect(page.getByRole("group", {name: "Action 1"})).toContainText("Pay 500 NOAD");
+
+    const aside = page.getByRole("region", {name: "Before you submit"});
+    await expect(aside).toContainText("1 of 10");
+    await expect(aside.getByRole("button", {name: "Connect wallet"})).toBeVisible();
+    await expect(aside.getByRole("button", {name: "Submit proposal"})).toHaveCount(0);
+});
+
+test("a proposal that acts for a SubDAO opens from the SubDAOs tab", async ({page, network}) => {
+    answerWithDaos(network);
+    answerComposer(network);
+    await page.goto(daoPage({tab: "subdaos"}));
+    await page.getByRole("link", {name: "Manage NOAD Dev Crew by proposal"}).click();
+
+    await expect(page.getByRole("dialog", {name: "Manage NOAD Dev Crew"})).toBeVisible();
+    await expect(page).toHaveURL(daoPage({propose: "new"}));
+});
