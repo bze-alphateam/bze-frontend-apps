@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import {useState} from "react";
-import type {DaoBallot, DaoParams} from "@bze/bze-ui-kit";
+import {modelFromChain, type DaoBallot, type DaoParams, type AsyncValue, type MyVote, type ProposalDeps, type ProposalPageData} from "@bze/bze-ui-kit";
 
 const txMock = vi.hoisted(() => vi.fn());
 
@@ -18,9 +18,6 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
 import {useProposalActions, type ProposalDialog} from "./actions-slot";
 import {ProposalDialogs} from "./dialogs";
 import {StateArea} from "./state-card";
-import type {AsyncValue} from "@/hooks/useAsync";
-import {modelFromChain} from "@/lib/proposal-model";
-import type {MyVote, ProposalDeps, ProposalPageData} from "@/lib/proposal-loader";
 import {PROPOSAL, RESPONSE, SCAN} from "@/test/proposal-fixtures";
 
 const ME = "bze1me";

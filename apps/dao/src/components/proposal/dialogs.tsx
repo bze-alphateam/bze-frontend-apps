@@ -3,14 +3,10 @@
 import {useState, type ReactNode} from 'react';
 import {Button, chakra, CloseButton, Dialog, Flex, Portal} from '@chakra-ui/react';
 import {LuCheck, LuRotateCw} from 'react-icons/lu';
-import {hgVariant, Notice, type DaoCoin} from '@bze/bze-ui-kit';
-import type {AsyncValue} from '@/hooks/useAsync';
-import {cancelNotice, VOTE_CHOICES, type VoteChoice} from '@/lib/proposal-actions';
-import {optionLabel, type MyVote} from '@/lib/proposal-loader';
-import type {ProposalModel} from '@/lib/proposal-model';
-import {tallyView, type TallyBar} from '@/lib/proposal-tally';
-import {barLabel, barNeed, deadlineOf, dayOf, membersCount, tallyWithYes} from '@/lib/proposal-view';
-import type {TreasuryWarnings} from '@/lib/treasury-check';
+import {
+    hgVariant, Notice, cancelNotice, VOTE_CHOICES, optionLabel, tallyView, barLabel, barNeed, deadlineOf, dayOf, membersCount, tallyWithYes, type DaoCoin,
+    type AsyncValue, type VoteChoice, type MyVote, type ProposalModel, type TallyBar, type TreasuryWarnings,
+} from '@bze/bze-ui-kit';
 import type {ProposalActions} from './actions-slot';
 import {SettleButton} from './state-card';
 import {TxPanel} from './tx-panel';

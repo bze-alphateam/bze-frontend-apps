@@ -3,11 +3,7 @@ import {describe, expect, it, vi} from "vitest";
 import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {ctxWith, DAO, OTHER, STAKE_DAO, SUB_DAO, THIRD, WALLET} from "@/test/composer-fixtures";
-import type {ActionContext, ActionDraft} from "@/lib/actions/types";
-import {composeAction} from "@/lib/actions/compose-action";
-import {findAction} from "@/lib/actions/registry";
-import {truncateAddress} from "@bze/bze-ui-kit";
-import type {StaleNomination} from "@/lib/propose/relations";
+import {composeAction, findAction, truncateAddress, type ActionContext, type ActionDraft, type StaleNomination} from "@bze/bze-ui-kit";
 import {TOKEN_ICONS} from "@/components/proposal/what-it-does";
 import {ActionsList, type ListWording} from "./actions-list";
 

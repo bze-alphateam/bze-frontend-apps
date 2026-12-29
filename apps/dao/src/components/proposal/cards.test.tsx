@@ -2,18 +2,13 @@ import type {ReactNode} from "react";
 import {describe, expect, it, vi} from "vitest";
 import {render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import type {DaoParams, DaoProposalMessage} from "@bze/bze-ui-kit";
-import {modelFromChain, type ScanOutcome} from "@/lib/proposal-model";
-import type {ProposalPageData} from "@/lib/proposal-loader";
-import {describeMessages, type MsgAction} from "@/lib/proposal-describe";
-import {getExplorerBlockURL, truncateAddress} from "@bze/bze-ui-kit";
+import {
+    modelFromChain, describeMessages, getExplorerBlockURL, truncateAddress, nominateEntry, withdrawEntry, electorateEntry, membersEntry, metadataEntry,
+    type DaoParams, type DaoProposalMessage, type ScanOutcome, type ProposalPageData, type MsgAction,
+} from "@bze/bze-ui-kit";
 import {CONFIG, PROPOSAL, RESPONSE} from "@/test/proposal-fixtures";
 import {TallyPanel} from "./tally-panel";
 import {MoneyPanel, TimelinePanel} from "./timeline-money";
-import {nominateEntry, withdrawEntry} from "@/lib/actions/admin";
-import {electorateEntry} from "@/lib/actions/electorate";
-import {membersEntry} from "@/lib/actions/members";
-import {metadataEntry} from "@/lib/actions/metadata";
 import {actionEffects, WhatItDoes} from "./what-it-does";
 
 const wrap = (ui: ReactNode) => render(<ChakraProvider value={defaultSystem}>{ui}</ChakraProvider>);

@@ -3,8 +3,9 @@
 import {Suspense, useCallback, useEffect, useState} from 'react';
 import {Box, Button, chakra, Flex} from '@chakra-ui/react';
 import {useChain} from '@interchain-kit/react';
-import {Eyebrow, GradientText, getChainName, HeroGlow, hgVariant, PageContainer, PageState} from '@bze/bze-ui-kit';
-import {useAsync} from '@/hooks/useAsync';
+import {
+    Eyebrow, GradientText, getChainName, HeroGlow, hgVariant, PageContainer, PageState, useAsync, clampPage, cursorCount, pageCount, slicePage,
+} from '@bze/bze-ui-kit';
 import {useDaoList} from '@/hooks/useDaoList';
 import {useHomeUrl} from '@/hooks/useHomeUrl';
 import {liveDaoDeps} from '@/lib/dao-chain';
@@ -12,7 +13,6 @@ import {loadMyDaos, PAGE_SIZE, type DaoDeps} from '@/lib/dao-loader';
 import {matchesFilter} from '@/lib/dao-cards';
 import {mineCount, numberedCount} from '@/lib/home-list';
 import {searchTerm} from '@/lib/home-query';
-import {clampPage, cursorCount, pageCount, slicePage} from '@/lib/pagination';
 import {HERO_BAND_DIVIDER, HERO_BAND_PB} from '@/components/ui/layout-hero';
 import {Pagination, PrevNext} from '@/components/ui/pagination';
 import {DaoCards, DaoTable, type DaoRow} from './dao-list';

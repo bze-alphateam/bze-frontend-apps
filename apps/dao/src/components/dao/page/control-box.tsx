@@ -4,16 +4,13 @@ import {useState, type ReactNode} from 'react';
 import NextLink from 'next/link';
 import {chakra, Flex} from '@chakra-ui/react';
 import {LuCircleCheck} from 'react-icons/lu';
-import {useAsync} from '@/hooks/useAsync';
-import {describeControl, type ControlStep} from '@/lib/dao-control';
-import {waitingForDaoText} from '@/lib/dao-nominations';
-import {loadSubDaoCounts, loadSubDaos, SUBDAO_PREVIEW, subDaoOpenText, type SubDaoDeps} from '@/lib/dao-subdaos';
 import {daoTabHref} from '@/lib/dao-tabs';
-import type {ScanDaoDetail} from '@/lib/dao-types';
-import type {DaoView} from '@/lib/dao-view-loader';
 import {Card, CopyAddress, Eyebrow, Pill} from './bits';
 import {AddressLine} from './panel';
-import {AppLink, getExplorerAccountURL, truncateAddress} from '@bze/bze-ui-kit';
+import {
+    useAsync, describeControl, waitingForDaoText, loadSubDaoCounts, loadSubDaos, SUBDAO_PREVIEW, subDaoOpenText, AppLink, getExplorerAccountURL,
+    truncateAddress, type ControlStep, type SubDaoDeps, type ScanDaoDetail, type DaoView,
+} from '@bze/bze-ui-kit';
 import {governancePill} from './header';
 import {useCoinFormat} from './use-coin-format';
 

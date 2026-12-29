@@ -4,17 +4,13 @@ import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {chakra, Field, Flex, Input, NativeSelect, Textarea} from '@chakra-ui/react';
 import {LuPlus, LuX} from 'react-icons/lu';
 import {
-    canonicalAddress, DAO_MAX_NAME_BYTES, InfoTip, isRulesEdited, MemberCsvImport, Notice, presetRules, parseMemberTokens, textCount, DaoRulesForm, DaoSourcePicker, daoRulesPresets, daoSourceRows, rulesFromConfig,
-    summarizeDaoElectorate, toggleDaoSource, truncateAddress,
-    type CoinPin, type DaoRulesDraft, type DaoRulesPreset, type DaoStakeSource,
+    canonicalAddress, DAO_MAX_NAME_BYTES, InfoTip, isRulesEdited, MemberCsvImport, Notice, presetRules, parseMemberTokens, textCount, DaoRulesForm,
+    DaoSourcePicker, daoRulesPresets, daoSourceRows, rulesFromConfig, summarizeDaoElectorate, toggleDaoSource, truncateAddress, electorateOf,
+    electorateToFields, CURRENT_RULES, rulesFromFields, rulesToFields, addLineErrors, emptyMemberRow, memberLists, memberRowErrors, memberRowsFrom,
+    memberRowsToFields, rowsMatchFields, innerFromField, SUB_ADMIN_MODES, subContext, acceptLine, type CoinPin, type DaoRulesDraft, type DaoRulesPreset,
+    type DaoStakeSource, type MembersActionRow as MemberRow, type SubAdminMode, type ActionContext, type ActionDraft, type ActionFields,
 } from '@bze/bze-ui-kit';
-import {electorateOf, electorateToFields} from '@/lib/actions/electorate';
-import {CURRENT_RULES, rulesFromFields, rulesToFields} from '@/lib/actions/rules';
-import {addLineErrors, emptyMemberRow, memberLists, memberRowErrors, memberRowsFrom, memberRowsToFields, rowsMatchFields, type MemberRow} from '@/lib/actions/members';
-import {innerFromField, SUB_ADMIN_MODES, subContext, type SubAdminMode} from '@/lib/actions/sub-dao';
-import {acceptLine} from '@/lib/propose/composer-text';
 import {NomineeField} from './nominee-field';
-import type {ActionContext, ActionDraft, ActionFields} from '@/lib/actions/types';
 
 /** What every action form gets: the fields typed so far, how to change them, and the DAO. */
 export interface ActionFormProps {

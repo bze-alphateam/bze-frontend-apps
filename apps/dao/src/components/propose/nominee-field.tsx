@@ -3,9 +3,7 @@
 import {createContext, useContext, useEffect, useRef, useState, type ReactNode} from 'react';
 import {chakra, CloseButton, Flex, Input, type InputProps} from '@chakra-ui/react';
 import {LuSearch} from 'react-icons/lu';
-import {useAsync} from '@/hooks/useAsync';
-import {looksLikeAddress, MIN_SEARCH, nomineeDaoLine, type DaoSearchClient} from '@/lib/dao-search';
-import {truncateAddress} from '@bze/bze-ui-kit';
+import {useAsync, looksLikeAddress, MIN_SEARCH, nomineeDaoLine, truncateAddress, type DaoSearchClient} from '@bze/bze-ui-kit';
 
 /** The DAO search of the nominee fields; null (the default) leaves them paste only. Pages provide the live one. */
 const DaoSearchContext = createContext<DaoSearchClient | null>(null);

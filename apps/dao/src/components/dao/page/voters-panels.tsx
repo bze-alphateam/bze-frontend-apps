@@ -4,10 +4,10 @@ import {useState, type ReactNode} from 'react';
 import NextLink from 'next/link';
 import {Button, chakra, Flex} from '@chakra-ui/react';
 import {LuChevronDown} from 'react-icons/lu';
-import type {Dao, DaoParams} from '@bze/bze-ui-kit';
-import {AppLink, getDexApp, hgVariant, Notice, truncateAddress} from '@bze/bze-ui-kit';
-import {dexSourceHref, memberPreview, sourceDetail, sourceName, totalVotingPower, type StakeSource} from '@/lib/dao-voters';
-import type {Part} from '@/lib/dao-view-loader';
+import {
+    AppLink, getDexApp, hgVariant, Notice, truncateAddress, dexSourceHref, memberPreview, sourceDetail, sourceName, totalVotingPower, type Dao, type DaoParams,
+    type StakeSource, type Part,
+} from '@bze/bze-ui-kit';
 import {Card, CardTitle, CopyAddress, Note, Pill} from './bits';
 import {RulesRows} from './panels';
 import {useCoinFormat} from './use-coin-format';

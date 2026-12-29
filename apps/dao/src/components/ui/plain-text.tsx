@@ -1,6 +1,6 @@
 import {Fragment} from 'react';
 import {chakra} from '@chakra-ui/react';
-import {linkify} from '@/lib/dao-text';
+import {linkify} from '@bze/bze-ui-kit';
 
 /** Untrusted text (a proposal's summary, a DAO's description) as plain text: line breaks kept, links only for http(s). Never HTML. */
 export const PlainText = ({text, testId, color}: {text: string; testId?: string; color?: string}) => (

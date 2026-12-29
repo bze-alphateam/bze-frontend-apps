@@ -3,7 +3,7 @@
 import type {ReactNode} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
 import {LuCircleCheck, LuInfo, LuTriangleAlert} from 'react-icons/lu';
-import type {PageTone} from '@/lib/proposal-view';
+import type {PageTone} from '@bze/bze-ui-kit';
 
 // The proposal page's own building blocks, drawn to its boards (E2–E7): the card, the pill in the DAO accent
 // or a status colour, the tinted note, label / value rows and the option swatch. Colours are theme tokens.

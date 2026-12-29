@@ -1,4 +1,4 @@
-import type {DaoCard, MyDaoRow, Reason} from './dao-types';
+import type {DaoCard, MyDaoRow, Reason} from '@bze/bze-ui-kit';
 
 export interface MyDaoSources {
     /** DAOs the wallet administers, from the chain (self-owned ones left out here). */

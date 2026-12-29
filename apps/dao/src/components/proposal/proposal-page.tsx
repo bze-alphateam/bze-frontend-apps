@@ -5,24 +5,18 @@ import NextLink from 'next/link';
 import {Box, chakra, Flex} from '@chakra-ui/react';
 import {LuArrowLeft, LuClock} from 'react-icons/lu';
 import {useChain} from '@interchain-kit/react';
-import {AppLink, daoFeeDestinationText, getChainName, getExplorerBaseURL, HeroGlow, NotFoundCard, PageContainer, PageState, Shimmer, truncateAddress} from '@bze/bze-ui-kit';
+import {
+    AppLink, daoFeeDestinationText, getChainName, getExplorerBaseURL, HeroGlow, NotFoundCard, PageContainer, PageState, Shimmer, truncateAddress, useAsync,
+    useNow, useProposalPage, daoIdsOf, describeMessages, loadDaoRefs, loadMyVote, loadStaleAccepts, RETRY_OFF, staleRetryText, proposalFingerprint, settleKind,
+    findCreatedSubDaos, proposalSubDaos, deadlineOf, headerClock, pagePill, retryUntil, checkTreasury, treasuryWarnings, type ProposalDeps,
+    type ProposalPageData, type StaleAccept,
+} from '@bze/bze-ui-kit';
 import {PlainText} from '@/components/ui/plain-text';
 import {useCoinFormat} from '@/components/dao/page/use-coin-format';
 import {Unsupported} from '@/components/dao/unsupported';
-import {useAsync} from '@/hooks/useAsync';
-import {useNow} from '@/hooks/useNow';
-import {useProposalPage} from '@/hooks/useProposalPage';
 import {liveProposalDeps} from '@/lib/dao-chain';
 import {DAO_FEATURES} from '@/lib/dao-actions';
 import {daoTabHref} from '@/lib/dao-tabs';
-import {daoIdsOf, describeMessages} from '@/lib/proposal-describe';
-import {loadDaoRefs, loadMyVote, type ProposalDeps, type ProposalPageData} from '@/lib/proposal-loader';
-import {loadStaleAccepts, RETRY_OFF, staleRetryText, type StaleAccept} from '@/lib/proposal-accept';
-import {proposalFingerprint, settleKind} from '@/lib/proposal-actions';
-import {findCreatedSubDaos, proposalSubDaos} from '@/lib/sub-dao-created';
-import {deadlineOf, headerClock, pagePill} from '@/lib/proposal-view';
-import {retryUntil} from '@/lib/proposal-timeline';
-import {checkTreasury, treasuryWarnings} from '@/lib/treasury-check';
 import {useProposalActions, type ProposalActions} from './actions-slot';
 import {ProposalDialogs} from './dialogs';
 import {StateArea} from './state-card';

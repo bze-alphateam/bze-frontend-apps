@@ -3,14 +3,11 @@
 import type {ReactNode} from 'react';
 import NextLink from 'next/link';
 import {Button, chakra, Flex} from '@chakra-ui/react';
-import {AppLink, hgVariant, Notice} from '@bze/bze-ui-kit';
-import type {Dao, DaoCoin} from '@bze/bze-ui-kit';
+import {
+    AppLink, hgVariant, Notice, LEDGER_NOTE, proposeBlock, type Dao, type DaoCoin, type CostRow, type Requirement, type ProposerStatus, type SubmitState,
+} from '@bze/bze-ui-kit';
 import {TxLink} from '@/components/flow-message';
 import {daoTabHref} from '@/lib/dao-tabs';
-import {LEDGER_NOTE} from '@/lib/ledger-note';
-import type {CostRow, Requirement} from '@/lib/propose/cost';
-import {proposeBlock, type ProposerStatus} from '@/lib/propose/eligibility';
-import type {SubmitState} from '@/hooks/useProposalSubmit';
 import {NeutralNote} from './neutral-note';
 
 interface Props {

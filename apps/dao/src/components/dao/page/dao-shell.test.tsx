@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import type {Dao} from "@bze/bze-ui-kit";
+import type {Dao, DaoExtras, ScanDaoDetail} from "@bze/bze-ui-kit";
 
 const nav = vi.hoisted(() => ({push: vi.fn(), replace: vi.fn()}));
 vi.mock("next/navigation", () => ({useRouter: () => ({push: nav.push, replace: nav.replace})}));
@@ -12,8 +12,6 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
 
 import {OTHER, THIRD, WALLET} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
-import type {DaoExtras} from "@/hooks/useDaoExtras";
-import type {ScanDaoDetail} from "@/lib/dao-types";
 import type {DaoTab} from "@/lib/dao-tabs";
 import {DaoShell} from "./dao-shell";
 

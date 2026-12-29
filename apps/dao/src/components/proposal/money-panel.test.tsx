@@ -1,9 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {render, screen} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import type {Dao, DaoParams} from "@bze/bze-ui-kit";
-import {modelFromChain} from "@/lib/proposal-model";
-import type {ProposalPageData} from "@/lib/proposal-loader";
+import {modelFromChain, type Dao, type DaoParams, type ProposalPageData} from "@bze/bze-ui-kit";
 import {CONFIG, PROPOSAL, RESPONSE} from "@/test/proposal-fixtures";
 import {MoneyPanel} from "./timeline-money";
 

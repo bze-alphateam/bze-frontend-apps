@@ -2,9 +2,7 @@ import {describe, expect, it, vi} from "vitest";
 import {render, screen, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {DAO} from "@/test/composer-fixtures";
-import type {ProposerStatus} from "@/lib/propose/eligibility";
-import type {CostRow, Requirement} from "@/lib/propose/cost";
-import type {SubmitState} from "@/hooks/useProposalSubmit";
+import type {ProposerStatus, CostRow, Requirement, SubmitState} from "@bze/bze-ui-kit";
 import {SubmitArea} from "./submit-area";
 
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({

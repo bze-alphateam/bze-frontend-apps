@@ -6,31 +6,18 @@ import {useRouter} from 'next/navigation';
 import {chakra, Flex} from '@chakra-ui/react';
 import {LuArrowLeft} from 'react-icons/lu';
 import {useChain} from '@interchain-kit/react';
-import type {DaoVotingPowerResponse} from '@bze/bze-ui-kit';
 import {
-    buildSubmitProposalMsg, getChainName, getDexApp, getTxEvents, getTxLanding, NotFoundCard, PageContainer, PageState, Shimmer, useBalances, useBZETx, useToast,
+    buildSubmitProposalMsg, getChainName, getDexApp, getTxEvents, getTxLanding, NotFoundCard, PageContainer, PageState, Shimmer, useBalances, useBZETx,
+    useToast, useAsync, useProposalSubmit, loadDaoView, loadVotingPower, composeProposal, costRows, summarizeCost, dexSourceHref, describeAll, browserStorage,
+    forgetLegacyDraft, proposeBlock, proposerStatus, loadRelations, splitStaleNominations, acceptPrefilledToast, acceptShortcutDraft, composerLinkOf,
+    prefilledToast, shortcutDraft, shortcutInDraft, withoutComposerLink, type DaoVotingPowerResponse, type SignAndBroadcast, type DaoSearchClient,
+    type NominationChain, type DaoView, type DaoViewDeps, type Part, type ActionDraft, type RelationDeps, type Relations, type ComposerLink, type Prefill,
+    type Shortcut,
 } from '@bze/bze-ui-kit';
-import {useAsync} from '@/hooks/useAsync';
 import {useLandedToast} from '@/hooks/useLandedToast';
 import {useProposalRedirect} from '@/hooks/useProposalRedirect';
-import {useProposalSubmit, type SignAndBroadcast} from '@/hooks/useProposalSubmit';
 import {liveDaoSearch, liveDaoViewDeps, liveNominationChain, liveRelationDeps} from '@/lib/dao-chain';
-import type {DaoSearchClient} from '@/lib/dao-search';
-import type {NominationChain} from '@/lib/admin/nomination';
 import {daoTabHref} from '@/lib/dao-tabs';
-import {loadDaoView, loadVotingPower, type DaoView, type DaoViewDeps, type Part} from '@/lib/dao-view-loader';
-import type {ActionDraft} from '@/lib/actions/types';
-import {composeProposal} from '@/lib/propose/compose';
-import {costRows, summarizeCost} from '@/lib/propose/cost';
-import {dexSourceHref} from '@/lib/dao-voters';
-import {describeAll} from '@/lib/propose/describe';
-import {browserStorage} from '@/lib/browser-storage';
-import {forgetLegacyDraft} from '@/lib/propose/pending';
-import {proposeBlock, proposerStatus} from '@/lib/propose/eligibility';
-import {loadRelations, splitStaleNominations, type RelationDeps, type Relations} from '@/lib/propose/relations';
-import {
-    acceptPrefilledToast, acceptShortcutDraft, composerLinkOf, prefilledToast, shortcutDraft, shortcutInDraft, withoutComposerLink, type ComposerLink, type Prefill, type Shortcut,
-} from '@/lib/propose/shortcuts';
 import {useCoinFormat} from '@/components/dao/page/use-coin-format';
 import {Unsupported} from '@/components/dao/unsupported';
 import {ActionsList} from './actions-list';

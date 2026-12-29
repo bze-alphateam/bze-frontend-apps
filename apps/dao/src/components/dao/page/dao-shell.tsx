@@ -3,13 +3,10 @@
 import type {MouseEvent, ReactNode} from 'react';
 import {useRouter} from 'next/navigation';
 import {chakra, Flex} from '@chakra-ui/react';
-import type {Dao, DaoProposal} from '@bze/bze-ui-kit';
+import {proposalCounter, type Dao, type DaoProposal, type ProposalCounter, type Part, type DaoExtras} from '@bze/bze-ui-kit';
 import {consoleRole} from '@/lib/admin/access';
 import {DAO_FEATURES, type DaoFeatures} from '@/lib/dao-actions';
-import {proposalCounter, type ProposalCounter} from '@/lib/dao-shell';
 import {daoTabHref, type DaoTab} from '@/lib/dao-tabs';
-import type {Part} from '@/lib/dao-view-loader';
-import type {DaoExtras} from '@/hooks/useDaoExtras';
 import {DaoHeader} from './header';
 
 /** Whether the Admin console tab is shown: only to the DAO's admin and to the account nominated to take over. */

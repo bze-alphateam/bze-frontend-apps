@@ -1,9 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {fireEvent, render, screen, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import type {DaoProposalMessage} from "@bze/bze-ui-kit";
-import {describeMessages, type MsgAction} from "@/lib/proposal-describe";
-import {truncateAddress} from "@bze/bze-ui-kit";
+import {describeMessages, truncateAddress, type DaoProposalMessage, type MsgAction} from "@bze/bze-ui-kit";
 import {ActionsPanel} from "./actions-panel";
 
 const DAO = "bze1h0neydaoaccountxxxxxxxxxxxxxxxxxey7q";

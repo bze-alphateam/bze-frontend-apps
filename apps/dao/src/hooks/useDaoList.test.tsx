@@ -1,9 +1,7 @@
 import {describe, expect, it, vi} from "vitest";
 import {act, renderHook, waitFor} from "@testing-library/react";
-import type {Dao} from "@bze/bze-ui-kit";
+import type {Dao, DaoListRequest, DaoScanClient, ScanDao, ScanDaoList} from "@bze/bze-ui-kit";
 import type {DaoChain, DaoDeps} from "@/lib/dao-loader";
-import type {DaoListRequest, DaoScanClient} from "@/lib/dao-scan";
-import type {ScanDao, ScanDaoList} from "@/lib/dao-types";
 import {useDaoList} from "./useDaoList";
 
 const scanDao = (id: number, name = `Dao ${id}`): ScanDao => ({

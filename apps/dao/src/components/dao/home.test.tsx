@@ -2,7 +2,7 @@ import {beforeEach, describe, expect, it, vi} from "vitest";
 import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import {getExplorerBaseURL, type Dao} from "@bze/bze-ui-kit";
+import {getExplorerBaseURL, type Dao, type DaoListRequest, type DaoScanClient, type ScanDao, type ScanDaoList} from "@bze/bze-ui-kit";
 
 const nav = vi.hoisted(() => ({search: "", push: vi.fn(), replace: vi.fn(), address: undefined as string | undefined}));
 
@@ -16,8 +16,6 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({...(await importActual<type
 vi.mock("@/lib/dao-chain", () => ({liveDaoDeps: {}}));
 
 import type {DaoChain, DaoDeps} from "@/lib/dao-loader";
-import type {DaoListRequest, DaoScanClient} from "@/lib/dao-scan";
-import type {ScanDao, ScanDaoList} from "@/lib/dao-types";
 import {Home} from "./home";
 
 const ME = "bze1me";

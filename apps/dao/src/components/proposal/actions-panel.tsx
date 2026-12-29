@@ -1,16 +1,12 @@
 'use client';
 
 import {chakra, Flex} from '@chakra-ui/react';
-import type {DaoCoin} from '@bze/bze-ui-kit';
+import {
+    nominateEntry, withdrawEntry, electorateEntry, membersEntry, metadataEntry, electorateSummary, subDaoSummary, TOKEN_RENOUNCE_NOTE, tokenTitle,
+    truncateAddress, type DaoCoin, type ConfigChange, type MsgAction,
+} from '@bze/bze-ui-kit';
 import {AddressLine, Panel} from '@/components/dao/page/panel';
 import {PlainText} from '@/components/ui/plain-text';
-import {nominateEntry, withdrawEntry} from '@/lib/actions/admin';
-import {electorateEntry} from '@/lib/actions/electorate';
-import {membersEntry} from '@/lib/actions/members';
-import {metadataEntry} from '@/lib/actions/metadata';
-import {electorateSummary, subDaoSummary, type ConfigChange, type MsgAction} from '@/lib/proposal-describe';
-import {TOKEN_RENOUNCE_NOTE, tokenTitle} from '@/lib/propose/composer-text';
-import {truncateAddress} from '@bze/bze-ui-kit';
 
 interface Props {
     actions: MsgAction[];

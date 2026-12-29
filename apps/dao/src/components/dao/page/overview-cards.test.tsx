@@ -3,7 +3,7 @@ import {describe, expect, it, vi} from "vitest";
 import {act, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
-import type {DaoVotingPowerResponse} from "@bze/bze-ui-kit";
+import {dexSourceHref, type DaoVotingPowerResponse, type DaoViewDeps, type MyVotes, type StakeSource} from "@bze/bze-ui-kit";
 
 // prices: 1 BZE = $0.04, HONEY has none
 vi.mock("@bze/bze-ui-kit", async (importActual) => ({
@@ -25,8 +25,6 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
 
 import {OTHER, PARAMS, WALLET} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
-import type {DaoViewDeps, MyVotes} from "@/lib/dao-view-loader";
-import {dexSourceHref, type StakeSource} from "@/lib/dao-voters";
 import {MyPower} from "./my-power";
 import {TreasuryPanel} from "./panels";
 import {VotersPanel} from "./voters-panels";

@@ -2,7 +2,10 @@ import {beforeEach, describe, expect, it, vi} from "vitest";
 import {act, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
-import type {Dao} from "@bze/bze-ui-kit";
+import {
+    AddressWatchProvider, createAddressWatchRegistry, useAddressWatchRegistry, type Dao, type NominationNoticeDeps, type SubDaoDeps, type ScanDaoDetail,
+    type DaoViewDeps, type ProposalDeps, type AddressWatchRegistry, type TreasuryScan,
+} from "@bze/bze-ui-kit";
 
 // The chain feed's NewBlock subscription, captured so a test can deliver blocks.
 const feed = vi.hoisted(() => {
@@ -43,14 +46,7 @@ vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveProposalDeps: {}, li
 
 import {FOURTH, PARAMS, THIRD, WALLET} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
-import type {NominationNoticeDeps} from "@/lib/dao-nominations";
-import type {SubDaoDeps} from "@/lib/dao-subdaos";
-import type {ScanDaoDetail} from "@/lib/dao-types";
-import type {DaoViewDeps} from "@/lib/dao-view-loader";
-import type {ProposalDeps} from "@/lib/proposal-loader";
-import {AddressWatchProvider, createAddressWatchRegistry, useAddressWatchRegistry, type AddressWatchRegistry} from "@/contexts/address-watch";
 import {useBlockchainListener} from "@/hooks/useBlockchainListener";
-import type {TreasuryScan} from "@/lib/treasury-activity";
 import {DaoPage} from "./dao-page";
 
 function deps(dao: Dao, detail: Partial<ScanDaoDetail> | null = {proposals_open: 1, proposals_total: 3}): DaoViewDeps {

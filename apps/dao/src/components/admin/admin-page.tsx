@@ -4,16 +4,13 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import NextLink from 'next/link';
 import {chakra, Flex} from '@chakra-ui/react';
 import {useChain} from '@interchain-kit/react';
-import {getChainName, getTxLanding, NotFoundCard, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
-import {useAsync} from '@/hooks/useAsync';
+import {
+    getChainName, getTxLanding, NotFoundCard, PageContainer, PageState, Shimmer, useAsync, loadDaoView, loadRelations, useDaoExtras, type NominationChain,
+    type DaoSearchClient, type DaoView, type DaoViewDeps, type RelationDeps,
+} from '@bze/bze-ui-kit';
 import {controlFingerprint} from '@/lib/admin/access';
-import type {NominationChain} from '@/lib/admin/nomination';
 import {liveDaoSearch, liveDaoViewDeps, liveNominationChain, liveRelationDeps, liveSubDaoLookup} from '@/lib/dao-chain';
-import type {DaoSearchClient} from '@/lib/dao-search';
-import {loadDaoView, type DaoView, type DaoViewDeps} from '@/lib/dao-view-loader';
-import {loadRelations, type RelationDeps} from '@/lib/propose/relations';
 import {DaoShell} from '@/components/dao/page/dao-shell';
-import {useDaoExtras} from '@/hooks/useDaoExtras';
 import {Unsupported} from '@/components/dao/unsupported';
 import {DaoSearchProvider} from '@/components/propose/nominee-field';
 import {Console} from './console';

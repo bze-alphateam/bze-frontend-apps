@@ -1,13 +1,10 @@
 'use client';
 
 import {chakra, Flex} from '@chakra-ui/react';
-import {AppIconButton, getExplorerBlockURL, getExplorerTxURL, type DaoCoin, truncateAddress} from '@bze/bze-ui-kit';
-import {moneyRows, type MoneyRow} from '@/lib/proposal-money';
-import {buildTimeline, type TimelineItem} from '@/lib/proposal-timeline';
-import {countdown, dayOf, shortStampOf, stampOf} from '@/lib/proposal-view';
-import type {CloseTimes} from '@/lib/close-times';
-import {useCloseTime} from '@/hooks/useCloseTime';
-import type {ProposalPageData} from '@/lib/proposal-loader';
+import {
+    AppIconButton, getExplorerBlockURL, getExplorerTxURL, truncateAddress, moneyRows, buildTimeline, countdown, dayOf, shortStampOf, stampOf, useCloseTime,
+    type DaoCoin, type MoneyRow, type TimelineItem, type CloseTimes, type ProposalPageData,
+} from '@bze/bze-ui-kit';
 import {Card, Rows} from './ui';
 
 type Dot = 'done' | 'next' | 'later';

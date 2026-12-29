@@ -2,13 +2,12 @@
 
 import NextLink from 'next/link';
 import {chakra, Flex} from '@chakra-ui/react';
-import type {Dao, DaoParams, DaoVotingPowerResponse} from '@bze/bze-ui-kit';
-import {useAsync} from '@/hooks/useAsync';
+import {
+    useAsync, loadNominationNotices, noticeRole, noticeTitle, loadVotingPower, proposerStatus, type Dao, type DaoParams,
+    type DaoVotingPowerResponse, type NominationNoticeDeps, type DaoView, type DaoViewDeps, type Part,
+} from '@bze/bze-ui-kit';
 import {daoTabHref} from '@/lib/dao-tabs';
-import {loadNominationNotices, noticeRole, noticeTitle, type NominationNoticeDeps} from '@/lib/dao-nominations';
-import {loadVotingPower, type DaoView, type DaoViewDeps, type Part} from '@/lib/dao-view-loader';
-import {proposerStatus} from '@/lib/propose/eligibility';
-import {acceptShortcutHref} from '@/lib/propose/shortcuts';
+import {acceptShortcutHref} from '@/lib/shortcut-links';
 import {Pill} from './bits';
 
 const linkButton = {

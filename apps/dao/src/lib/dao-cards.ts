@@ -1,5 +1,4 @@
-import type {Dao} from '@bze/bze-ui-kit';
-import type {DaoCard, DaoKind, ScanDao} from './dao-types';
+import type {Dao, DaoCard, DaoKind, ScanDao} from '@bze/bze-ui-kit';
 
 const kindOf = (type: string): DaoKind =>
     type === 'stake' || type === 'DAO_TYPE_STAKE' ? 'stake' : 'static_list';

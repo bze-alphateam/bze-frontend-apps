@@ -4,24 +4,14 @@ import {useEffect, useId} from 'react';
 import NextLink from 'next/link';
 import {Box, Button, chakra, Flex, Table} from '@chakra-ui/react';
 import {LuPlus} from 'react-icons/lu';
-import {HgCard, hgVariant, Notice, Shimmer, truncateAddress} from '@bze/bze-ui-kit';
+import {
+    HgCard, hgVariant, Notice, Shimmer, truncateAddress, useAsync, useNow, usePagedList, useProposerStatus, loadRowCloseTimes, rowNeedsCloseTime, formatDay,
+    formatRelative, clampPage, cursorCount, rangeCount, activeRuleAfter, isActiveRow, loadProposalPage, PROPOSAL_FILTERS, PROPOSALS_PAGE, resultLine, rowStatus,
+    segmentCounts, whenLine, proposeBlock, type ProposalFilter, type ProposalListPage as ProposalPage, type ProposalDeps, type DaoView, type DaoViewDeps,
+    type ProposalRow,
+} from '@bze/bze-ui-kit';
 import {Pagination, PrevNext} from '@/components/ui/pagination';
 import {useProposalsUrl} from '@/hooks/useDaoTabUrl';
-import {useAsync} from '@/hooks/useAsync';
-import {useNow} from '@/hooks/useNow';
-import {usePagedList} from '@/hooks/usePagedList';
-import {useProposerStatus} from '@/hooks/useProposerStatus';
-import {loadRowCloseTimes, rowNeedsCloseTime} from '@/lib/close-times';
-import {formatDay, formatRelative} from '@/lib/format';
-import {clampPage, cursorCount, rangeCount} from '@/lib/pagination';
-import {
-    activeRuleAfter, isActiveRow, loadProposalPage, PROPOSAL_FILTERS, PROPOSALS_PAGE, resultLine, rowStatus, segmentCounts, whenLine,
-    type ProposalFilter, type ProposalPage,
-} from '@/lib/proposal-list';
-import type {ProposalDeps} from '@/lib/proposal-loader';
-import type {DaoView, DaoViewDeps} from '@/lib/dao-view-loader';
-import {proposeBlock} from '@/lib/propose/eligibility';
-import type {ProposalRow} from '@/lib/proposal-model';
 import {Pill} from './bits';
 import {useCoinFormat} from './use-coin-format';
 

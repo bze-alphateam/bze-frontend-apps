@@ -368,6 +368,8 @@ export {
 // === Context ===
 export { AssetsContext } from './contexts/assets_context';
 export type { AssetsContextType } from './contexts/assets_context';
+export { AddressWatchProvider, createAddressWatchRegistry, useAddressWatchRegistry, useWatchAddress } from './contexts/address-watch';
+export type { AddressWatchRegistry } from './contexts/address-watch';
 export { SettingsContext } from './contexts/settings_context';
 export type { SettingsContextType } from './contexts/settings_context';
 
@@ -516,6 +518,9 @@ export { dateTimeText, dateText, timeText } from './utils/datetime';
 export type { DateTimeTextOptions } from './utils/datetime';
 export { durationText, parseDurationSeconds, protoDurationText, shortDurationText } from './utils/duration';
 export { plural } from './utils/plural';
+
+// === DAO: the headless logic of the pages that show and operate a DAO ===
+export * from './dao';
 
 // === Hive Glow theme ===
 export * from './theme';

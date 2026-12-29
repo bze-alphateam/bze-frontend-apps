@@ -1,5 +1,4 @@
-import type {DaoKind} from './dao-types';
-import {parsePageParam} from './pagination';
+import {parsePageParam, type DaoKind} from '@bze/bze-ui-kit';
 
 /** The home page's view as the URL carries it. */
 export interface HomeQuery {

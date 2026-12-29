@@ -1,5 +1,4 @@
-import {truncateAddress, type Dao, type DaoCoin} from '@bze/bze-ui-kit';
-import type {MsgAction} from '../proposal-describe';
+import {truncateAddress, type Dao, type DaoCoin, type MsgAction} from '@bze/bze-ui-kit';
 
 /** A piece of a sentence; `strong` pieces are bold. */
 export interface Segment {

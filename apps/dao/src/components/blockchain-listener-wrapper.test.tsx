@@ -18,7 +18,7 @@ vi.mock("@/hooks/useDaoContext", () => {
     return {useDaoContext: () => refreshers};
 });
 
-import {AddressWatchProvider, createAddressWatchRegistry} from "@/contexts/address-watch";
+import {AddressWatchProvider, createAddressWatchRegistry} from "@bze/bze-ui-kit";
 import {BlockchainListenerWrapper} from "./blockchain-listener-wrapper";
 
 const DAO = "bze1daoaddressxxxxxxxxxxxxxxxxxxxxxxxxxxxx";

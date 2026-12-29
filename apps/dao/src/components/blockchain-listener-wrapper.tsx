@@ -2,19 +2,11 @@
 
 import { useBlockchainListener } from '@/hooks/useBlockchainListener';
 import {useCallback, useEffect, useRef} from "react";
-import {useTabResume, useWalletHealthCheck} from "@bze/bze-ui-kit";
 import {
-    blockchainEventManager,
-    CURRENT_WALLET_BALANCE_EVENT,
-    EPOCH_START_EVENT,
-    SUPPLY_CHANGED_EVENT,
-    addDebounce,
-    CONNECTION_TYPE_NONE,
-    CONNECTION_TYPE_POLLING,
-    CONNECTION_TYPE_WS,
+    useTabResume, useWalletHealthCheck, blockchainEventManager, CURRENT_WALLET_BALANCE_EVENT, EPOCH_START_EVENT, SUPPLY_CHANGED_EVENT, addDebounce,
+    CONNECTION_TYPE_NONE, CONNECTION_TYPE_POLLING, CONNECTION_TYPE_WS, useAddressWatchRegistry,
 } from "@bze/bze-ui-kit";
 import { useDaoContext } from "@/hooks/useDaoContext";
-import { useAddressWatchRegistry } from "@/contexts/address-watch";
 
 const POLLING_INTERVAL = 10 * 1000;
 

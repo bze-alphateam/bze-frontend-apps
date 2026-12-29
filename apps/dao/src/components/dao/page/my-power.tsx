@@ -3,13 +3,10 @@
 import {useState, type ReactNode} from 'react';
 import NextLink from 'next/link';
 import {chakra, Flex} from '@chakra-ui/react';
-import type {Dao, DaoProposal} from '@bze/bze-ui-kit';
-import {Notice, Shimmer} from '@bze/bze-ui-kit';
-import {describeVotingPower, type PowerOnProposal} from '@/lib/dao-power';
-import {loadMyVotes, loadVotingPower, type DaoViewDeps, type Part} from '@/lib/dao-view-loader';
-import {stakingDenomFor, type StakeSource} from '@/lib/dao-voters';
-import {useAsync} from '@/hooks/useAsync';
-import {useNow} from '@/hooks/useNow';
+import {
+    Notice, Shimmer, describeVotingPower, loadMyVotes, loadVotingPower, stakingDenomFor, useAsync, useNow, type Dao, type DaoProposal, type PowerOnProposal,
+    type DaoViewDeps, type Part, type StakeSource,
+} from '@bze/bze-ui-kit';
 import {Dl, Eyebrow, Note, Pill, Rule, type PillTone} from './bits';
 import {ScanRetry} from './panel';
 import {useCoinFormat} from './use-coin-format';

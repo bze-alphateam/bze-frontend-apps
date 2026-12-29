@@ -4,11 +4,7 @@ import {Fragment, useEffect, useRef, useState, type Ref} from 'react';
 import NextLink from 'next/link';
 import {chakra, CloseButton, Dialog, Flex, Portal} from '@chakra-ui/react';
 import {LuArrowLeft} from 'react-icons/lu';
-import type {Dao} from '@bze/bze-ui-kit';
-import {AppLink, getExplorerAccountURL, truncateAddress} from '@bze/bze-ui-kit';
-import {linkify} from '@/lib/dao-text';
-import {createdOnLine, descriptionOverflows} from '@/lib/dao-shell';
-import type {ScanDaoDetail} from '@/lib/dao-types';
+import {AppLink, getExplorerAccountURL, truncateAddress, linkify, createdOnLine, descriptionOverflows, type Dao, type ScanDaoDetail} from '@bze/bze-ui-kit';
 import {governedByLine} from '@/lib/home-list';
 import {CopyAddress, Eyebrow, Note, Pill} from './bits';
 

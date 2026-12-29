@@ -2,8 +2,7 @@ import {describe, expect, it, vi} from "vitest";
 import {render, screen} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import type {DaoProposalStatus} from "@bze/bze-ui-kit";
-import type {FlowState} from "@/hooks/useActionFlow";
+import type {DaoProposalStatus, FlowState} from "@bze/bze-ui-kit";
 import {TxPanel} from "./tx-panel";
 
 const renderPanel = (state: FlowState, status: DaoProposalStatus = "VOTING", executionError: string | null = null) => {

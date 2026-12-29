@@ -1,7 +1,6 @@
 // Hand-written inputs for the composer's unit tests (the testnet has no DAO yet; written from the protos at
 // v8.3.0-rc1). Not imported by the app.
-import type {Dao, DaoConfig, DaoParams} from '@bze/bze-ui-kit';
-import type {ActionContext, SubDao} from '@/lib/actions/types';
+import type {Dao, DaoConfig, DaoParams, ActionContext, SubDao} from '@bze/bze-ui-kit';
 
 // valid bze1… addresses (BIP-173 over a 20-byte payload)
 export const [DAO_ADDRESS, WALLET, OTHER, THIRD] = [

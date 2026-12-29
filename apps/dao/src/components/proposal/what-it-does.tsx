@@ -4,19 +4,14 @@ import type {ReactNode} from 'react';
 import NextLink from 'next/link';
 import {chakra, Flex} from '@chakra-ui/react';
 import {LuCode, LuCoins, LuCrown, LuFlame, LuGitBranchPlus, LuKeyRound, LuNetwork, LuPencil, LuSlidersHorizontal, LuTag, LuUndo2, LuUserCheck, LuUsers, LuVote, LuWallet} from 'react-icons/lu';
-import type {DaoCoin, DaoProposalStatus} from '@bze/bze-ui-kit';
+import {
+    nominateEntry, withdrawEntry, electorateEntry, membersEntry, metadataEntry, electorateSummary, subDaoSummary, acceptLine, TOKEN_RENOUNCE_NOTE, tokenTitle,
+    truncateAddress, type DaoCoin, type DaoProposalStatus, type StaleAccept, type MsgAction, type TokenAction,
+} from '@bze/bze-ui-kit';
 import {AddressLine} from '@/components/dao/page/panel';
 import {PlainText} from '@/components/ui/plain-text';
-import {nominateEntry, withdrawEntry} from '@/lib/actions/admin';
-import {electorateEntry} from '@/lib/actions/electorate';
-import {membersEntry} from '@/lib/actions/members';
-import {metadataEntry} from '@/lib/actions/metadata';
 import {daoTabHref} from '@/lib/dao-tabs';
-import type {StaleAccept} from '@/lib/proposal-accept';
-import {electorateSummary, subDaoSummary, type MsgAction} from '@/lib/proposal-describe';
-import {acceptLine, TOKEN_RENOUNCE_NOTE, tokenTitle, type TokenAction} from '@/lib/propose/composer-text';
 import {Caption, Card, Pill} from './ui';
-import {truncateAddress} from '@bze/bze-ui-kit';
 
 /** What is known of a DAO a message names by its number. */
 export interface DaoRef {

@@ -2,8 +2,7 @@
 
 import type {ReactNode} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
-import {AppLink, getExplorerTxURL, Notice} from '@bze/bze-ui-kit';
-import type {ActionKind, FlowState} from '@/hooks/useActionFlow';
+import {AppLink, getExplorerTxURL, Notice, type ActionKind, type FlowState} from '@bze/bze-ui-kit';
 
 /** A transaction's hash and the app's one Explorer link. */
 export const TxLink = ({hash}: {hash: string}) => hash

@@ -2,7 +2,7 @@ import {describe, expect, it, vi} from "vitest";
 import {fireEvent, render, screen, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
-import type {Dao, DaoControllerResponse} from "@bze/bze-ui-kit";
+import type {Dao, DaoControllerResponse, SubDaoDeps, ScanDao, ScanDaoDetail, ScanDaoList, DaoView} from "@bze/bze-ui-kit";
 
 vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
@@ -16,9 +16,6 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
 
 import {DAO_ADDRESS, OTHER, OTHER_DAO_ADDRESS, THIRD} from "@/test/composer-fixtures";
 import {pageDao, pageView} from "@/test/dao-page-fixtures";
-import type {SubDaoDeps} from "@/lib/dao-subdaos";
-import type {ScanDao, ScanDaoDetail, ScanDaoList} from "@/lib/dao-types";
-import type {DaoView} from "@/lib/dao-view-loader";
 import {ControlBox} from "./control-box";
 
 const subDao = (id: number, over: Partial<Dao> = {}): Dao => pageDao({id: String(id), address: `bze1sub${id}`, admin: DAO_ADDRESS, name: `Sub ${id}`, ...over});

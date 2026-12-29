@@ -2,11 +2,8 @@ import {useEffect, useState} from "react";
 import {describe, expect, it, vi} from "vitest";
 import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import type {CreateDaoArgs, CreateDaoDraft, CreateDaoFlowProps} from "@bze/bze-ui-kit";
+import {composeAction, findAction, type CreateDaoArgs, type CreateDaoDraft, type CreateDaoFlowProps, type ActionContext, type ActionDraft} from "@bze/bze-ui-kit";
 import {ctxWith, DAO_ADDRESS, OTHER, SUB_DAO} from "@/test/composer-fixtures";
-import type {ActionContext, ActionDraft} from "@/lib/actions/types";
-import {composeAction} from "@/lib/actions/compose-action";
-import {findAction} from "@/lib/actions/registry";
 import {ActionsList} from "./actions-list";
 
 // The wizard itself is ui-kit's (tested there); here a stand-in reports drafts and hands back what it built.

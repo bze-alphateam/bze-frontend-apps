@@ -1,7 +1,6 @@
 'use client';
 
-import {Notice} from '@bze/bze-ui-kit';
-import type {ProposeBlock} from '@/lib/propose/eligibility';
+import {Notice, type ProposeBlock} from '@bze/bze-ui-kit';
 
 /** The composer's top when the wallet certainly cannot propose: the same reason as the disabled New proposal button. */
 export const ProposeBlockNotice = ({block}: {block: ProposeBlock}) => (

@@ -3,19 +3,14 @@
 import {useState} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
 import {LuArrowDown, LuArrowUp, LuTrash2} from 'react-icons/lu';
-import type {DaoCoin} from '@bze/bze-ui-kit';
-import {composeAction, type ComposedAction} from '@/lib/actions/compose-action';
-import {availableActions, findAction} from '@/lib/actions/registry';
-import {ACCEPT_ID} from '@/lib/actions/admin';
-import {CREATE_SUB_DAO_ID} from '@/lib/actions/create-sub-dao';
-import {innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID} from '@/lib/actions/sub-dao';
-import type {ActionContext, ActionDraft, ActionEntry, ActionFields} from '@/lib/actions/types';
-import {tryDescribe} from '@/lib/propose/describe';
-import {staleNominationText, type StaleNomination} from '@/lib/propose/relations';
+import {
+    composeAction, availableActions, findAction, ACCEPT_ID, CREATE_SUB_DAO_ID, innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, tryDescribe, staleNominationText,
+    groupOf, PICKER_GROUPS, pickerTestId, STALE_NOTE, SUB_IDS, type DaoCoin, type ComposedAction, type ActionContext, type ActionDraft, type ActionEntry,
+    type ActionFields, type StaleNomination,
+} from '@bze/bze-ui-kit';
 import {Described} from '@/components/proposal/actions-panel';
 import {Panel} from '@/components/dao/page/panel';
 import {ACTION_FORMS} from './action-forms';
-import {groupOf, PICKER_GROUPS, pickerTestId, STALE_NOTE, SUB_IDS} from './picker-groups';
 import {StagedList} from './staged-list';
 
 interface Props {

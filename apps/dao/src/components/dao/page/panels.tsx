@@ -2,11 +2,10 @@
 
 import {Fragment, useState} from 'react';
 import {Button, chakra, Dialog, Flex, Portal} from '@chakra-ui/react';
-import type {Dao, DaoCoin, DaoParams} from '@bze/bze-ui-kit';
-import {hgVariant, Notice, TokenLogo, useAssets, useBalances, WalletSendForm} from '@bze/bze-ui-kit';
-import {describeRules, type RuleRow} from '@/lib/dao-rules';
-import {treasuryView, type TreasuryRow} from '@/lib/dao-treasury';
-import type {Part} from '@/lib/dao-view-loader';
+import {
+    hgVariant, Notice, TokenLogo, useAssets, useBalances, WalletSendForm, describeRules, treasuryView, type Dao, type DaoCoin, type DaoParams, type RuleRow,
+    type TreasuryRow, type Part,
+} from '@bze/bze-ui-kit';
 import {Card, Dl, Eyebrow} from './bits';
 import {useCoinFormat} from './use-coin-format';
 
