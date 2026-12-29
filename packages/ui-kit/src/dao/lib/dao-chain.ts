@@ -1,3 +1,4 @@
+import {readDenomBrandKit} from '../../query/branding';
 import {
     DaoModuleNotSupportedError, getDao, getDaoBallot, getDaoBallots, getDaoProposal, getDaoByAddress, getDaoController, getDaoParams, getDaoProposals,
     getDaoVotingPower, getDaosByAdmin, daoStakingRewardSource, daoDenomRewardSource,
@@ -161,6 +162,7 @@ export const liveTokenAdminChain: TokenAdminChain = {
         if (status !== 'ok') throw new Error(`the fees of ${denom} could not be read`);
         return {communityPool, transferFee, gasSurcharge};
     },
+    brandKit: readDenomBrandKit,
 };
 
 /** Who administers what, remembered for a minute and shared by every page: opening the composer again does not list the tokens again. */

@@ -4,6 +4,8 @@ import {oneCoinOf} from '../../utils/coins';
 import {ratioAtomics} from '../../utils/dao/tally';
 import {rulesPresetName} from '../../utils/dao/create';
 import {truncateDenom} from '../../utils/denom';
+import type {DenomBranding} from '../../types/branding';
+import {readDenomBranding} from '../../utils/branding';
 import {onlyTextsChange} from '../../utils/token/metadata';
 import {ratioToPct, type FeeSettings} from '../../utils/token/fees';
 import type {DaoCoin, DaoProposalMessage, DaoType} from '../../types/dao';
@@ -16,7 +18,7 @@ import {snakeKeys, type PinnedConfig} from './proposal-model';
 
 // What a proposal does if it passes: each message read into an action the page draws in plain words.
 // The messages run as the DAO. The readers know the bank send, the x/dao self-management messages and the
-// tokenfactory messages a token's admin signs (mint, burn, turn off minting, metadata, fees, change admin); a message none of
+// tokenfactory messages a token's admin signs (mint, burn, turn off minting, metadata, brand kit, fees, change admin); a message none of
 // them knows stays a raw JSON block. Everything read here is untrusted chain text: it is
 // only ever turned into strings, never into markup.
 
@@ -56,6 +58,8 @@ export type MsgAction =
     | {type: 'token_disable_minting'; denom: string; token: string}
     /** The token's three fee settings, all replaced (the rates as percents). */
     | {type: 'token_set_fees'; denom: string; token: string; fees: FeeSettings}
+    /** The token's brand kit is replaced; null removes it. */
+    | {type: 'token_set_branding'; denom: string; token: string; branding: DenomBranding | null}
     /** The token's whole metadata is replaced by these values. `uri` is untrusted text: shown, never loaded or linked. */
     /** `textsOnly`: compared with what the token has now, only its name and description change. Left out, it may change more, or what it has now is not known. */
     | {type: 'token_set_metadata'; denom: string; token: string; name: string; symbol: string; description: string; uri: string; textsOnly?: true}
@@ -336,6 +340,14 @@ export function describeMessage(msg: DaoProposalMessage, ctx: DescribeContext, d
             // a rate that cannot be read is never shown as 0
             if (!denom || transferFeePct === null || gasSurchargePct === null) return raw();
             return {type: 'token_set_fees', denom, token: tickerOf(denom), fees: {communityPool: str(field(body, 'community_pool')), transferFeePct, gasSurchargePct}};
+        }
+        case '/bze.tokenfactory.MsgSetDenomBranding': {
+            const denom = str(field(body, 'denom'));
+            const kit = field(body, 'branding');
+            const branding = readDenomBranding(kit);
+            // no kit removes the stored one; a kit that cannot be read must not look like that
+            if (!denom || (!branding && kit !== undefined && kit !== null)) return raw();
+            return {type: 'token_set_branding', denom, token: tickerOf(denom), branding};
         }
         case '/bze.tokenfactory.MsgSetDenomMetadata': {
             const m = field(body, 'metadata');

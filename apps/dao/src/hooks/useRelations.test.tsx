@@ -1,7 +1,7 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
 import {act, renderHook, waitFor} from "@testing-library/react";
 import BigNumber from "bignumber.js";
-import {loadTokenAuthorities, rememberAuthorities, type Dao, type RelationDeps} from "@bze/bze-ui-kit";
+import {loadTokenAuthorities, rememberAuthorities, DEFAULT_DENOM_BRANDING, type Dao, type DenomBranding, type RelationDeps} from "@bze/bze-ui-kit";
 import {THIRD, tokenWith} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
 
@@ -18,7 +18,7 @@ const daosNominating = vi.fn(async () => []);
 
 /** The chain as it is now; a part in `down` cannot be read. The tokens' admins are remembered like in the app. */
 const setup = async () => {
-    const now = {name: "AlphaTeam", admin: dao.address, mintable: true, supply: "1", transferFee: 0, down: new Set<string>()};
+    const now = {name: "AlphaTeam", admin: dao.address, mintable: true, supply: "1", transferFee: 0, kit: null as DenomBranding | null, down: new Set<string>()};
     const read = <T,>(part: string, value: () => T) => vi.fn(async (): Promise<T> => {
         if (now.down.has(part)) throw new Error("HTTP 500");
         return value();
@@ -28,6 +28,7 @@ const setup = async () => {
         authority: read("list", () => ({admin: now.admin, mintable: now.mintable})),
         supply: read("supply", () => now.supply),
         fees: read("fees", () => ({communityPool: "", transferFee: new BigNumber(now.transferFee), gasSurcharge: new BigNumber(0)})),
+        brandKit: read("brandKit", () => now.kit),
     };
     const deps: RelationDeps = {
         chain: {getDao: async () => null, getDaosByAdmin: async () => ({items: [], nextKey: null}), getBalances: async () => [], getStakeOptions: async () => []},
@@ -77,10 +78,16 @@ describe("useRelations", () => {
         await resume();
         await waitFor(() => expect(token()?.supply).toBe("2"));
         expect(token()?.fees?.transferFee.toString()).toBe("0");
+        now.kit = DEFAULT_DENOM_BRANDING;
         now.down = new Set(["supply"]);
         await resume();
         await waitFor(() => expect(token()?.fees?.transferFee.toString()).toBe("0.05"));
         expect(token()?.supply).toBe("2");
+        expect(token()?.brandKit).toEqual({kit: DEFAULT_DENOM_BRANDING});
+        now.kit = null;
+        now.down = new Set(["brandKit"]);
+        await resume();
+        expect(token()?.brandKit).toEqual({kit: DEFAULT_DENOM_BRANDING});
         now.down = new Set(["list"]);
         await resume();
         expect(token()?.supply).toBe("2");

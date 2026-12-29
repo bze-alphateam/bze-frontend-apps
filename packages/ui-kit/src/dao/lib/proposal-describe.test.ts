@@ -277,6 +277,15 @@ describe("describeMessage: the tokenfactory messages a token's admin signs", () 
         }
     });
 
+    it("a brand kit is read whole, no kit is a removal, and a broken kit stays raw JSON", () => {
+        const colors = {background: "#FFFFFF", text: "#111827", primary: "#D97706", secondary: "#6B7280"};
+        const branding = {font: "inter", light: colors, dark: colors};
+        const set = (kit: unknown) => describeMessage(msg("/bze.tokenfactory.MsgSetDenomBranding", {creator: "bze1dao", denom: HONEY, branding: kit}), tickers);
+        expect(set(branding)).toEqual({type: "token_set_branding", denom: HONEY, token: "HONEY", branding});
+        expect(set(null)).toEqual({type: "token_set_branding", denom: HONEY, token: "HONEY", branding: null});
+        expect(set({...branding, dark: {...colors, text: "red"}})).toMatchObject({type: "other"});
+    });
+
     it("a token message without its denom stays raw JSON", () => {
         expect(describeMessage(msg("/bze.tokenfactory.MsgSetDenomMetadata", {creator: "bze1dao", metadata: {name: "x"}}), tickers)).toMatchObject({type: "other"});
         expect(describeMessage(msg("/bze.tokenfactory.MsgChangeAdmin", {creator: "bze1dao", newAdmin: "bze1new"}), tickers)).toMatchObject({type: "other"});

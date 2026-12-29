@@ -1,6 +1,11 @@
 import BigNumber from 'bignumber.js';
 import type {EncodeObject} from '@bze/bzejs/types';
+import {BRANDING_COLOR_KEYS, BRANDING_PALETTES} from '../../../constants/branding';
+import {brandingFromTemplate} from '../../../constants/branding_templates';
+import type {BrandingColors, BrandingPalette, DenomBranding} from '../../../types/branding';
+import {validateDenomBranding} from '../../../utils/branding';
 import {truncateDenom} from '../../../utils/denom';
+import {brandingColorName, sameBranding, STARTING_BRANDING_TEMPLATE} from '../../../utils/token/brand-kit';
 import {
     communityPoolError, denomConfigValue, feeSettingChanges, feeSettingsFromConfig, gasSurchargeError, transferFeeError, type FeeSettings,
 } from '../../../utils/token/fees';
@@ -18,6 +23,7 @@ export const TOKEN_MINT_ID = 'token-mint';
 export const TOKEN_BURN_ID = 'token-burn';
 export const TOKEN_STOP_MINTING_ID = 'token-stop-minting';
 export const TOKEN_METADATA_ID = 'token-metadata';
+export const TOKEN_BRAND_KIT_ID = 'token-brand-kit';
 export const TOKEN_FEES_ID = 'token-fees';
 export const TOKEN_TRANSFER_ID = 'token-transfer-admin';
 export const TOKEN_RENOUNCE_ID = 'token-renounce-admin';
@@ -204,6 +210,59 @@ const tokenMetadataEntry = tokenEntry({
     }),
 });
 
+export type BrandKitMode = 'edit' | 'remove';
+export const brandKitMode = (fields: ActionFields): BrandKitMode => (fields.mode === 'remove' ? 'remove' : 'edit');
+
+/** A kit as the form's fields: `font`, `light.background`, … */
+export const brandKitToFields = (kit: DenomBranding): ActionFields => Object.fromEntries([
+    ['font', kit.font],
+    ...BRANDING_PALETTES.flatMap((palette) => BRANDING_COLOR_KEYS.map((key) => [`${palette}.${key}`, kit[palette][key]])),
+]);
+
+/** The kit the form holds, as typed (it may not be valid yet). */
+export function brandKitFromFields(fields: ActionFields): DenomBranding {
+    const colors = (palette: BrandingPalette): BrandingColors => ({
+        background: fields[`${palette}.background`] ?? '',
+        text: fields[`${palette}.text`] ?? '',
+        primary: fields[`${palette}.primary`] ?? '',
+        secondary: fields[`${palette}.secondary`] ?? '',
+    });
+    return {font: fields.font ?? '', light: colors('light'), dark: colors('dark')};
+}
+
+/** The first problem of a kit, naming its field. */
+const brandKitError = (kit: DenomBranding): string | undefined => {
+    const errors = validateDenomBranding(kit);
+    if (errors.font) return errors.font;
+    for (const palette of BRANDING_PALETTES) {
+        for (const key of BRANDING_COLOR_KEYS) {
+            const error = errors[`${palette}.${key}`];
+            if (error) return `${brandingColorName(palette, key)}: ${error}`;
+        }
+    }
+    return undefined;
+};
+
+/** The font and both palettes, always sent whole; `mode` "remove" sends no kit, which deletes the stored one. */
+const tokenBrandKitEntry = tokenEntry({
+    id: TOKEN_BRAND_KIT_ID,
+    label: 'Edit brand kit',
+    description: 'The font and colours apps show the token in.',
+    initial: (token) => (token.brandKit ? {mode: 'edit', ...brandKitToFields(token.brandKit.kit ?? brandingFromTemplate(STARTING_BRANDING_TEMPLATE))} : {}),
+    problem: (token, fields, ctx) => {
+        const ticker = adminTokenTicker(token, ctx);
+        if (!token.brandKit) return `The brand kit of ${ticker} could not be read. Try again in a moment.`;
+        const {kit} = token.brandKit;
+        if (brandKitMode(fields) === 'remove') return kit ? undefined : `${ticker} has no brand kit.`;
+        const next = brandKitFromFields(fields);
+        return brandKitError(next) ?? (sameBranding(next, kit) ? 'Change the font or a colour: the brand kit is the same as today.' : undefined);
+    },
+    message: (token, fields, ctx) => ({
+        typeUrl: '/bze.tokenfactory.MsgSetDenomBranding',
+        value: {creator: ctx.dao.address, denom: token.denom, branding: brandKitMode(fields) === 'remove' ? undefined : brandKitFromFields(fields)},
+    }),
+});
+
 const feeForm = (fields: ActionFields): FeeSettings => ({
     communityPool: fields.communityPool ?? '',
     transferFeePct: fields.transferFeePct ?? '',
@@ -277,6 +336,7 @@ export const TOKEN_ENTRIES: readonly ActionEntry[] = [
     tokenBurnEntry,
     tokenStopMintingEntry,
     tokenMetadataEntry,
+    tokenBrandKitEntry,
     tokenFeesEntry,
     tokenTransferEntry,
     tokenRenounceEntry,

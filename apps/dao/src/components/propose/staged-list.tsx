@@ -8,7 +8,7 @@ import {
 import {
     hgVariant, Notice, truncateAddress, composeActions, contextAfter, tokenMetadataIn, availableActions, findAction, ACCEPT_ID, NOMINATE_ID, WITHDRAW_ID, CREATE_SUB_DAO_ID, creationFeeText,
     treasurySpend, CUSTOM_ID, ELECTORATE_ID, MEMBERS_ID, METADATA_ID, PAY_ID, RULES_ID, innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, cardDetail, isTokenAction, adminTokenTicker, daoAdminSubtitle,
-    formFields, newDraftFields, startingFields, TOKEN_ACTION_IDS, TOKEN_BURN_ID, TOKEN_FEES_ID, TOKEN_GROUP, TOKEN_METADATA_ID, TOKEN_MINT_ID, TOKEN_RENOUNCE_ID, TOKEN_STOP_MINTING_ID,
+    formFields, newDraftFields, startingFields, TOKEN_ACTION_IDS, TOKEN_BRAND_KIT_ID, TOKEN_BURN_ID, TOKEN_FEES_ID, TOKEN_GROUP, TOKEN_METADATA_ID, TOKEN_MINT_ID, TOKEN_RENOUNCE_ID, TOKEN_STOP_MINTING_ID,
     TOKEN_TRANSFER_ID, tokenActionGroups, tokenDenomOf, tokenDetail, tokenFactsOf, tokenFormTitle, tokenOfFields, tokensOf,
     pickerSubtitle, tokenTitle, tryDescribe, staleNominationText, groupOf, OTHER_DAOS_GROUP, PICKER_GROUPS, pickerTestId, STALE_NOTE, SUB_IDS, SUBDAOS_GROUP,
     type DaoCoin, type ComposedAction, type SubAdminMode, type ActionContext, type ActionDraft, type ActionEntry, type ActionFields, type MsgAction,
@@ -17,6 +17,7 @@ import {
 import {Described} from '@/components/proposal/actions-panel';
 import {TOKEN_ICONS} from '@/components/proposal/what-it-does';
 import {ACTION_FORMS} from './action-forms';
+import {BrandKitModeButton} from './brand-kit-form';
 import type {ActionsListProps} from './actions-list';
 import {Segmented} from './segmented';
 import {SubDaoDialog} from './sub-dao-dialog';
@@ -38,6 +39,7 @@ const ICONS: Record<string, ReactNode> = {
     [TOKEN_BURN_ID]: TOKEN_ICONS.token_burn,
     [TOKEN_STOP_MINTING_ID]: TOKEN_ICONS.token_disable_minting,
     [TOKEN_METADATA_ID]: TOKEN_ICONS.token_set_metadata,
+    [TOKEN_BRAND_KIT_ID]: TOKEN_ICONS.token_set_branding,
     [TOKEN_FEES_ID]: TOKEN_ICONS.token_set_fees,
     [TOKEN_TRANSFER_ID]: TOKEN_ICONS.token_change_admin,
     [TOKEN_RENOUNCE_ID]: <LuUserX />,
@@ -235,7 +237,7 @@ const ActionEditor = ({commitLabel, wording, draft, composed, ctx, nested, editi
     const sub = SUB_IDS.includes(draft.type) ? ctx.subDaos?.find((s) => s.dao.id === draft.fields.daoId) : undefined;
     const copy = COPY[draft.type];
     const token = TOKEN_ACTION_IDS.includes(draft.type) ? tokenOfFields(draft.fields, ctx) : undefined;
-    const title = sub ? `Manage ${sub.dao.name}` : token ? tokenFormTitle(entry, token, ctx) : copy?.form ?? entry.label;
+    const title = sub ? `Manage ${sub.dao.name}` : token ? tokenFormTitle(entry, token, ctx, draft.fields) : copy?.form ?? entry.label;
     // the DAO's own admin, not the token's ("Transfer token admin")
     const subtitle = draft.type === NOMINATE_ID ? daoAdminSubtitle(ctx.dao.name, tokensOf(ctx).map((t) => adminTokenTicker(t, ctx))) : null;
     const tag = sub ? `${ctx.dao.name} is its admin` : copy?.tag;
@@ -267,6 +269,7 @@ const ActionEditor = ({commitLabel, wording, draft, composed, ctx, nested, editi
                 {draft.type === CUSTOM_ID
                     ? <chakra.span fontSize="12px" fontWeight="600" px="9px" py="3px" borderRadius="999px" color="hg.warning.text" bg="hg.warning/12" borderWidth="1px" borderColor="hg.warning/40" data-testid="advanced-pill">Advanced</chakra.span>
                     : tag && <chakra.span fontSize="12px" lineHeight="1.5" color="hg.text.faint">{tag}</chakra.span>}
+                {draft.type === TOKEN_BRAND_KIT_ID && <BrandKitModeButton fields={draft.fields} ctx={ctx} onChange={(set) => onChange({...draft, fields: {...draft.fields, ...set}})} />}
             </Flex>
             {subtitle && <chakra.span mt="-8px" fontSize="13px" color="hg.text.secondary" data-testid="action-subtitle">{subtitle}</chakra.span>}
             {ways.length > 1 && (

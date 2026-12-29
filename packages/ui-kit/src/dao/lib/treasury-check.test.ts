@@ -186,7 +186,7 @@ describe("the messages of a token's admin", () => {
     const supply = (type: "MsgMint" | "MsgBurn", amount: string, creator = DAO): DaoProposalMessage => ({"@type": `/bze.tokenfactory.${type}`, creator, coins: `${amount}${HONEY}`});
     const held = [{denom: HONEY, amount: "1000"}];
 
-    it.each(["MsgDisableMinting", "MsgSetDenomMetadata", "MsgSetDenomConfig", "MsgChangeAdmin"])("%s spends nothing: the payments beside it are still checked", (type) => {
+    it.each(["MsgDisableMinting", "MsgSetDenomMetadata", "MsgSetDenomBranding", "MsgSetDenomConfig", "MsgChangeAdmin"])("%s spends nothing: the payments beside it are still checked", (type) => {
         const msg = {"@type": `/bze.tokenfactory.${type}`, creator: DAO, denom: HONEY};
         expect(check([msg], [])).toEqual({state: "covered", spend: []});
         const result = check([msg, pay("80000000")], [{denom: "ubze", amount: "47500000"}]);

@@ -143,6 +143,7 @@ describe("the tokens it is the admin of", () => {
         authority: async (denom) => ({admin: admins[denom], mintable: true}),
         supply: async () => "1",
         fees: async () => tokenWith().fees!,
+        brandKit: async () => null,
         ...over,
     });
 

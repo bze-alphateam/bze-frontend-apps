@@ -103,6 +103,15 @@ describe("the token messages, read back in words (not as raw JSON)", () => {
         expect(tokenTitle({...burn, subDao: "9"}, fmt, () => "bze1acc")).toBe("Burn 20 HONEY from bze1acc");
     });
 
+    it("the brand kit's title and detail", () => {
+        const fmt = (c: {denom: string; amount: string}) => `${c.amount} HONEY`;
+        const colors = {background: "#FFFFFF", text: "#111827", primary: "#D97706", secondary: "#6B7280"};
+        const set: TokenAction = {type: "token_set_branding", denom: HONEY, token: "HONEY", branding: {font: "inter", light: colors, dark: colors}};
+        const remove: TokenAction = {...set, branding: null};
+        expect([tokenTitle(set, fmt, String), tokenDetail(set)]).toEqual(["Change HONEY's brand kit", "Inter · light and dark colours"]);
+        expect([tokenTitle(remove, fmt, String), tokenDetail(remove)]).toEqual(["Remove HONEY's brand kit", null]);
+    });
+
     it("tokenDetail says what follows, and what changes once the token's state is known", () => {
         expect(tokenDetail(admin)).toBe("The DAO leaves HONEY's page");
         expect(tokenDetail(renounce)).toBe("Ends minting for good, and every other change");

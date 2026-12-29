@@ -53,4 +53,4 @@ The composer reads a DAO's relations before it opens: `lcd/dao.daos_by_admin.{da
 
 ## The token actions
 
-The composer and the admin console ask who the admin of every factory token of `lcd/bank.denoms_metadata.json` is: `lcd/tokenfactory.denom_authority.{noadmin,testusd,uxfct,vidulum}` (copied from the communities suite: an outside account administers all four, so no Token group shows). `token-actions.spec.ts` makes a DAO the admin of TUSDC with `network.use`, and answers the reads that follow (`supply/by_denom`, `denom_config`) the same way.
+The composer and the admin console ask who the admin of every factory token of `lcd/bank.denoms_metadata.json` is: `lcd/tokenfactory.denom_authority.{noadmin,testusd,uxfct,vidulum}` (copied from the communities suite: an outside account administers all four, so no Token group shows). `token-actions.spec.ts` makes a DAO the admin of TUSDC with `network.use`, and answers the reads that follow (`supply/by_denom`, `denom_config`, `denom_branding`) the same way.

@@ -14,7 +14,7 @@ Shared code extracted from the apps: hooks, utilities, query clients, services, 
 src/
   types/        # TypeScript interfaces (asset, balance, market, staking, events, burn, block, etc.)
   utils/        # Pure utility functions (amount math, formatting, denom helpers, etc.)
-                #   token/: the checks and message values of a token's admin (name, amounts, metadata, fees), used by Factory and the DAO token actions
+                #   token/: the checks and message values of a token's admin (name, amounts, metadata, brand kit, fees), used by Factory and the DAO token actions
   constants/    # Chain config, endpoints, assets, keplr, testnet definitions, ecosystem nav
   storage/      # localStorage wrapper with TTL support + settings persistence
   service/      # Singleton services (AmmRouter, BlockchainEventManager, assets_factory, keplr)

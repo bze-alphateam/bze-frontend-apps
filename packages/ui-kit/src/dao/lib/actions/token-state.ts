@@ -1,5 +1,6 @@
 import BigNumber from 'bignumber.js';
 import type {EncodeObject} from '@bze/bzejs/types';
+import {readDenomBranding} from '../../../utils/branding';
 import {oneCoinOf} from '../../../utils/coins';
 import {msgValueToJson} from '../../../utils/signing_client_setup';
 import type {AdminToken} from '../dao-tokens';
@@ -37,6 +38,12 @@ function changed(token: AdminToken, type: string, msg: Record<string, unknown>):
             return {...token, fees: {communityPool: text(msg.community_pool), transferFee: rate(msg.transfer_fee), gasSurcharge: rate(msg.gas_surcharge)}};
         case `${FACTORY}MsgSetDenomMetadata`:
             return {...token, metadata: metadataFrom(isObject(msg.metadata) ? snakeKeys(msg.metadata) : {})};
+        case `${FACTORY}MsgSetDenomBranding`: {
+            // no kit in the message removes it; one that cannot be read leaves a kit nobody knows
+            if (msg.branding === undefined || msg.branding === null) return {...token, brandKit: {kit: null}};
+            const kit = readDenomBranding(msg.branding);
+            return {...token, brandKit: kit && {kit}};
+        }
         default:
             return token;
     }

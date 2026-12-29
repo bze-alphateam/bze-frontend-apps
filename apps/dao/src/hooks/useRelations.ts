@@ -6,7 +6,7 @@ const UNREAD: Relations = {subDaos: null, incoming: null, sources: null};
 /** The tokens of a new read; what could not be read of one keeps the value known before. */
 const keepKnown = (tokens: AdminToken[], before: AdminToken[] | null | undefined): AdminToken[] => tokens.map((token) => {
     const known = before?.find((t) => t.denom === token.denom);
-    return {...token, supply: token.supply ?? known?.supply ?? null, fees: token.fees ?? known?.fees ?? null};
+    return {...token, supply: token.supply ?? known?.supply ?? null, fees: token.fees ?? known?.fees ?? null, brandKit: token.brandKit ?? known?.brandKit ?? null};
 });
 
 export interface FreshRelations {

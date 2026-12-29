@@ -2,11 +2,13 @@ import BigNumber from "bignumber.js";
 import {describe, expect, it} from "vitest";
 import {bze} from "@bze/bzejs";
 import {encodeMsgValue} from "../../../utils/signing_client_setup";
+import {DEFAULT_DENOM_BRANDING} from "../../../constants/branding";
+import {BRANDING_TEMPLATES} from "../../../constants/branding_templates";
 import {ALPHA, ctxWith, DAO, DAO_ADDRESS, OTHER, SUB_ADDRESS, SUB_DAO, THIRD, tokenCtx, tokenWith} from "../../test/composer-fixtures";
 import {describeBuilt} from "../propose/describe";
 import {ACTION_ENTRIES, availableActions} from "./registry";
 import {subContext} from "./sub-dao";
-import {startingFields, TOKEN_ACTION_IDS, TOKEN_ENTRIES, tokenActionGroups, tokenFeeChanges, tokenMetadataIn} from "./token";
+import {brandKitToFields, startingFields, TOKEN_ACTION_IDS, TOKEN_ENTRIES, tokenActionGroups, tokenFeeChanges, tokenMetadataIn} from "./token";
 import {daoAdminSubtitle, renounceTokenText, supplyPreview, tokenFactsOf, tokenFormTitle} from "./token-text";
 import type {ActionContext, ActionEntry} from "./types";
 
@@ -15,8 +17,8 @@ const entryOf = (id: string): ActionEntry => {
     if (!entry) throw new Error(`no token action ${id}`);
     return entry;
 };
-const [mintEntry, burnEntry, stopMintingEntry, metadataEntry, feesEntry, transferEntry, renounceEntry] = [
-    "token-mint", "token-burn", "token-stop-minting", "token-metadata", "token-fees", "token-transfer-admin", "token-renounce-admin",
+const [mintEntry, burnEntry, stopMintingEntry, metadataEntry, brandKitEntry, feesEntry, transferEntry, renounceEntry] = [
+    "token-mint", "token-burn", "token-stop-minting", "token-metadata", "token-brand-kit", "token-fees", "token-transfer-admin", "token-renounce-admin",
 ].map(entryOf);
 
 const BETA = `factory/${OTHER}/beta`;
@@ -32,7 +34,7 @@ describe("which token actions are offered", () => {
     });
 
     it("no minting actions once minting is off", () => {
-        expect(offered(tokenCtx({tokens: [tokenWith({mintable: false})]}))).toEqual(["token-burn", "token-metadata", "token-fees", "token-transfer-admin", "token-renounce-admin"]);
+        expect(offered(tokenCtx({tokens: [tokenWith({mintable: false})]}))).toEqual(["token-burn", "token-metadata", "token-brand-kit", "token-fees", "token-transfer-admin", "token-renounce-admin"]);
     });
 
     it.each([
@@ -60,7 +62,7 @@ describe("the picker's token groups", () => {
         expect(groups.map((g) => g.title)).toEqual(["Token · ALPHA", "Token · BETA"]);
         expect(groups[0].entries.map((e) => e.id)).not.toContain("token-mint");
         expect(groups[1].entries.map((e) => e.label)).toEqual([
-            "Mint", "Burn", "Turn off minting for good", "Edit name and description", "Fees and community pool", "Transfer token admin", "Renounce token admin",
+            "Mint", "Burn", "Turn off minting for good", "Edit name and description", "Edit brand kit", "Fees and community pool", "Transfer token admin", "Renounce token admin",
         ]);
     });
 
@@ -208,6 +210,48 @@ describe("name and description", () => {
     });
 });
 
+describe("brand kit", () => {
+    const kit = DEFAULT_DENOM_BRANDING;
+    const branded = tokenCtx({tokens: [tokenWith({brandKit: {kit}})]});
+    const honey = BRANDING_TEMPLATES.find((t) => t.id === "honey")!.branding;
+
+    it("starts from the token's kit, or from Honey when it has none", () => {
+        expect(brandKitEntry.initialFields(branded)).toEqual({denom: ALPHA, mode: "edit", ...brandKitToFields(kit)});
+        expect(brandKitEntry.initialFields(tokenCtx())).toMatchObject(brandKitToFields(honey));
+        expect(brandKitEntry.validate(brandKitEntry.initialFields(tokenCtx()), tokenCtx())).toBeUndefined();
+    });
+
+    it("sends the whole kit with the edited colour", () => {
+        const fields = {...brandKitEntry.initialFields(branded), "dark.primary": "#38BDF8"};
+        expect(brandKitEntry.build(fields, branded)).toEqual({
+            typeUrl: "/bze.tokenfactory.MsgSetDenomBranding",
+            value: {creator: DAO_ADDRESS, denom: ALPHA, branding: {...kit, dark: {...kit.dark, primary: "#38BDF8"}}},
+        });
+    });
+
+    it("needs a change, a listed font and full hex colours", () => {
+        const fields = brandKitEntry.initialFields(branded);
+        expect(brandKitEntry.validate(fields, branded)).toMatch(/same as today/);
+        expect(brandKitEntry.validate({...fields, "light.background": "#FFF"}, branded)).toBe("Light background: Use a 6-digit hex colour like #1A2B3C.");
+        expect(brandKitEntry.validate({...fields, font: "comic-sans"}, branded)).toBe("Pick one of the listed fonts.");
+    });
+
+    it("removes a kit only when there is one", () => {
+        const fields = {denom: ALPHA, mode: "remove"};
+        expect(brandKitEntry.build(fields, branded).value).toEqual({creator: DAO_ADDRESS, denom: ALPHA, branding: undefined});
+        expect(brandKitEntry.validate(fields, tokenCtx())).toBe("ALPHA has no brand kit.");
+        expect(tokenFormTitle(brandKitEntry, tokenWith(), branded, fields)).toBe("Remove brand kit");
+        expect(tokenFormTitle(brandKitEntry, tokenWith(), branded)).toBe("Edit brand kit");
+    });
+
+    it("an unread kit blocks both", () => {
+        const ctx = tokenCtx({tokens: [tokenWith({brandKit: null})]});
+        for (const mode of ["edit", "remove"]) {
+            expect(brandKitEntry.validate({denom: ALPHA, mode, ...brandKitToFields(kit)}, ctx)).toBe("The brand kit of ALPHA could not be read. Try again in a moment.");
+        }
+    });
+});
+
 describe("fees and community pool", () => {
     // finer than the form takes: 1.2345 %
     const odd = tokenWith({fees: {communityPool: THIRD, transferFee: new BigNumber("0.012345"), gasSurcharge: new BigNumber("0.5")}});
@@ -259,12 +303,15 @@ describe("what is built, once encoded", () => {
     const fmt = (c: {denom: string; amount: string}) => `${c.amount} ${c.denom}`;
     const ctx = tokenCtx();
     const fees = tokenWith({fees: {communityPool: THIRD, transferFee: new BigNumber("0.01"), gasSurcharge: new BigNumber("0.5")}});
-    const {MsgMint, MsgBurn, MsgDisableMinting, MsgSetDenomMetadata, MsgSetDenomConfig, MsgChangeAdmin} = bze.tokenfactory;
+    const {MsgMint, MsgBurn, MsgDisableMinting, MsgSetDenomMetadata, MsgSetDenomBranding, MsgSetDenomConfig, MsgChangeAdmin} = bze.tokenfactory;
+    const branded = tokenCtx({tokens: [tokenWith({brandKit: {kit: DEFAULT_DENOM_BRANDING}})]});
     const built = {
         mint: mintEntry.build({denom: ALPHA, amount: "2"}, ctx),
         burn: burnEntry.build({denom: ALPHA, amount: "3"}, ctx),
         stopMinting: stopMintingEntry.build({denom: ALPHA}, ctx),
         metadata: metadataEntry.build({denom: ALPHA, name: "Alpha Crew", description: "New words"}, ctx),
+        brandKit: brandKitEntry.build({...brandKitEntry.initialFields(branded), font: "roboto"}, branded),
+        noBrandKit: brandKitEntry.build({denom: ALPHA, mode: "remove"}, branded),
         fees: feesEntry.build({...feesEntry.initialFields(tokenCtx({tokens: [fees]})), transferFeePct: "1.25"}, tokenCtx({tokens: [fees]})),
         transfer: transferEntry.build({denom: ALPHA, newAdmin: OTHER}, ctx),
         renounce: renounceEntry.build({denom: ALPHA}, ctx),
@@ -276,6 +323,8 @@ describe("what is built, once encoded", () => {
         ["burn", built.burn, MsgBurn],
         ["turn off minting", built.stopMinting, MsgDisableMinting],
         ["name and description", built.metadata, MsgSetDenomMetadata],
+        ["brand kit", built.brandKit, MsgSetDenomBranding],
+        ["brand kit removed", built.noBrandKit, MsgSetDenomBranding],
         ["fees", built.fees, MsgSetDenomConfig],
         ["transfer", built.transfer, MsgChangeAdmin],
         ["renounce", built.renounce, MsgChangeAdmin],
@@ -290,6 +339,8 @@ describe("what is built, once encoded", () => {
         expect(read(built.burn)).toMatchObject({type: "token_burn", coin: {denom: ALPHA, amount: "3000000"}});
         expect(read(built.stopMinting)).toEqual({type: "token_disable_minting", denom: ALPHA, token: "ALPHA"});
         expect(read(built.metadata)).toEqual({type: "token_set_metadata", denom: ALPHA, token: "ALPHA", name: "Alpha Crew", symbol: "ALPHA", description: "New words", uri: "ipfs://logo", textsOnly: true});
+        expect(read(built.brandKit)).toEqual({type: "token_set_branding", denom: ALPHA, token: "ALPHA", branding: {...DEFAULT_DENOM_BRANDING, font: "roboto"}});
+        expect(read(built.noBrandKit)).toEqual({type: "token_set_branding", denom: ALPHA, token: "ALPHA", branding: null});
         expect(read(built.fees)).toEqual({type: "token_set_fees", denom: ALPHA, token: "ALPHA", fees: {communityPool: THIRD, transferFeePct: "1.25", gasSurchargePct: "50"}});
         expect(read(built.transfer)).toEqual({type: "token_change_admin", denom: ALPHA, token: "ALPHA", newAdmin: OTHER});
         expect(read(built.renounce)).toEqual({type: "token_change_admin", denom: ALPHA, token: "ALPHA", newAdmin: ""});

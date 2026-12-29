@@ -23,6 +23,7 @@ const SPENDS_NOTHING: readonly string[] = [
     '/bze.dao.MsgAcceptAdminNomination',
     '/bze.tokenfactory.MsgDisableMinting',
     '/bze.tokenfactory.MsgSetDenomMetadata',
+    '/bze.tokenfactory.MsgSetDenomBranding',
     '/bze.tokenfactory.MsgSetDenomConfig',
     '/bze.tokenfactory.MsgChangeAdmin',
 ];

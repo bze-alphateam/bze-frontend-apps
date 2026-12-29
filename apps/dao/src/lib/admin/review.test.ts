@@ -84,6 +84,7 @@ describe("actionPhrase: the token messages", () => {
         expect(actionPhrase({type: "token_burn", coin: {denom: HONEY, amount: "2000000"}, from: "bze1dao", subDao: null}, ctx)).toBe("burn 2 BZE from its treasury");
         expect(actionPhrase({type: "token_disable_minting", denom: HONEY, token: "HONEY"}, ctx)).toBe("turn off minting of HONEY for good");
         expect(actionPhrase({type: "token_set_fees", denom: HONEY, token: "HONEY", fees: {communityPool: "", transferFeePct: "1", gasSurchargePct: "0"}}, ctx)).toBe("change HONEY's fees");
+        expect(actionPhrase({type: "token_set_branding", denom: HONEY, token: "HONEY", branding: null}, ctx)).toBe("remove HONEY's brand kit");
         expect(actionPhrase({type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Honey", symbol: "HONEY", description: "", uri: "", textsOnly: true}, ctx))
             .toBe("change HONEY's name and description");
         expect(actionPhrase({type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Honey", symbol: "HNY", description: "", uri: ""}, ctx))

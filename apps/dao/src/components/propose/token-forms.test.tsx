@@ -3,7 +3,7 @@ import {describe, expect, it, vi} from "vitest";
 import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
-import {composeActions, findAction, loadRelations, truncateAddress, type ActionContext, type ActionDraft, type RelationDeps} from "@bze/bze-ui-kit";
+import {composeActions, DEFAULT_DENOM_BRANDING, findAction, loadRelations, truncateAddress, type ActionContext, type ActionDraft, type RelationDeps} from "@bze/bze-ui-kit";
 import {ALPHA, ctxWith, DAO, OTHER, SUB_ADDRESS, SUB_DAO, tokenCtx, tokenWith} from "@/test/composer-fixtures";
 import {ActionsList} from "./actions-list";
 
@@ -80,6 +80,7 @@ describe("the Token group of the picker", () => {
                 },
                 supply: async () => "1",
                 fees: async () => tokenWith().fees!,
+                brandKit: async () => null,
             },
         }) satisfies RelationDeps;
         const groups = async (failing: boolean) => {
@@ -205,6 +206,62 @@ describe("the token forms", () => {
         commit();
         expect(title()).toBe("Change ALPHA's fees");
         expect(detail()).toBe("Transfer fee 0% → 1%");
+    });
+
+    it("brand kit: a template fills the font and both palettes, then a colour can be changed", async () => {
+        render(<Harness ctx={tokenCtx()} />);
+        await choose("token-brand-kit");
+        // no kit yet: nothing to remove, and it starts from Honey
+        expect(screen.queryByTestId("brand-kit-mode")).toBeNull();
+        expect(screen.getByTestId("brand-template-honey")).toHaveAttribute("aria-pressed", "true");
+        expect(screen.queryByTestId("brand-template-ink-paper")).toBeNull();
+        fireEvent.click(screen.getByTestId("brand-templates-all"));
+        expect(screen.getAllByTestId(/^brand-template-/)).toHaveLength(20);
+        fireEvent.click(screen.getByTestId("brand-template-ocean"));
+        expect(screen.getByTestId("brand-font")).toHaveValue("inter");
+        expect(screen.getByTestId("brand-dark-primary")).toHaveValue("#38BDF8");
+        expect(screen.getByTestId("brand-preview-light")).toHaveTextContent("AlphaTeamStake your ALPHAGet ALPHA");
+        type("brand-dark-primary", "#38B");
+        expect(screen.getByTestId("action-error")).toHaveTextContent("Dark primary: Use a 6-digit hex colour");
+        type("brand-dark-primary", "#38BDFF");
+        commit();
+        expect(title()).toBe("Change ALPHA's brand kit");
+        expect(detail()).toBe("Inter · light and dark colours");
+    });
+
+    it("brand kit: removing the one it has", async () => {
+        render(<Harness ctx={tokenCtx({tokens: [tokenWith({brandKit: {kit: DEFAULT_DENOM_BRANDING}})]})} />);
+        const editor = await choose("token-brand-kit");
+        fireEvent.click(screen.getByTestId("brand-kit-mode"));
+        expect(within(editor).getByRole("heading")).toHaveTextContent("Remove brand kit");
+        expect(screen.getByTestId("brand-kit-remove")).toHaveTextContent("ALPHA goes back to the default look.");
+        commit();
+        expect(title()).toBe("Remove ALPHA's brand kit");
+        expect(screen.queryByTestId("action-preview")).toBeNull();
+    });
+
+    it("brand kit: one that could not be read can be neither edited nor removed", async () => {
+        render(<Harness ctx={tokenCtx({tokens: [tokenWith({brandKit: null})]})} />);
+        await choose("token-brand-kit");
+        expect(screen.getByTestId("brand-kit-unread")).toHaveTextContent("The brand kit of ALPHA could not be read.");
+        expect(screen.queryByTestId("brand-kit-mode")).toBeNull();
+        expect(screen.queryByTestId("brand-dark-primary")).toBeNull();
+        commit();
+        expect(screen.queryByTestId("action-row")).toBeNull();
+    });
+
+    it("brand kit: a second one starts from the first, and an applied template stays whole when it is moved", async () => {
+        render(<Harness ctx={tokenCtx()} />);
+        await choose("token-brand-kit");
+        type("brand-dark-primary", "#123456");
+        commit();
+        await choose("token-brand-kit");
+        expect(screen.getByTestId("brand-dark-primary")).toHaveValue("#123456");
+        fireEvent.click(screen.getByTestId("brand-template-ocean"));
+        commit();
+        fireEvent.click(screen.getAllByTestId("action-move-up")[1]);
+        fireEvent.click(screen.getAllByTestId("action-edit")[0]);
+        expect(screen.getByTestId("brand-template-ocean")).toHaveAttribute("aria-pressed", "true");
     });
 
     it("a second fees action starts from the first one's values, and follows it when it is moved or removed", async () => {

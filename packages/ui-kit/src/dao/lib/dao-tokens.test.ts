@@ -12,6 +12,7 @@ const chain = (over: Partial<TokenAdminChain> = {}): TokenAdminChain => ({
     authority: vi.fn(async (denom: string) => ({admin: denom === ALPHA ? DAO_ADDRESS : "", mintable: denom === ALPHA})),
     supply: vi.fn(async () => "210322000000"),
     fees: vi.fn(async () => FEES),
+    brandKit: vi.fn(async () => null),
     ...over,
 });
 
@@ -42,18 +43,18 @@ describe("loadTokenAuthorities", () => {
 });
 
 describe("loadAdminTokens", () => {
-    it("reads the supply and the fees only of the tokens one of the accounts controls", async () => {
+    it("reads the supply, the fees and the brand kit only of the tokens one of the accounts controls", async () => {
         const c = chain();
         const tokens = await loadAdminTokens(c, await loadTokenAuthorities(c), [DAO_ADDRESS, THIRD]);
-        expect(tokens).toEqual([{denom: ALPHA, admin: DAO_ADDRESS, mintable: true, metadata: metadataOf(ALPHA), supply: "210322000000", fees: FEES}]);
+        expect(tokens).toEqual([{denom: ALPHA, admin: DAO_ADDRESS, mintable: true, metadata: metadataOf(ALPHA), supply: "210322000000", fees: FEES, brandKit: {kit: null}}]);
         expect(c.supply).toHaveBeenCalledTimes(1);
     });
 
-    it("a supply or fees that cannot be read are null, never 0", async () => {
+    it("a detail that cannot be read is null, never 0 or \"no brand kit\"", async () => {
         const down = async () => { throw new Error("HTTP 501"); };
-        const c = chain({supply: down, fees: down});
+        const c = chain({supply: down, fees: down, brandKit: down});
         const [token] = await loadAdminTokens(c, await loadTokenAuthorities(c), [DAO_ADDRESS]);
-        expect(token).toMatchObject({denom: ALPHA, supply: null, fees: null});
+        expect(token).toMatchObject({denom: ALPHA, supply: null, fees: null, brandKit: null});
     });
 
     it("a renounced token is nobody's, not even an empty account's", async () => {

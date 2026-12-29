@@ -157,7 +157,7 @@ export const Described = ({action, formatCoin, nameOf, signerOf, daoOf}: {action
                     <Fact>{`${subDaoSummary(action)} · run by ${nameOf(action.parent) ?? 'this DAO'}`}</Fact>
                 </Flex>
             );
-        case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_disable_minting': case 'token_set_fees': case 'token_set_metadata':
+        case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_disable_minting': case 'token_set_fees': case 'token_set_branding': case 'token_set_metadata':
             return (
                 <Flex direction="column" gap="4px">
                     <Fact testId="action-title">{tokenTitle(action, formatCoin, (a) => nameOf(a) ?? truncateAddress(a), dao)}</Fact>
@@ -223,8 +223,15 @@ const SUMMARY: Record<MsgAction['type'], string> = {
     token_burn: 'Burn tokens',
     token_disable_minting: 'Turn off minting for good',
     token_set_fees: "Change a token's fees",
+    token_set_branding: "Change a token's brand kit",
     token_set_metadata: "Change a token's metadata",
     other: 'Other action',
 };
 
-const summaryOf = (action: MsgAction): string => (action.type === 'other' ? action.title : action.type === 'token_set_metadata' && action.textsOnly ? "Change a token's name and description" : action.type === 'nominate_admin' && action.toVoters ? `${nominateEntry.label} to its own voters` : SUMMARY[action.type]);
+const summaryOf = (action: MsgAction): string => {
+    if (action.type === 'other') return action.title;
+    if (action.type === 'nominate_admin' && action.toVoters) return `${nominateEntry.label} to its own voters`;
+    if (action.type === 'token_set_metadata' && action.textsOnly) return "Change a token's name and description";
+    if (action.type === 'token_set_branding' && !action.branding) return "Remove a token's brand kit";
+    return SUMMARY[action.type];
+};

@@ -1,5 +1,6 @@
 import type {Dao, DaoCoin} from '../../../types/dao';
 import {truncateAddress} from '../../../utils/address';
+import {brandingFont} from '../../../utils/branding';
 import {feeSettingChanges} from '../../../utils/token/fees';
 import {feeValueText, supplyChangeText, type TokenFacts} from '../actions/token-text';
 import {subDaoSummary, type MsgAction} from '../proposal-describe';
@@ -28,7 +29,7 @@ export function pickerSubtitle(dao: Pick<Dao, 'name' | 'type' | 'admin' | 'addre
 /** What accepting another DAO's nomination means, in the one line of its cards (F7): "<Y>'s proposals will act for <X>, its treasury included." */
 export const acceptLine = (nominee: string, nominating: string): string => `${nominee}'s proposals will act for ${nominating}, its treasury included.`;
 
-export type TokenAction = Extract<MsgAction, {type: 'token_change_admin' | 'token_mint' | 'token_burn' | 'token_disable_minting' | 'token_set_fees' | 'token_set_metadata'}>;
+export type TokenAction = Extract<MsgAction, {type: 'token_change_admin' | 'token_mint' | 'token_burn' | 'token_disable_minting' | 'token_set_fees' | 'token_set_branding' | 'token_set_metadata'}>;
 
 export const isTokenAction = (action: MsgAction): action is TokenAction => action.type.startsWith('token_');
 
@@ -53,6 +54,8 @@ export function tokenTitle(action: TokenAction, formatCoin: (coin: DaoCoin) => s
             return `Turn off minting of ${action.token} for good`;
         case 'token_set_fees':
             return `Change ${action.token}'s fees`;
+        case 'token_set_branding':
+            return `${action.branding ? 'Change' : 'Remove'} ${action.token}'s brand kit`;
         case 'token_set_metadata':
             return action.textsOnly ? `Change ${action.token}'s name and description` : `Change ${action.token}'s name / logo / description`;
     }
@@ -82,6 +85,8 @@ export function tokenDetail(action: TokenAction, facts?: TokenFacts): string | n
                 communityPool ? `Community pool ${truncateAddress(communityPool)}` : 'No community pool',
             ].join(' · ');
         }
+        case 'token_set_branding':
+            return action.branding ? `${brandingFont(action.branding.font)?.label ?? action.branding.font} · light and dark colours` : null;
         case 'token_set_metadata':
             if (!action.textsOnly) return "It replaces the token's whole metadata";
             return action.name ? `Name: ${action.name}` : null;
@@ -153,7 +158,7 @@ export function cardDetail(action: MsgAction, ctx: CardTextContext): Segment[] {
             return [{text: plural(action.actions.length, 'action'), strong: true}, {text: ` as ${ctx.daoName(action.daoId)}`}];
         case 'create_sub_dao':
             return [{text: action.name, strong: true}, {text: ` · ${subDaoSummary(action)}`}];
-        case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_disable_minting': case 'token_set_fees': case 'token_set_metadata':
+        case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_disable_minting': case 'token_set_fees': case 'token_set_branding': case 'token_set_metadata':
             return [{text: tokenTitle(action, ctx.formatCoin, (a) => ctx.nameOf(a) ?? truncateAddress(a), ctx.daoName)}];
         case 'other':
             return [{text: action.title, strong: true}];

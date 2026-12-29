@@ -131,7 +131,7 @@ describe("the token forms after a transaction", () => {
         let kept: ReturnType<typeof list> | null = null;
         const withTokens: RelationDeps = {
             ...relationDeps,
-            tokens: {allMetadata: async () => [tokenWith().metadata], authority: async () => ({admin: administered.address, mintable: chain.mintable}), supply: async () => "210322000000", fees: async () => chain.fees},
+            tokens: {allMetadata: async () => [tokenWith().metadata], authority: async () => ({admin: administered.address, mintable: chain.mintable}), supply: async () => "210322000000", fees: async () => chain.fees, brandKit: async () => null},
             authorities: {load: () => (kept ??= list()), invalidate: () => { kept = null; }},
         };
         // the transaction runs, but its confirmation never arrives

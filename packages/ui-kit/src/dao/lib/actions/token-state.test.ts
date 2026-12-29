@@ -1,12 +1,13 @@
 import {describe, expect, it} from "vitest";
 import BigNumber from "bignumber.js";
 import type {EncodeObject} from "@bze/bzejs/types";
+import {DEFAULT_DENOM_BRANDING} from "../../../constants/branding";
 import {ALPHA, DAO, DAO_ADDRESS, OTHER, SUB_ADDRESS, SUB_DAO, tokenCtx, tokenWith} from "../../test/composer-fixtures";
 import {composeProposal} from "../propose/compose";
 import {composeActions} from "./compose-action";
 import {findAction} from "./registry";
 import {composeAdminActions, innerToField} from "./sub-dao";
-import {formFields, newDraftFields, TOKEN_ACTION_IDS, tokenActionGroups} from "./token";
+import {brandKitToFields, formFields, newDraftFields, TOKEN_ACTION_IDS, tokenActionGroups} from "./token";
 import {supplyPreview, tokenFactsOf} from "./token-text";
 import {contextAfter} from "./treasury";
 import type {ActionContext, ActionDraft} from "./types";
@@ -35,7 +36,7 @@ describe("what an earlier action ends", () => {
 
     it.each([["renounced", renounce], ["transferred", transfer]])("no token action once the admin is %s", (_name, end) => {
         const later: Record<string, Record<string, string>> = {
-            "token-mint": {amount: "5"}, "token-burn": {amount: "5"}, "token-metadata": {name: "Alpha Crew"}, "token-fees": {transferFeePct: "1"}, "token-transfer-admin": {newAdmin: OTHER},
+            "token-mint": {amount: "5"}, "token-burn": {amount: "5"}, "token-metadata": {name: "Alpha Crew"}, "token-fees": {transferFeePct: "1"}, "token-brand-kit": {}, "token-transfer-admin": {newAdmin: OTHER},
         };
         for (const type of TOKEN_ACTION_IDS) {
             expect(errors([end, draft(type, later[type])]), type).toEqual([undefined, GONE]);
@@ -121,6 +122,33 @@ describe("settings an earlier action changed", () => {
         expect(second).toMatchObject({denomUnits: [{denom: ALPHA, exponent: 0, aliases: ["ualpha"]}, {denom: "alpha", exponent: 6, aliases: []}]});
         expect(metadataOf([description, name])).toMatchObject([{name: oldName, description: "New words"}, {name: "Alpha Crew", description: "New words"}]);
         expect(metadataOf([name])).toMatchObject([{name: "Alpha Crew", description: old}]);
+    });
+});
+
+describe("a brand kit an earlier action changed", () => {
+    const branded = tokenCtx({tokens: [tokenWith({brandKit: {kit: DEFAULT_DENOM_BRANDING}})]});
+    const font = draft("token-brand-kit", {font: "roboto"});
+    const color = draft("token-brand-kit", {"dark.primary": "#123456"});
+    const remove = draft("token-brand-kit", {mode: "remove"});
+    const kitsOf = (drafts: ActionDraft[]) => run(drafts, branded).map((c) => valueOf(c.msg).branding);
+    const dark = {...DEFAULT_DENOM_BRANDING.dark, primary: "#123456"};
+
+    it("a later one keeps it, in either order", () => {
+        expect(kitsOf([font, color])).toEqual([{...DEFAULT_DENOM_BRANDING, font: "roboto"}, {...DEFAULT_DENOM_BRANDING, font: "roboto", dark}]);
+        expect(kitsOf([color, font])).toEqual([{...DEFAULT_DENOM_BRANDING, dark}, {...DEFAULT_DENOM_BRANDING, font: "roboto", dark}]);
+        expect(kitsOf([color])).toEqual([{...DEFAULT_DENOM_BRANDING, dark}]);
+    });
+
+    it("a removed one is gone for the next: it cannot be removed twice", () => {
+        expect(errors([remove, remove], branded)).toEqual([undefined, "ALPHA has no brand kit."]);
+        expect(errors([font, remove])).toEqual([undefined, undefined]);
+    });
+
+    it("a font or colour the user set stays set, also when the token had it already", () => {
+        const whole = draft("token-brand-kit", brandKitToFields(DEFAULT_DENOM_BRANDING));
+        expect(kitsOf([font, whole])[1]).toEqual(DEFAULT_DENOM_BRANDING);
+        const primary = draft("token-brand-kit", {"dark.primary": DEFAULT_DENOM_BRANDING.dark.primary, "dark.text": "#ABCDEF"});
+        expect(kitsOf([color, primary])[1]).toEqual({...DEFAULT_DENOM_BRANDING, dark: {...DEFAULT_DENOM_BRANDING.dark, text: "#ABCDEF"}});
     });
 });
 

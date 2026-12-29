@@ -6,9 +6,10 @@ import {LuCheck, LuX} from 'react-icons/lu';
 import {
     adminTokenDecimals, adminTokenFees, adminTokenTicker, DEFAULT_FEE_SETTINGS, feeValueText, findAction, formFields, heldOf, InfoTip, MAX_GAS_SURCHARGE_PCT,
     MAX_TOKEN_DESCRIPTION_LENGTH, MAX_TOKEN_NAME_LENGTH, MAX_TRANSFER_FEE_PCT, renounceTokenText, startingFields, stopMintingText, supplyPreview,
-    TOKEN_BURN_ID, TOKEN_FEES_ID, TOKEN_METADATA_ID, TOKEN_MINT_ID, TOKEN_RENOUNCE_ID, TOKEN_STOP_MINTING_ID, TOKEN_TRANSFER_ID, tokenAmountText,
+    TOKEN_BRAND_KIT_ID, TOKEN_BURN_ID, TOKEN_FEES_ID, TOKEN_METADATA_ID, TOKEN_MINT_ID, TOKEN_RENOUNCE_ID, TOKEN_STOP_MINTING_ID, TOKEN_TRANSFER_ID, tokenAmountText,
     tokenFeeChanges, tokenFeeTips, tokenOfFields, tokensOf, transferTokenText, truncateDenom, unknownDecimalsText, type AdminToken,
 } from '@bze/bze-ui-kit';
+import {BrandKitBody} from './brand-kit-form';
 import {inputProps, monoProps, textareaProps, type ActionFormProps} from './forms';
 import {NomineeField} from './nominee-field';
 
@@ -67,7 +68,7 @@ const Effects = ({title, lines, ends = false, testId}: {title: string; lines: st
 const Rule = () => <chakra.span h="1px" bg="hg.divider" my="8px" aria-hidden />;
 
 /** `fields` are every value the form shows; `onChange` takes the ones the user set, and only those join the draft. */
-interface TokenFormProps extends ActionFormProps {
+export interface TokenFormProps extends ActionFormProps {
     token: AdminToken;
     ticker: string;
 }
@@ -268,6 +269,7 @@ export const TOKEN_FORMS = {
     [TOKEN_BURN_ID]: tokenForm(TOKEN_BURN_ID, BurnBody),
     [TOKEN_STOP_MINTING_ID]: tokenForm(TOKEN_STOP_MINTING_ID, StopMintingBody),
     [TOKEN_METADATA_ID]: tokenForm(TOKEN_METADATA_ID, TokenMetadataBody),
+    [TOKEN_BRAND_KIT_ID]: tokenForm(TOKEN_BRAND_KIT_ID, BrandKitBody),
     [TOKEN_FEES_ID]: tokenForm(TOKEN_FEES_ID, FeesBody),
     [TOKEN_TRANSFER_ID]: tokenForm(TOKEN_TRANSFER_ID, TransferBody),
     [TOKEN_RENOUNCE_ID]: tokenForm(TOKEN_RENOUNCE_ID, RenounceBody),
