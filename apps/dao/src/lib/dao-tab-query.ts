@@ -1,6 +1,5 @@
 import {daoTabHref} from './dao-tabs';
-import {parsePageParam} from './pagination';
-import {parseProposalFilter, type ProposalFilter} from './proposal-list';
+import {parsePageParam, parseProposalFilter, type ProposalFilter, type TreasuryQuery} from '@bze/bze-ui-kit';
 
 /** The Proposals tab's view as the URL carries it, next to `tab=proposals`. */
 export interface ProposalsQuery {
@@ -31,3 +30,14 @@ export const parseHistoryPage = (search: string | URLSearchParams): number =>
 /** `/dao/<id>?tab=history&page=2`; page 1 is left out. */
 export const historyHref = (daoId: string, page: number): string =>
     `${daoTabHref(daoId, 'history')}${page > 1 ? `&page=${page}` : ''}`;
+
+/** `/dao/<id>?tab=treasury&category=sent&denom=ubze&incoming=1&page=2`; empty filters and page 1 are left out. */
+export function treasuryHref(daoId: string, query: TreasuryQuery): string {
+    const params = new URLSearchParams();
+    if (query.category) params.set('category', query.category);
+    if (query.denom) params.set('denom', query.denom);
+    if (query.incoming) params.set('incoming', '1');
+    if (query.page > 1) params.set('page', String(query.page));
+    const extra = params.toString();
+    return `${daoTabHref(daoId, 'treasury')}${extra ? `&${extra}` : ''}`;
+}

@@ -1,8 +1,6 @@
 import {describe, expect, it, vi} from "vitest";
-import type {Dao} from "@bze/bze-ui-kit";
+import type {Dao, DaoScanClient, ScanDao, ScanDaoList} from "@bze/bze-ui-kit";
 import {loadDaoPage, loadMyDaos, type DaoChain, type DaoDeps} from "./dao-loader";
-import type {DaoScanClient} from "./dao-scan";
-import type {ScanDao, ScanDaoList} from "./dao-types";
 
 const ME = "bze1me";
 

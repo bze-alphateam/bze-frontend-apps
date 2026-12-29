@@ -1,5 +1,5 @@
 import {useEffect} from 'react';
-import type {SubmitState} from './useProposalSubmit';
+import type {SubmitState} from '@bze/bze-ui-kit';
 
 /**
  * When a submit is done, goes to the new proposal; without an id (the proposal exists but its id could not be

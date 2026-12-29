@@ -1,6 +1,4 @@
-import type {ActionKind} from '@/hooks/useActionFlow';
-import type {KeyValueStorage} from '@/lib/browser-storage';
-import {clearPendingAt, loadPendingAt, savePendingAt} from '../propose/pending';
+import {clearPendingAt, loadPendingAt, savePendingAt, type ActionKind, type KeyValueStorage} from '@bze/bze-ui-kit';
 
 // The console transaction whose result was not seen (a confirmation timeout, or a reload while it was in the
 // block): remembered per DAO and wallet so a reload cannot turn into a second send. A resend of a payment pays twice.

@@ -1,6 +1,7 @@
 import {useCallback} from 'react';
 import {useRouter, useSearchParams} from 'next/navigation';
-import {parseTreasuryQuery, treasuryHref, type TreasuryFilters, type TreasuryQuery} from '@/lib/treasury-activity';
+import {parseTreasuryQuery, type TreasuryFilters, type TreasuryQuery} from '@bze/bze-ui-kit';
+import {treasuryHref} from '@/lib/dao-tab-query';
 
 export interface TreasuryUrl {
     query: TreasuryQuery;

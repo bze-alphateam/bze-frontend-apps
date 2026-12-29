@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {actionPhrase, handOverLine, heroLine, reviewLine, runLabel, votersPhrase, type ReviewContext} from "./review";
-import type {MsgAction} from "../proposal-describe";
+import type {MsgAction} from "@bze/bze-ui-kit";
 
 const ADDRESS = "bze1gr0000000000000000000000000000000a77k";
 const ctx: ReviewContext = {

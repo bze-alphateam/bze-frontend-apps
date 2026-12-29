@@ -1,9 +1,8 @@
-import type {DaoCoin, DaoProposalMessage} from '@bze/bze-ui-kit';
+import {
+    describeDaoEvent, eventKind, fieldName, configValueText, describeMessage, snakeKeys, type DaoCoin, type DaoProposalMessage, type DescribedEvent,
+    type EventIcon, type HistoryContext, type ScanDaoEvent, type MsgAction,
+} from '@bze/bze-ui-kit';
 import {actionPhrase, type ReviewContext} from './admin/review';
-import {describeDaoEvent, eventKind, fieldName, type DescribedEvent, type EventIcon, type HistoryContext} from './dao-history';
-import type {ScanDaoEvent} from './dao-types';
-import {configValueText, describeMessage, type MsgAction} from './proposal-describe';
-import {snakeKeys} from './proposal-model';
 
 // The rows of a DAO's History tab as Scan's `include=proposals` answers them: the DAO's changes with the new
 // values read from the message that made them (for a proposal's change, from the proposal's messages), and the

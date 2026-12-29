@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import type {KeyValueStorage} from "@/lib/browser-storage";
+import type {KeyValueStorage} from "@bze/bze-ui-kit";
 import {adminPendingKey, clearAdminPending, loadAdminPending, saveAdminPending} from "./pending";
 
 const memory = (): KeyValueStorage & {data: Map<string, string>} => {

@@ -1,11 +1,9 @@
 import {describe, expect, it, vi} from "vitest";
 import {act, renderHook} from "@testing-library/react";
 import type {EncodeObject} from "@bze/bzejs/types";
-import {buildNominateAdminMsg, daoTxOptions, prettyError, type TxLanding, type TxOptions} from "@bze/bze-ui-kit";
+import {buildNominateAdminMsg, daoTxOptions, prettyError, type TxLanding, type TxOptions, type SignAndSend, type KeyValueStorage} from "@bze/bze-ui-kit";
 import {OTHER, WALLET} from "@/test/composer-fixtures";
 import {adminPendingKey} from "@/lib/admin/pending";
-import type {SignAndSend} from "@/lib/dao-tx";
-import type {KeyValueStorage} from "@/lib/browser-storage";
 import {useAdminFlow, type AdminFlowDeps} from "./useAdminFlow";
 
 const HASH = "AB".repeat(32);

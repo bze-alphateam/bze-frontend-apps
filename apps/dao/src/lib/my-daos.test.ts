@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import type {DaoCard} from "./dao-types";
+import type {DaoCard} from "@bze/bze-ui-kit";
 import {buildMyDaos} from "./my-daos";
 
 const card = (id: number, over: Partial<DaoCard> = {}): DaoCard => ({

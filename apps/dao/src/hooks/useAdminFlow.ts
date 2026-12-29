@@ -1,10 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {EncodeObject} from '@bze/bzejs/types';
-import type {TxLanding} from '@bze/bze-ui-kit';
+import {sendDaoTx, useActionFlow, type TxLanding, type SignAndSend, type KeyValueStorage, type ActionFlow, type ActionKind, type FlowState} from '@bze/bze-ui-kit';
 import {adminPendingKey, clearAdminPending, loadAdminPending, saveAdminPending} from '@/lib/admin/pending';
-import {sendDaoTx, type SignAndSend} from '@/lib/dao-tx';
-import type {KeyValueStorage} from '@/lib/browser-storage';
-import {useActionFlow, type ActionFlow, type ActionKind, type FlowState} from './useActionFlow';
 
 export interface AdminFlowDeps {
     /** Signs and sends messages (ui-kit's signing client). */

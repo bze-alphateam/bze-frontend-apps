@@ -1,7 +1,7 @@
 import {describe, expect, it, vi} from "vitest";
 import {renderHook} from "@testing-library/react";
 import {useProposalRedirect} from "./useProposalRedirect";
-import type {SubmitState} from "./useProposalSubmit";
+import type {SubmitState} from "@bze/bze-ui-kit";
 
 const run = (state: SubmitState) => {
     const push = vi.fn();

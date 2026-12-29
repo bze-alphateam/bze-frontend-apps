@@ -1,10 +1,10 @@
-import type {Dao, DaoPage, DaoPageRequest} from '@bze/bze-ui-kit';
+import {
+    SOURCES_PER_REQUEST, createPagingMemory, isLaterPage, readScanPage, type Dao, type DaoPage, type DaoPageRequest, type DaoScanClient, type DaoCard,
+    type DaoKind, type MyDaoRow, type PagedPage, type PagePosition,
+} from '@bze/bze-ui-kit';
 import {cardFromChain, cardFromScan, matchesFilter} from './dao-cards';
-import {SOURCES_PER_REQUEST, type DaoScanClient} from './dao-scan';
-import type {DaoCard, DaoKind, MyDaoRow} from './dao-types';
 import {searchTerm} from './home-query';
 import {buildMyDaos} from './my-daos';
-import {createPagingMemory, isLaterPage, readScanPage, type PagedPage, type PagePosition} from './paged-list';
 import {stakerSources, type DenomRewardParticipation, type StakingRewardParticipation} from './staker-sources';
 
 /** What the loaders read besides Scan: the chain's x/dao and x/rewards queries, injected so tests need no network. */
