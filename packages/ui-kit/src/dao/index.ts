@@ -113,10 +113,10 @@ export type {CleanupDeps, CleanupResult} from './lib/proposal-cleanup';
 export {MAX_NESTING, titleOfType, configValueText, subDaoSummary, electorateSummary, describeMessage, describeMessages, daoIdsOf, metadataDenomsOf} from './lib/proposal-describe';
 export type {ConfigChange, MsgAction, DescribeContext} from './lib/proposal-describe';
 export {
-    PROPOSAL_FILTERS, PROPOSALS_PAGE, parseProposalFilter, segmentCounts, isActiveRow, activeRuleAfter, yesShare, turnoutShare, rowStatus, resultLine,
+    PROPOSAL_FILTERS, PROPOSALS_PAGE, parseProposalFilter, parseProposalsQuery, segmentCounts, isActiveRow, activeRuleAfter, yesShare, turnoutShare, rowStatus, resultLine,
     whenLine, loadProposalPage,
 } from './lib/proposal-list';
-export type {ProposalFilter, RowStatus, ProposalPage as ProposalListPage, ProposalListResult} from './lib/proposal-list';
+export type {ProposalFilter, ProposalsQuery, RowStatus, ProposalPage as ProposalListPage, ProposalListResult} from './lib/proposal-list';
 export {
     loadProposal, refreshProposal, reloadProposalAfterTx, loadDaoRefs, VOTES_PAGE, loadVotesPage, loadMyVote, notCountedLine, noWeightReason,
     noWeightView, optionLabel,
@@ -130,6 +130,7 @@ export {
 export type {PinnedConfig, ProposalTally, SettleStatus, SettleAttempt, ScanOutcome, ProposalModel, ProposalRow} from './lib/proposal-model';
 export {outcomeOfStatus, depositRefunded, moneyRows, depositSentence} from './lib/proposal-money';
 export type {ProposalOutcome, MoneyRow, MoneyRows} from './lib/proposal-money';
+export {actionsHeading, membersAfter, tokenFactsAfter} from './lib/proposal-effects';
 export {isOpenStatus, statusLabel, statusTone, describeStatus, canSettleNow} from './lib/proposal-status';
 export type {StatusTone, StatusView} from './lib/proposal-status';
 export {percentDown, percentUp, ratioPercentUp, tallyView, tallySummary} from './lib/proposal-tally';
@@ -183,7 +184,7 @@ export type {
 } from './lib/treasury-activity';
 export {checkTreasury, treasuryWarnings} from './lib/treasury-check';
 export type {TreasuryShortfall, TreasuryCheck, TreasuryCheckInput, TreasuryWarnings} from './lib/treasury-check';
-export {actionsFailed, plainSuccess} from './lib/tx-result';
+export {ACTIONS_FAILED_TEXT, actionsFailed, plainSuccess} from './lib/tx-result';
 export {useActionFlow} from './hooks/useActionFlow';
 export type {ActionKind, FlowState, ActionFlowDeps, ActionFlow} from './hooks/useActionFlow';
 export {useAsync} from './hooks/useAsync';
@@ -212,4 +213,4 @@ export type {CoinKnowledge} from './hooks/useDaoCoinFormat';
 export {useDaoActionContext} from './hooks/useDaoActionContext';
 export type {TokenKnowledge} from './hooks/useDaoActionContext';
 export {useProposalActionFlow} from './hooks/useProposalActionFlow';
-export type {DialogHead, ProposalActions, ProposalActionsInput, ProposalDialog, ProposalSigner} from './hooks/useProposalActionFlow';
+export type {DialogHead, DialogPurpose, ProposalActions, ProposalActionsInput, ProposalDialog, ProposalSigner} from './hooks/useProposalActionFlow';

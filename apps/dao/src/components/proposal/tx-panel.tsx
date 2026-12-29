@@ -3,15 +3,8 @@
 import type {ReactNode} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
 import {LuClock, LuInfo, LuTriangleAlert, LuX} from 'react-icons/lu';
-import {AppLink, getExplorerTxURL, describeExecutionError, actionsFailed, type DaoProposalStatus, type ActionKind, type FlowState} from '@bze/bze-ui-kit';
+import {AppLink, getExplorerTxURL, describeExecutionError, actionsFailed, ACTIONS_FAILED_TEXT, type DaoProposalStatus, type FlowState} from '@bze/bze-ui-kit';
 import {Note} from './ui';
-
-/** What a settle (alone, or with a vote) or a retry did when the actions it ran failed. */
-const FAILED_TEXT: Partial<Record<ActionKind, string>> = {
-    'vote-settle': 'Vote recorded. Settled: it passed, but its actions failed. They can be retried.',
-    settle: 'Settled: it passed, but its actions failed. They can be retried.',
-    retry: 'Retried: the actions failed again. They can be retried until the deadline.',
-};
 
 type Tone = 'accent' | 'neutral' | 'danger' | 'warning' | 'info';
 
@@ -122,7 +115,7 @@ export const TxPanel = ({state, progress, status, executionError, onRecheck}: Pr
                 const why = describeExecutionError(executionError);
                 return (
                     <Panel tone="warning" icon={<LuTriangleAlert size={22} />} eyebrow={state.kind === 'retry' ? 'Retried' : 'Settled'} title="The actions failed" testId="action-sent" kind="execution-failed">
-                        <span>{FAILED_TEXT[state.kind]}</span>
+                        <span>{ACTIONS_FAILED_TEXT[state.kind]}</span>
                         {why && <span data-testid="execution-failed-reason">{`Last recorded reason: ${why}.`}</span>}
                         <chakra.span fontSize="13px" color="hg.text.faint">The tally and your ballot are re-read from the chain.</chakra.span>
                         {state.txHash && <TxLine hash={state.txHash} />}

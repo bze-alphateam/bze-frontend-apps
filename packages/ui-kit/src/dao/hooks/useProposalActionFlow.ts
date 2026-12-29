@@ -20,8 +20,12 @@ export type ProposalDialog =
     | {kind: 'cancel'}
     | {kind: 'cleanup'};
 
-/** The dialog's title and the line under it. */
+/** What a dialog was opened for; a settle and a vote tell their variants apart. */
+export type DialogPurpose = 'vote' | 'revote' | 'vote-settle' | 'settle' | 'retry' | 'expire' | 'cancel' | 'cleanup';
+
+/** The dialog's title and the line under it, and what it is for (an app with its own titles names it by that). */
 export interface DialogHead {
+    purpose: DialogPurpose;
     title: string;
     sub: string;
 }
@@ -30,15 +34,15 @@ export interface DialogHead {
 function dialogHead(dialog: ProposalDialog, view: ProposalActionsView, model: ProposalModel): DialogHead {
     const named = `#${model.id} · ${model.title}`;
     switch (dialog.kind) {
-        case 'vote': return {title: view.vote?.current ? 'Change your vote' : 'Vote on this proposal', sub: named};
-        case 'vote-settle': return {title: 'Vote yes and settle now?', sub: named};
-        case 'cancel': return {title: 'Cancel your proposal?', sub: named};
-        case 'cleanup': return {title: `Clean up #${model.id}`, sub: `Finished · ${statusLabel(model.status).toLowerCase()}`};
+        case 'vote': return {purpose: view.vote?.current ? 'revote' : 'vote', title: view.vote?.current ? 'Change your vote' : 'Vote on this proposal', sub: named};
+        case 'vote-settle': return {purpose: 'vote-settle', title: 'Vote yes and settle now?', sub: named};
+        case 'cancel': return {purpose: 'cancel', title: 'Cancel your proposal?', sub: named};
+        case 'cleanup': return {purpose: 'cleanup', title: `Clean up #${model.id}`, sub: `Finished · ${statusLabel(model.status).toLowerCase()}`};
         case 'settle': {
             const kind = view.settle?.kind;
-            if (kind === 'retry') return {title: `Retry the actions of #${model.id}`, sub: model.title};
-            if (kind === 'expire') return {title: `Mark #${model.id} expired`, sub: model.title};
-            return {title: `Settle proposal #${model.id}`, sub: `${model.title} · ${kind === 'early' ? 'expedite bars met' : 'voting ended'}`};
+            if (kind === 'retry') return {purpose: 'retry', title: `Retry the actions of #${model.id}`, sub: model.title};
+            if (kind === 'expire') return {purpose: 'expire', title: `Mark #${model.id} expired`, sub: model.title};
+            return {purpose: 'settle', title: `Settle proposal #${model.id}`, sub: `${model.title} · ${kind === 'early' ? 'expedite bars met' : 'voting ended'}`};
         }
     }
 }
@@ -165,7 +169,7 @@ export function useProposalActionFlow(
         vote: (option) => {
             // "Only vote yes" sends a plain vote from the vote-and-settle dialog: from then on it is the vote's dialog
             if (!flow.locked && dialog?.open.kind === 'vote-settle') {
-                setDialog({...dialog, head: {title: 'Vote on this proposal', sub: dialog.head.sub}});
+                setDialog({...dialog, head: {purpose: 'vote', title: 'Vote on this proposal', sub: dialog.head.sub}});
             }
             run('vote', [voteMsg(option)]);
         },

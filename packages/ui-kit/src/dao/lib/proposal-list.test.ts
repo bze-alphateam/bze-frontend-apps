@@ -5,7 +5,7 @@ import {ScanRefusedError, type DaoProposalScan} from "./dao-proposal-scan";
 import type {ProposalChain, ProposalDeps} from "./proposal-loader";
 import type {ProposalRow} from "./proposal-model";
 import {
-    activeRuleAfter, loadProposalPage, parseProposalFilter, resultLine, rowStatus, segmentCounts, turnoutShare, whenLine, yesShare,
+    activeRuleAfter, loadProposalPage, parseProposalFilter, parseProposalsQuery, resultLine, rowStatus, segmentCounts, turnoutShare, whenLine, yesShare,
     type ProposalFilter,
 } from "./proposal-list";
 import type {ScanProposalPage, ScanProposalSummary} from "./proposal-types";
@@ -250,5 +250,12 @@ describe("loadProposalPage", () => {
         await expect(loadProposalPage(d, "4", "active", {page: 2})).rejects.toBeInstanceOf(ScanUnavailableError);
         await expect(loadProposalPage(d, "4", "passed", {page: 2})).rejects.toBeInstanceOf(ScanUnavailableError);
         expect(d.chain.getDaoProposals).not.toHaveBeenCalled();
+    });
+});
+
+describe("parseProposalsQuery", () => {
+    it("reads the filter and the page, and falls back to All and page 1", () => {
+        expect(parseProposalsQuery("tab=proposals&status=active&page=2")).toEqual({filter: "active", page: 2});
+        expect(parseProposalsQuery(new URLSearchParams("status=voting&page=0"))).toEqual({filter: "all", page: 1});
     });
 });
