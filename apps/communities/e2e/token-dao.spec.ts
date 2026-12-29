@@ -38,10 +38,21 @@ const grants = dao({id: "9", address: GRANTS, admin: COUNCIL, type: "DAO_TYPE_ST
 const proposal = () => {
     const now = Math.floor(Date.now() / 1000);
     return {
-        id: "20", dao_id: "7", proposer: MEMBERS[0], title: "Pay for the server", summary: "", msgs: [], expedited: false, status: "VOTING",
+        id: "20", dao_id: "7", proposer: MEMBERS[0], title: "Pay for the server", summary: "One year of hosting.",
+        msgs: [{"@type": "/cosmos.bank.v1beta1.MsgSend", from_address: COUNCIL, to_address: MEMBERS[1], amount: [{denom: NOAD, amount: "500000000"}]}], expedited: false, status: "VOTING",
         submit_height: "100", submit_time: String(now - 3600), voting_end: String(now + 14.5 * 3600), pinned_config: CONFIG,
         pinned_electorate: council.electorate, pinned_denominator: "20000000", pinned_deposit: null, yes: "8000000", no: "2000000", abstain: "0",
         cleanup_cursor: "0",
+    };
+};
+
+/** The same proposal as BZE Scan lists it. */
+const scanProposal = () => {
+    const {id, dao_id, title, proposer, expedited, submit_time, voting_end, yes, no, abstain, pinned_denominator} = proposal();
+    const iso = (seconds: string) => new Date(Number(seconds) * 1000).toISOString();
+    return {
+        id: Number(id), dao_id: Number(dao_id), title, status: "voting", proposer, proposer_label: null, expedited, submit_time: iso(submit_time), voting_end: iso(voting_end),
+        yes, no, abstain, denominator: pinned_denominator, settled_height: null, message_types: ["/cosmos.bank.v1beta1.MsgSend"],
     };
 };
 
@@ -79,6 +90,28 @@ function answerWithDaos(network: MockNetwork) {
             },
         });
     }
+    const scan = (path: string, body: unknown, query: Record<string, string> = {}) => network.use("scan", {path: `/api/scan/${path}`, query, status: 200, body});
+    for (const {id} of [council, ...subDaos] as { id: string }[]) {
+        const isCouncil = id === "7";
+        scan(`daos/${id}`, {id: Number(id), proposals_open: isCouncil ? 1 : 0, proposals_total: isCouncil ? 5 : 0});
+    }
+    const firstPage = {page: "1", limit: "20"};
+    const statusCounts = {voting: 1, executed: 3, rejected: 1};
+    scan("daos/7/proposals", {items: [scanProposal()], next_cursor: null, total: 1, status_counts: statusCounts}, firstPage);
+    scan("daos/7/proposals", {items: [], next_cursor: null, total: 0, status_counts: statusCounts}, {status: "cancelled", ...firstPage});
+    lcd("/bze/dao/proposal/20", {proposal: proposal(), voting_ended: false, retry_deadline: "0", expedite_settleable: false});
+    scan("dao-proposals/20", {
+        ...scanProposal(), dao: {id: 7, name: "NOAD Council", type: "stake"}, summary: "", msgs: [], submit_height: 100, submit_tx_hash: TX, pinned_config: CONFIG,
+        voting_ended: false, expedite_settleable: false, retry_deadline: null, settled_tx_hash: null, expedited_early: null, executed: null, execution_error: null,
+        deposit_refunded: null, deposit_destination: null, deposit_amount: null, cancelled_height: null, cleaned_height: null, votes_count: 1,
+        weight_denom: {denom: NOAD, symbol: "NOAD", exponent: 6}, checks: null,
+    });
+    scan("dao-proposals/20/votes", {
+        items: [{
+            voter: MEMBERS[0], voter_label: null, option: "YES", weight: "8000000", effective_weight: "8000000", height: 150, tx_hash: TX, time: "2026-12-28T10:00:00Z",
+        }],
+        next_cursor: null, weight_denom: null, total: 1, option_counts: {yes: 1, no: 0, abstain: 0},
+    }, firstPage);
     network.use("scan", {
         path: `/api/scan/accounts/${COUNCIL}/activity`,
         query: {page: "1", limit: "20"},
@@ -123,7 +156,7 @@ test("the token page sums up the DAO its stakers vote in, right under Stake", as
     await expect(page).toHaveURL(daoPage());
 });
 
-test("the DAO page has an Overview, a Treasury and a SubDAOs tab", async ({page, network}) => {
+test("the DAO page has an Overview, a Proposals, a Treasury and a SubDAOs tab", async ({page, network}) => {
     answerWithDaos(network);
     await page.goto(daoPage());
 
@@ -142,6 +175,61 @@ test("the DAO page has an Overview, a Treasury and a SubDAOs tab", async ({page,
     await tabs.getByRole("link", {name: /SubDAOs/}).click();
     await expect(page.getByRole("article")).toHaveCount(2);
     await expect(page.getByRole("article", {name: "NOAD Grants"})).toContainText("No voters yet");
+});
+
+test("the Proposals tab lists the proposals and keeps its filter in the address", async ({page, network}) => {
+    answerWithDaos(network);
+    await page.goto(daoPage());
+    const tab = page.getByRole("navigation", {name: "DAO"}).getByRole("link", {name: /Proposals/});
+    await expect(tab).toContainText("1/5");
+    await tab.click();
+
+    const list = page.getByRole("region", {name: "Proposals"});
+    await expect(list.getByTestId("proposal-row")).toContainText("Pay for the server");
+    await expect(list.getByRole("button", {name: "All 5"})).toHaveAttribute("aria-pressed", "true");
+    await list.getByRole("button", {name: "Cancelled 0"}).click();
+    await expect(list.getByText("No proposals with this status")).toBeVisible();
+    await expect(page).toHaveURL(daoPage({tab: "proposals", status: "cancelled"}));
+});
+
+test("a proposal has its own page on the token's site", async ({page, network}) => {
+    answerWithDaos(network);
+    await page.goto(tokenPage);
+    await page.getByTestId("open-proposal").getByRole("link", {name: "Pay for the server"}).click();
+
+    await expect(page.getByRole("heading", {level: 1, name: "Pay for the server"})).toBeVisible();
+    await expect(page).toHaveURL(daoPage({proposal: "20"}));
+    await expect(page.getByTestId("proposal-action")).toContainText("Pay 500 NOAD");
+    await expect(page.getByRole("region", {name: "Summary"})).toContainText("One year of hosting.");
+    await expect(page.getByRole("region", {name: "Tally"})).toContainText("10 of 20 NOAD voted");
+    await expect(page.getByTestId("tally-verdict")).toHaveText("If voting ended now, it would pass.");
+    await expect(page.getByTestId("vote-row")).toContainText("8 NOAD");
+    await expect(page.getByRole("region", {name: "Your vote"}).getByRole("button", {name: "Connect to vote"})).toBeVisible();
+    await expect(page.getByTestId("step-submitted").getByRole("link")).toHaveAttribute("href", `/token/tx?${new URLSearchParams({denom: NOAD, hash: TX})}`);
+
+    await page.getByRole("link", {name: "NOAD Council · proposals"}).click();
+    await expect(page.getByTestId("proposal-row")).toHaveCount(1);
+});
+
+test("a phone shows the vote first and the proposals as cards", async ({page, network}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    answerWithDaos(network);
+    await page.goto(daoPage({tab: "proposals"}));
+    await page.getByTestId("proposal-card").click();
+
+    const vote = page.getByRole("region", {name: "Your vote"});
+    await expect(vote).toBeVisible();
+    const top = async (name: string) => (await page.getByRole("region", {name}).boundingBox())!.y;
+    expect((await vote.boundingBox())!.y).toBeLessThan(await top("Tally"));
+    expect(await top("Tally")).toBeLessThan(await top("What it does if it passes"));
+    expect(await top("What it does if it passes")).toBeLessThan(await top("Votes"));
+});
+
+test("another DAO's proposal has no page on the token's site", async ({page, network}) => {
+    answerWithDaos(network);
+    await page.goto(daoPage({dao: "8", proposal: "20"}));
+
+    await expect(page.getByRole("heading", {level: 1, name: "This is not a proposal of NOAD Dev Crew"})).toBeVisible();
 });
 
 test("a SubDAO opens on the same page and leads back to the DAO that runs it", async ({page, network}) => {

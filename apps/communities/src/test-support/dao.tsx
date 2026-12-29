@@ -1,7 +1,7 @@
 import type {ReactNode} from "react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
-import type {Asset, Dao, DaoProposal, ScanActivity, StakeSource} from "@bze/bze-ui-kit";
+import type {Asset, Dao, DaoProposal, DaoProposalResponse, ProposalDeps, ScanActivity, StakeSource} from "@bze/bze-ui-kit";
 
 import {type DaoReads, DaoReadsProvider} from "@/hooks/token-site/useDaoReads";
 import {TokenTxFeedProvider} from "@/hooks/token-site/useTokenLiveUpdates";
@@ -53,6 +53,15 @@ export const activityRow = (over: Partial<ScanActivity> = {}): ScanActivity => (
     counterparty: {address: "bze1senderdersendersender", label: null, moniker: null}, deltas: [{denom: ALPHA, amount: "15000000000"}], msg_types: [], ...over,
 });
 
+const isoOf = (unixSeconds: string): string => new Date(Number(unixSeconds) * 1000).toISOString();
+
+/** A proposal as BZE Scan lists it. */
+export const scanRow = (item: DaoProposal) => ({
+    id: Number(item.id), dao_id: Number(item.dao_id), title: item.title, status: item.status.toLowerCase(), proposer: item.proposer, proposer_label: null,
+    expedited: item.expedited, submit_time: isoOf(item.submit_time), voting_end: isoOf(item.voting_end), yes: item.yes, no: item.no, abstain: item.abstain,
+    denominator: item.pinned_denominator, settled_height: null, message_types: [],
+}) as Awaited<ReturnType<ProposalDeps["scan"]["listForDao"]>>["items"][number];
+
 const unused = async (): Promise<never> => {
     throw new Error("not read by these tests");
 };
@@ -65,12 +74,17 @@ export interface DaoWorld {
     proposals: Record<string, DaoProposal[]>;
     power: Record<string, string>;
     ballots: Record<string, "YES" | "NO" | "ABSTAIN">;
+    /** What the chain adds to a proposal, by its id. */
+    live: Record<string, Partial<Omit<DaoProposalResponse, "proposal">>>;
+    /** Single reads of the proposals' list and pages. */
+    proposalChain: Partial<ProposalDeps["chain"]>;
+    proposalScan: Partial<ProposalDeps["scan"]>;
     chain: Partial<DaoReads["view"]["chain"]>;
     reads: Partial<DaoReads>;
 }
 
 export function daoReads(over: Partial<DaoWorld> = {}): DaoReads {
-    const {daos = ALL, proposals = {[ROOT.id]: [proposal()]}, power = {}, ballots = {}, chain = {}, reads = {}} = over;
+    const {daos = ALL, proposals = {[ROOT.id]: [proposal()]}, power = {}, ballots = {}, live = {}, proposalChain = {}, proposalScan = {}, chain = {}, reads = {}} = over;
     const byAddress = (address: string) => daos.find((item) => item.address === address) ?? null;
     const pathOf = (from: Dao): string[] => {
         const path = [from.address];
@@ -78,12 +92,22 @@ export function daoReads(over: Partial<DaoWorld> = {}): DaoReads {
         return path;
     };
 
+    const ballot = async (proposalId: string, voter: string) => (ballots[proposalId]
+        ? {proposal_id: proposalId, voter, option: ballots[proposalId], weight: "1", shares: []}
+        : null);
+    const getDao = async (id: string) => daos.find((item) => item.id === id) ?? null;
+    const getParams = async () => ({min_expedite_delay: "86400s", execution_window: "1209600s"}) as never;
+    const getVotingPower = async (id: string) => ({
+        current: power[id] ?? "0",
+        proposals: (proposals[id] ?? []).map((item) => ({proposal_id: item.id, eligible_weight: power[id] ?? "0", shares: []})),
+    }) as never;
+
     return {
         view: {
             chain: {
-                getDao: async (id) => daos.find((item) => item.id === id) ?? null,
+                getDao,
                 getDaoByAddress: async (address) => byAddress(address),
-                getParams: async () => ({min_expedite_delay: "86400s"}) as never,
+                getParams,
                 getController: async (id) => {
                     const path = pathOf(daos.find((item) => item.id === id)!);
                     return {controller: path[path.length - 1], end_reason: "SELF_OWNED", path} as never;
@@ -91,13 +115,10 @@ export function daoReads(over: Partial<DaoWorld> = {}): DaoReads {
                 getBalances: async (address) => (address === ROOT.address ? [{denom: ALPHA, amount: "15000000000"}, {denom: "ubze", amount: "5000000000"}] : []),
                 getOpenProposals: async (id) => proposals[id] ?? [],
                 getStakeSources: async (electorate) => (electorate.dr_denom ? [POOL] : []),
-                getVotingPower: async (id) => ({
-                    current: power[id] ?? "0",
-                    proposals: (proposals[id] ?? []).map((item) => ({proposal_id: item.id, eligible_weight: power[id] ?? "0"})),
-                }) as never,
+                getVotingPower,
                 ...chain,
             },
-            scan: {daoDetail: unused, history: unused, votesByVoter: unused} as never,
+            scan: {daoDetail: async () => null, history: unused, votesByVoter: unused} as never,
         },
         directSubDaos: {daosByAdmin: async (admin) => ({items: daos.filter((item) => item.admin === admin), nextKey: null})},
         subDaoCounts: {
@@ -110,9 +131,32 @@ export function daoReads(over: Partial<DaoWorld> = {}): DaoReads {
             },
         } as never,
         activity: {activity: async () => ({items: [activityRow()], next_cursor: null, total: 1})},
-        ballot: async (proposalId, voter) => (ballots[proposalId]
-            ? {proposal_id: proposalId, voter, option: ballots[proposalId], weight: "1", shares: []}
-            : null),
+        proposals: {
+            chain: {
+                getProposal: async (id) => {
+                    const found = Object.values(proposals).flat().find((item) => item.id === id);
+                    return found ? {
+                        proposal: found, voting_ended: Number(found.voting_end) * 1000 <= Date.now(), retry_deadline: "0", expedite_settleable: false, ...live[id],
+                    } : null;
+                },
+                getDao,
+                getParams,
+                getBallot: ballot,
+                getBallots: async () => ({items: [], nextKey: null}),
+                getVotingPower,
+                getDaoProposals: async (id) => ({items: proposals[id] ?? [], nextKey: null}),
+                getStakingDenom: async () => ALPHA,
+                getStakes: async () => [],
+                ...proposalChain,
+            },
+            scan: {
+                listForDao: async (id) => ({items: (proposals[id] ?? []).map(scanRow), next_cursor: null, total: (proposals[id] ?? []).length, status_counts: null}),
+                detail: async () => null,
+                votes: async () => null,
+                ...proposalScan,
+            },
+        },
+        ballot,
         stakingRewardDenom: async () => ALPHA,
         ...reads,
     };

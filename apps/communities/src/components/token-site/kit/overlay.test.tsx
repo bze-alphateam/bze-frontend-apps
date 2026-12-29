@@ -25,6 +25,22 @@ function renderInTheme(ui: ReactNode) {
     return render(<ChakraProvider value={defaultSystem}><TokenSiteTheme kit={KIT}>{ui}</TokenSiteTheme></ChakraProvider>);
 }
 
+describe("TsDialog", () => {
+    it("keeps the focus where it is when only its close handler changes", async () => {
+        function Counter() {
+            const [count, setCount] = useState(0);
+            return <TsDialog open sheet title="Vote" subtitle="#20 · Sell some" onClose={() => setCount(-1)}><button onClick={() => setCount(count + 1)}>{`Count ${count}`}</button></TsDialog>;
+        }
+        renderInTheme(<Counter/>);
+        await userEvent.click(screen.getByRole("button", {name: "Count 0"}));
+
+        expect(screen.getByRole("button", {name: "Count 1"})).toHaveFocus();
+        expect(screen.getByRole("dialog", {name: "Vote"})).toHaveTextContent("#20 · Sell some");
+        await userEvent.keyboard("{Escape}");
+        expect(screen.getByRole("button", {name: "Count -1"})).toBeInTheDocument();
+    });
+});
+
 describe("TsDrawer", () => {
     it("renders outside the themed element and carries the theme variables itself", () => {
         renderInTheme(<TsDrawer open onClose={vi.fn()} title="Your wallet"><p>balance</p></TsDrawer>);

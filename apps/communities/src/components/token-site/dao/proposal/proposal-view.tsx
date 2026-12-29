@@ -48,13 +48,13 @@ const Message = ({model, title, children}: { model: DaoPageModel; title: string;
 );
 
 export const NotThisDaosProposal = ({model}: { model: DaoPageModel }) => (
-    <Message model={model} title={`This is not one of ${model.view.dao.name}'s proposals`}/>
+    <Message model={model} title={`This is not a proposal of ${model.view.dao.name}`}/>
 );
 
 function ProposalHero({model, data, nowMs}: { model: DaoPageModel; data: ProposalPageData; nowMs: number }) {
     const proposal = data.model;
     const ends = proposal.status !== "VOTING" || !proposal.votingEnd ? undefined
-        : proposal.votingEnded ? `Ended ${stampOf(proposal.votingEnd, new Date(nowMs))}` : `Ends ${formatRelative(proposal.votingEnd, nowMs)}`;
+        : proposal.votingEnded || Date.parse(proposal.votingEnd) <= nowMs ? `Ended ${stampOf(proposal.votingEnd, new Date(nowMs))}` : `Ends ${formatRelative(proposal.votingEnd, nowMs)}`;
 
     return (
         <InnerHero

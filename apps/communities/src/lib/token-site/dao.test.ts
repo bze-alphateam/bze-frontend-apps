@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest";
 import type {Dao, DaoVotingPowerResponse, ProposalRow} from "@bze/bze-ui-kit";
 
 import {
-    activityWords, featuredRow, hasNoVoters, lineageTo, myVoteOn, openRows, parseDaoTab, powerShare, proposalLine, sourceTitle, treasuryText, votersText,
+    activityWords, featuredRow, hasNoVoters, lineageTo, myVoteOn, openRows, parseDaoTab, powerShare, proposalLine, shareLine, sourceTitle, treasuryText, votersText,
 } from "./dao";
 import {proposal} from "@/test-support/dao";
 
@@ -15,7 +15,7 @@ const row = (over: Partial<ProposalRow> = {}): ProposalRow => ({
 const voters = (over: object) => ({type: "DAO_TYPE_STAKE", members: [], electorate: {sr_ids: [], dr_denom: ""}, ...over}) as unknown as Dao;
 
 describe("parseDaoTab", () => {
-    it.each([["treasury", "treasury"], ["subdaos", "subdaos"], ["nope", "overview"], [null, "overview"]])("reads %s as %s", (value, tab) => {
+    it.each([["proposals", "proposals"], ["treasury", "treasury"], ["subdaos", "subdaos"], ["nope", "overview"], [null, "overview"]])("reads %s as %s", (value, tab) => {
         expect(parseDaoTab(value)).toBe(tab);
     });
 });
@@ -64,6 +64,11 @@ describe("the open proposals", () => {
     it("says when it ends and how the vote stands", () => {
         expect(proposalLine(row(), "DAO_TYPE_STAKE", NOW)).toBe("Ends in 14 hours · 83.3% yes · 48% turnout");
         expect(proposalLine(row({votingEnd: "2026-12-29T09:00:00Z"}), "DAO_TYPE_STAKE", NOW)).toMatch(/^Voting ended · /);
+    });
+
+    it("gives the list its shares, and a dash without a tally", () => {
+        expect(shareLine(row().tally)).toBe("83.3% · 48%");
+        expect(shareLine(null)).toBe("—");
     });
 
     it("leaves the yes share out before any yes or no, and counts the votes of a member list", () => {
