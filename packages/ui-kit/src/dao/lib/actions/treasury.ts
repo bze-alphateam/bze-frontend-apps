@@ -4,6 +4,7 @@ import type {DaoCoin} from '../../../types/dao';
 import {oneCoinOf} from '../../../utils/coins';
 import {CREATE_DAO_TYPE_URL} from './create-sub-dao';
 import {MSG_SEND_TYPE_URL} from './pay';
+import {tokensAfter} from './token-state';
 import type {ActionContext} from './types';
 
 // What a list of built messages does to the treasury of the DAO that signs them. The messages run in order, all or
@@ -67,8 +68,19 @@ function mintedBy(msgs: readonly EncodeObject[], owner: TreasuryOwner): DaoCoin[
     return [...minted].map(([denom, amount]) => ({denom, amount: amount.toFixed(0)}));
 }
 
-/** The context of an action that runs after `earlier`: what those mint is in the treasury by then. What they spend is checked over the whole list. */
-export function contextAfter(earlier: readonly EncodeObject[], ctx: ActionContext): ActionContext {
+/**
+ * The context of an action that runs after `earlier`: what those mint is in the treasury by then, and the tokens are
+ * as those leave them (admin, minting, metadata, fees). What they spend is checked over the whole list.
+ */
+export const contextAfter = (earlier: readonly EncodeObject[], ctx: ActionContext): ActionContext => withTokens(earlier, withMinted(earlier, ctx));
+
+function withTokens(earlier: readonly EncodeObject[], ctx: ActionContext): ActionContext {
+    if (!ctx.tokens || ctx.tokens.length === 0) return ctx;
+    const tokens = tokensAfter(earlier, ctx.tokens);
+    return tokens.every((t, i) => t === ctx.tokens?.[i]) ? ctx : {...ctx, tokens: [...tokens], tokensBefore: ctx.tokensBefore ?? ctx.tokens};
+}
+
+function withMinted(earlier: readonly EncodeObject[], ctx: ActionContext): ActionContext {
     const minted = mintedBy(earlier, ctx);
     if (ctx.treasury === null || minted.length === 0) return ctx;
     const amountIn = (coins: readonly DaoCoin[], denom: string) => coins.find((c) => c.denom === denom)?.amount ?? 0;

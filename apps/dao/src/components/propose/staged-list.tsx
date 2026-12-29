@@ -8,7 +8,7 @@ import {
 import {
     hgVariant, Notice, truncateAddress, composeActions, contextAfter, tokenMetadataIn, availableActions, findAction, ACCEPT_ID, NOMINATE_ID, WITHDRAW_ID, CREATE_SUB_DAO_ID, creationFeeText,
     treasurySpend, CUSTOM_ID, ELECTORATE_ID, MEMBERS_ID, METADATA_ID, PAY_ID, RULES_ID, innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, cardDetail, isTokenAction, adminTokenTicker, daoAdminSubtitle,
-    startingFields, TOKEN_ACTION_IDS, TOKEN_BURN_ID, TOKEN_FEES_ID, TOKEN_GROUP, TOKEN_METADATA_ID, TOKEN_MINT_ID, TOKEN_RENOUNCE_ID, TOKEN_STOP_MINTING_ID,
+    formFields, ownFields, startingFields, TOKEN_ACTION_IDS, TOKEN_BURN_ID, TOKEN_FEES_ID, TOKEN_GROUP, TOKEN_METADATA_ID, TOKEN_MINT_ID, TOKEN_RENOUNCE_ID, TOKEN_STOP_MINTING_ID,
     TOKEN_TRANSFER_ID, tokenActionGroups, tokenDenomOf, tokenDetail, tokenFactsOf, tokenFormTitle, tokenOfFields, tokensOf,
     pickerSubtitle, tokenTitle, tryDescribe, staleNominationText, groupOf, OTHER_DAOS_GROUP, PICKER_GROUPS, pickerTestId, STALE_NOTE, SUB_IDS, SUBDAOS_GROUP,
     type DaoCoin, type ComposedAction, type SubAdminMode, type ActionContext, type ActionDraft, type ActionEntry, type ActionFields, type MsgAction,
@@ -476,6 +476,9 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
     };
     const entries = availableActions(ctx.dao, ctx);
     const composed = given ?? composeActions(drafts, ctx, findAction);
+    /** The context of the action at `index`: after the ones before it. */
+    const ctxAt = (index: number) => contextAfter(builtOf(composed.slice(0, index)), ctx);
+    const atEnd = ctxAt(drafts.length);
     const full = drafts.length >= maxActions;
     const text: CardTextContext = {
         formatCoin,
@@ -489,13 +492,12 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
         const entry = findAction(type);
         if (!entry) return;
         setPicking(false);
-        const at = contextAfter(builtOf(composed), ctx);
         // F7: an accept picked for one nomination has nothing to fill in: its card joins the list at once
         if (type === ACCEPT_ID && preset.daoId) {
             onChange([...drafts, {key: nextKey(), type, fields: {...entry.initialFields(ctx), ...preset}}]);
             return;
         }
-        setEditor({draft: {key: nextKey(), type, fields: {...entry.initialFields(at), ...preset}}, index: null});
+        setEditor({draft: {key: nextKey(), type, fields: ownFields(type, {...entry.initialFields(atEnd), ...preset}, atEnd)}, index: null});
     };
     const commitDraft = (draft: ActionDraft) => {
         if (!editor) return;
@@ -531,11 +533,12 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
         return {composed: list[index], ctx: contextAfter(builtOf(list.slice(0, index)), ctx)};
     };
 
-    const editorCard = editor && !wizard && (
+    const place = editor && !wizard ? inList(editor.draft, editor.index ?? drafts.length) : null;
+    const editorCard = editor && place && (
         <ActionEditor
             key={editor.draft.key}
-            draft={editor.draft}
-            {...inList(editor.draft, editor.index ?? drafts.length)}
+            draft={{...editor.draft, fields: formFields(editor.draft.type, editor.draft.fields, place.ctx)}}
+            {...place}
             nested={nested}
             commitLabel={nested ? wording?.nestedCommit ?? 'Add to the list' : wording?.commit ?? 'Add to proposal'}
             wording={wording}
@@ -543,7 +546,7 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
             formatCoin={formatCoin}
             wallet={wallet}
             entries={entries}
-            onChange={(draft) => setEditor({...editor, draft})}
+            onChange={(draft) => setEditor({...editor, draft: {...draft, fields: ownFields(draft.type, draft.fields, place.ctx)}})}
             onCancel={() => setEditor(null)}
             onCommit={commit}
         />
@@ -573,7 +576,7 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
                                 index={i}
                                 draft={draft}
                                 composed={composed.find((c) => c.key === draft.key)}
-                                ctx={ctx}
+                                ctx={ctxAt(i)}
                                 nested={nested}
                                 formatCoin={formatCoin}
                                 text={text}
@@ -613,7 +616,7 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
             <Picker
                 open={picking}
                 onClose={() => setPicking(false)}
-                ctx={ctx}
+                ctx={atEnd}
                 entries={entries}
                 stale={staleNominations}
                 onPick={pick}

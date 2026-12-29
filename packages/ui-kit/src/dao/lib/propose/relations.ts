@@ -1,6 +1,6 @@
 import type {Dao, DaoCoin} from '../../../types/dao';
 import {ScanUnavailableError, type ScanGetter} from '../dao-scan';
-import {loadAdminTokens, loadTokenAuthorities, type AdminToken, type TokenAdminChain, type TokenAuthorities} from '../dao-tokens';
+import {loadAdminTokens, loadTokenAuthorities, type AdminToken, type TokenAdminChain, type TokenAuthorities, type TokenAuthority} from '../dao-tokens';
 import type {ElectorateOption, IncomingNomination, SubDao} from '../actions/types';
 import {isNominationStale, type NominationChain, type NominationDaoRef} from '../admin/nomination';
 
@@ -109,6 +109,16 @@ export async function loadNominations(deps: NominationDeps, dao: Pick<Dao, 'addr
     }));
 }
 
+const authoritiesOf = async ({tokens, authorities}: RelationDeps): Promise<TokenAuthority[] | null> =>
+    (tokens ? (authorities ? authorities.load() : loadTokenAuthorities(tokens)) : null);
+
+const tokensIn = async (deps: RelationDeps, authorities: TokenAuthority[] | null, dao: Pick<Dao, 'address'>, subDaos: SubDao[] | null): Promise<AdminToken[] | null> =>
+    (deps.tokens && authorities ? loadAdminTokens(deps.tokens, authorities, [dao.address, ...(subDaos ?? []).map((s) => s.dao.address)]) : null);
+
+/** The tokens of relations read before, read again; null when they cannot be. */
+export const reloadTokens = async (deps: RelationDeps, dao: Pick<Dao, 'address'>, subDaos: SubDao[] | null): Promise<AdminToken[] | null> =>
+    tokensIn(deps, await attempt(() => authoritiesOf(deps)), dao, subDaos);
+
 /**
  * What the composer knows about this DAO's relations, each part read on its own: one that fails is
  * `null` (unreadable, never "none"), and the actions that need it say so. The nominations are the only
@@ -116,19 +126,17 @@ export async function loadNominations(deps: NominationDeps, dao: Pick<Dao, 'addr
  * staleness (`isNominationStale`) before the composer offers to accept it.
  */
 export async function loadRelations(deps: RelationDeps, dao: Pick<Dao, 'address' | 'type'>, nominations?: NominationChain): Promise<Relations> {
-    const chain = deps.tokens;
     const [subDaos, incoming, authorities] = await Promise.all([
         attempt(() => loadSubDaos(deps.chain, dao)),
         attempt(() => loadNominations(deps, dao, nominations)),
-        chain ? attempt(() => (deps.authorities ? deps.authorities.load() : loadTokenAuthorities(chain))) : null,
+        attempt(() => authoritiesOf(deps)),
     ]);
-    const admins = [dao.address, ...(subDaos ?? []).map((s) => s.dao.address)];
     // the sources are for this DAO's electorate form; a stake sub-DAO carries its own
     const [sources, tokens] = await Promise.all([
         dao.type === 'DAO_TYPE_STAKE' ? attempt(() => deps.chain.getStakeOptions(dao.address)) : [],
-        chain && authorities ? loadAdminTokens(chain, authorities, admins) : null,
+        tokensIn(deps, authorities, dao, subDaos),
     ]);
-    return {subDaos, incoming, sources, ...(chain ? {tokens} : {})};
+    return {subDaos, incoming, sources, ...(deps.tokens ? {tokens} : {})};
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;

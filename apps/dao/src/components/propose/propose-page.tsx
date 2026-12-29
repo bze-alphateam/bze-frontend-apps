@@ -9,13 +9,14 @@ import {useChain} from '@interchain-kit/react';
 import {
     buildSubmitProposalMsg, getChainName, getDexApp, getTxEvents, getTxLanding, NotFoundCard, PageContainer, PageState, Shimmer, useBalances, useBZETx,
     useToast, useAsync, useProposalSubmit, loadDaoView, loadVotingPower, composeProposal, costRows, summarizeCost, dexSourceHref, describeAll, browserStorage,
-    forgetLegacyDraft, proposeBlock, proposerStatus, loadRelations, splitStaleNominations, acceptPrefilledToast, acceptShortcutDraft, composerLinkOf,
+    forgetLegacyDraft, proposeBlock, proposerStatus, splitStaleNominations, acceptPrefilledToast, acceptShortcutDraft, composerLinkOf,
     prefilledToast, shortcutDraft, shortcutInDraft, withoutComposerLink, type DaoVotingPowerResponse, type SignAndBroadcast, type DaoSearchClient,
     type NominationChain, type DaoView, type DaoViewDeps, type Part, type ActionDraft, type RelationDeps, type Relations, type ComposerLink, type Prefill,
     type Shortcut,
 } from '@bze/bze-ui-kit';
 import {useLandedToast} from '@/hooks/useLandedToast';
 import {useProposalRedirect} from '@/hooks/useProposalRedirect';
+import {useRelations} from '@/hooks/useRelations';
 import {liveDaoSearch, liveDaoViewDeps, liveNominationChain, liveRelationDeps} from '@/lib/dao-chain';
 import {daoTabHref} from '@/lib/dao-tabs';
 import {useCoinFormat} from '@/components/dao/page/use-coin-format';
@@ -253,7 +254,7 @@ export const ProposePage = ({id, deps = liveDaoViewDeps, relationDeps = liveRela
     const data = result.data;
     // what the actions need to know about the DAO's relations is read before the composer opens: an accept link is checked against it once
     const dao = data?.state === 'ok' ? data.view.dao : null;
-    const relations = useAsync(dao ? `${id}:${reload}:relations` : null, () => loadRelations(relationDeps, dao!, nominationChain));
+    const relations = useRelations(relationDeps, `${id}:${reload}`, dao, nominationChain);
     // the link is read from the URL until it has filled the form once, then forgotten: clearing the form keeps it clear.
     // It is read on render, not at mount: after a client-side navigation the new URL is only in place once that commits.
     const [linkUsed, setLinkUsed] = useState(false);
@@ -306,7 +307,7 @@ export const ProposePage = ({id, deps = liveDaoViewDeps, relationDeps = liveRela
                 )}
                 {data?.state === 'ok' && !relations.loading && (waitingForWallet
                     ? <div data-testid="shortcut-needs-wallet"><PageState kind="empty" title="Connect your wallet" description="Connect your wallet to open the proposal this link prepares for you." /></div>
-                    : <Composer deps={deps} view={data.view} relations={relations.data ?? {subDaos: null, incoming: null, sources: null}} wallet={address ?? null} sign={tx} link={link} onLinkUsed={onLinkUsed} />)}
+                    : <Composer deps={deps} view={data.view} relations={relations.relations} wallet={address ?? null} sign={tx} link={link} onLinkUsed={onLinkUsed} />)}
             </Flex>
         </PageContainer>
         </DaoSearchProvider>
