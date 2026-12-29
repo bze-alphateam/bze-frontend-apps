@@ -1,8 +1,8 @@
-import {dateTimeText} from '@bze/bze-ui-kit';
+import {DAO_RULE_NAMES, dateTimeText} from '@bze/bze-ui-kit';
 import type {ProposalModel, SettleAttempt} from './proposal-model';
 import {settleKind} from './proposal-actions';
 import {describeExecutionError} from './proposal-timeline';
-import type {TallyView} from './proposal-tally';
+import type {TallyBar, TallyView} from './proposal-tally';
 
 // The words of the proposal page that only it shows: its pill, the clock in its header, the dates as the
 // page writes them, and the card at the top of the page that says what can happen next.
@@ -107,6 +107,32 @@ export function headerClock(p: Pick<ProposalModel, 'status' | 'votingEnded' | 'v
 
 /** A member count as words: "1 member", "5 members". */
 export const membersCount = (n: string | number): string => `${n} ${String(n) === '1' ? 'member' : 'members'}`;
+
+/** A tally bar's name: the same two words in both groups, the group's caption tells them apart. */
+export function barLabel(bar: TallyBar): string {
+    switch (bar.id) {
+        case 'quorum':
+        case 'expedite-quorum':
+            return DAO_RULE_NAMES.turnout;
+        case 'threshold':
+        case 'expedite-yes':
+            return DAO_RULE_NAMES.yes;
+    }
+}
+
+/** What a tally bar needs: what it has to reach, and of what where that is not plain. */
+export function barNeed(bar: TallyBar, memberList: boolean, denominator: string): string {
+    const need = `${bar.comparison === 'at least' ? 'At least' : 'More than'} ${bar.required}`;
+    switch (bar.id) {
+        case 'threshold':
+            return `${need} of yes + no`;
+        case 'quorum':
+        case 'expedite-quorum':
+            return need;
+        case 'expedite-yes':
+            return memberList ? `${need}: ${bar.needed} of ${denominator}` : `${need} of all ${denominator}`;
+    }
+}
 
 /** The card at the top of the page: what happens next, or how it ended. */
 export interface StateCard {

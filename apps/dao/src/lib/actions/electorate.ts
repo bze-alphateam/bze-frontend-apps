@@ -101,7 +101,7 @@ const check = (fields: ActionFields, ctx: ActionContext): string | undefined => 
 export const electorateEntry: ActionEntry = {
     id: ELECTORATE_ID,
     label: 'Change who votes',
-    description: 'Pick the staking rewards and the Denom Reward whose stakers can vote.',
+    description: 'Pick the Simple rewards and the Compounded reward whose stakers can vote.',
     available: (dao) => dao.type === 'DAO_TYPE_STAKE',
     initialFields: (ctx) => electorateToFields(ctx.dao.electorate),
     validate: check,

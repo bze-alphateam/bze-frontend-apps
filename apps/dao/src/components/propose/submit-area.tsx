@@ -22,15 +22,15 @@ interface Props {
     /** What still keeps the proposal from being sent, in one sentence (the first problem of the form). */
     problem: string | undefined;
     state: SubmitState;
-    /** Deposit, Back to you and Cost (`costRows`). */
+    /** Deposit and Cost (`costRows`). */
     rows: CostRow[];
     /** What the wallet needs of each token, with its balance (`summarizeCost`). */
     requirements: Requirement[];
     /** Whether the wallet's balances are known (the "You hold" rows). */
     balancesKnown: boolean;
     formatCoin: (coin: DaoCoin) => string;
-    /** "n of N proposal slots are in use.", when the open proposals were read. */
-    slots: string | null;
+    /** The proposals in voting and the most the DAO may have, when they were read. */
+    slots: {open: number; max: number} | null;
     /** Where a wallet without stake goes to stake (a stakers' DAO), when known. */
     stakeHref: string | null;
     /** The ticker of the first staking source, named in the no-stake note, when known. */
@@ -46,16 +46,16 @@ const HashLink = ({hash}: {hash: string}) => (
     </chakra.a>
 );
 
-const Row = ({label, first, testId, children}: {label: string; first: boolean; testId?: string; children: ReactNode}) => (
-    <chakra.div display="grid" gridTemplateColumns={{base: '1fr auto', md: '110px 1fr'}} gap="16px" py={{base: '6px', md: '7px'}} borderTopWidth={first ? '0' : '1px'} borderColor="hg.divider" data-testid={testId}>
+const Row = ({label, first, testId, desktopOnly, children}: {label: string; first: boolean; testId?: string; desktopOnly?: boolean; children: ReactNode}) => (
+    <chakra.div display={desktopOnly ? {base: 'none', md: 'grid'} : 'grid'} gridTemplateColumns={{base: '1fr auto', md: '110px 1fr'}} gap="16px" py={{base: '6px', md: '7px'}} borderTopWidth={first ? '0' : '1px'} borderColor="hg.divider" data-testid={testId}>
         <chakra.dt fontSize="13px" color="fg.muted">{label}</chakra.dt>
         <chakra.dd m="0" fontSize="13px" lineHeight="1.5" color="fg" minW="0" overflowWrap="anywhere" textAlign={{base: 'end', md: 'start'}}>{children}</chakra.dd>
     </chakra.div>
 );
 
 /**
- * "Before you submit" (board F1's aside): who may propose, what it costs and what comes back, the wallet's
- * balance, the proposal slots and the send button; then where the last attempt stands.
+ * "Before you submit" (board F1's aside): why the wallet cannot propose (nothing when it can), the deposit, the
+ * cost, the wallet's balance, the open proposals and the send button; then where the last attempt stands.
  */
 export const SubmitArea = ({dao, wallet, status, ready, short, problem, state, rows, requirements, balancesKnown, formatCoin, slots, stakeHref, stakeTicker, onSubmit, onCheck, onAllowResubmit}: Props) => {
     const working = state.phase === 'working';
@@ -102,29 +102,25 @@ export const SubmitArea = ({dao, wallet, status, ready, short, problem, state, r
             data-testid="submit-panel"
         >
             <chakra.h2 id="submit-title" m="0" fontSize="17px" fontWeight="700">Before you submit</chakra.h2>
-            {/* board I5: a phone shows no eligibility note (the chain still checks before signing) */}
-            {status?.kind === 'allowed' && <chakra.div display={{base: 'none', md: 'block'}} data-testid="proposer-note-wrap"><Notice status="success"><span data-testid="proposer-note">{status.reason}</span></Notice></chakra.div>}
-            {status?.kind === 'maybe' && <chakra.div display={{base: 'none', md: 'block'}} data-testid="proposer-note-wrap"><NeutralNote testId="proposer-note">{status.reason}</NeutralNote></chakra.div>}
             {gate}
             <chakra.dl m="0" display="flex" flexDirection="column" data-testid="cost-list">
                 {rows.map((row, i) => (
-                    <Row key={row.label} label={row.label} first={i === 0} testId={{Deposit: 'cost-deposit', 'Back to you': 'cost-back', Cost: 'cost-cost'}[row.label]}>
-                        {/* board I5: the phone shows the short values */}
-                        <chakra.span display={{base: 'none', md: 'inline'}} data-testid="cost-full">{row.text}</chakra.span>
-                        <chakra.span display={{base: 'inline', md: 'none'}} data-testid="cost-short">{row.short}</chakra.span>
+                    <Row key={row.label} label={row.label} first={i === 0} testId={{Deposit: 'cost-deposit', Cost: 'cost-cost'}[row.label]}>
+                        <span data-testid="cost-value">{row.value}</span>
+                        {row.detail && <chakra.span display="block" fontSize="12px" color="fg.muted" data-testid="cost-detail">{row.detail}</chakra.span>}
                     </Row>
                 ))}
                 {held.map((r) => (
                     <Row key={r.denom} label="You hold" first={false} testId="cost-balance">
                         {formatCoin({denom: r.denom, amount: r.balance ?? '0'})}
-                        {r.short
-                            ? <chakra.span color="hg.danger.text">{` · not enough, you need ${formatCoin({denom: r.denom, amount: r.needed})}`}</chakra.span>
+                        {r.missing !== null
+                            ? <chakra.span color="hg.danger.text">{` · ${formatCoin({denom: r.denom, amount: r.missing})} missing`}</chakra.span>
                             : <chakra.span color="hg.success.text" aria-label="enough">{' ✓'}</chakra.span>}
                     </Row>
                 ))}
+                {/* board I5: a phone does not show it */}
+                {slots && <Row label="Open proposals" first={false} desktopOnly testId="proposal-slots">{`${slots.open.toLocaleString('en-US')} of ${slots.max.toLocaleString('en-US')}`}</Row>}
             </chakra.dl>
-            {rows.some((r) => r.text !== 'None') && <chakra.span display={{base: 'none', md: 'inline'}} fontSize="12px" lineHeight="1.5" color="hg.text.faint" data-testid="cost-note">Paid in their own token, never swapped. The network fee is paid on top.</chakra.span>}
-            {slots && <chakra.span display={{base: 'none', md: 'inline'}} fontSize="12px" lineHeight="1.5" color="hg.text.faint" data-testid="proposal-slots">{slots}</chakra.span>}
             {!gate && (
                 <Flex direction="column" gap="8px">
                     <Button
@@ -143,9 +139,7 @@ export const SubmitArea = ({dao, wallet, status, ready, short, problem, state, r
                     </Button>
                     {!ready && problem && <chakra.p m="0" fontSize="13px" color="fg.muted" data-testid="submit-problem">{problem}</chakra.p>}
                     {ready && short && <chakra.p m="0" fontSize="13px" color="hg.danger.text">Your balance does not cover the cost and the deposit.</chakra.p>}
-                    <chakra.p m="0" fontSize="12px" color="hg.text.faint">
-                        Before anything is signed, the chain checks the proposal: if it would be refused, you see why and nothing is sent. {LEDGER_NOTE}
-                    </chakra.p>
+                    <chakra.p m="0" fontSize="12px" color="hg.text.faint" data-testid="ledger-note">{LEDGER_NOTE}</chakra.p>
                 </Flex>
             )}
 

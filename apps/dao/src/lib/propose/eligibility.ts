@@ -1,19 +1,19 @@
-import {plural, type Dao, type DaoParams, type DaoVotingPowerResponse} from '@bze/bze-ui-kit';
+import type {Dao, DaoParams, DaoVotingPowerResponse} from '@bze/bze-ui-kit';
 import BigNumber from 'bignumber.js';
 import type {Part} from '../dao-view-loader';
 import type {StakeSource} from '../dao-voters';
 
 export type ProposerStatus =
     /** The wallet may propose: a member, or the DAO is open to anyone. */
-    | {kind: 'allowed'; reason: string}
+    | {kind: 'allowed'}
     /** A stake DAO's wallet with stake now: whether it counts (joined before this block) is the chain's to decide. */
-    | {kind: 'maybe'; reason: string}
+    | {kind: 'maybe'}
     /** The power could not be read: the chain decides at the simulation. */
     | {kind: 'unknown'}
     /** The wallet is not a voter and the DAO is not open: how to become one is explained instead of a submit button. */
-    | {kind: 'not-a-voter'; cause: NotAVoterCause; message: string}
+    | {kind: 'not-a-voter'; cause: NotAVoterCause}
     /** Nobody can propose right now (chain errors 1119 and 1120). */
-    | {kind: 'blocked'; cause: BlockedCause; message: string};
+    | {kind: 'blocked'; cause: BlockedCause};
 
 /** Why a wallet is not a voter: not on a member list, or no stake in a stakers' DAO. */
 export type NotAVoterCause = 'not-member' | 'no-stake';
@@ -31,10 +31,6 @@ export interface EligibilityInput {
     /** The stake of a stake DAO's sources; failed when it could not be read. */
     sources: Part<StakeSource[]>;
 }
-
-/** F4 "No stake": with the ticker of the first staking source when it is known. */
-export const noStakeText = (ticker: string | null): string =>
-    `Proposals here are for stakers. Stake ${ticker ? `${ticker} ` : ''}in one of its rewards on the DEX; you can propose from the next block on.`;
 
 const positive = (amount: string | undefined): boolean => !!amount && /[1-9]/.test(amount);
 
@@ -55,26 +51,26 @@ export function proposerStatus(input: EligibilityInput): ProposerStatus {
     const {dao, params, wallet, power, openCount, sources} = input;
 
     if (dao.type === 'DAO_TYPE_STATIC_LIST' ? dao.members.length === 0 : !dao.electorate || (sources.ok && !voterStake(sources.value).gt(0))) {
-        return {kind: 'blocked', cause: 'no-voters', message: "This DAO has nobody who can vote yet, so it can't take proposals. Its admin has to set up its voters first."};
+        return {kind: 'blocked', cause: 'no-voters'};
     }
 
     const max = Number(params.max_open_proposals);
     if (openCount !== null && openCount >= max) {
-        return {kind: 'blocked', cause: 'full', message: `${openCount} of ${max} proposal slots ${plural(openCount, 'is', 'are')} in use. Wait for one to be settled.`};
+        return {kind: 'blocked', cause: 'full'};
     }
 
-    if (dao.config.open_submission) return {kind: 'allowed', reason: 'You can propose: anyone can submit proposals to this DAO.'};
+    if (dao.config.open_submission) return {kind: 'allowed'};
 
     if (dao.type === 'DAO_TYPE_STATIC_LIST') {
         return dao.members.some((m) => m.toLowerCase() === wallet.toLowerCase())
-            ? {kind: 'allowed', reason: "You can propose: you're a member of this DAO."}
-            : {kind: 'not-a-voter', cause: 'not-member', message: 'Proposals here are for members. Ask a member to propose adding you.'};
+            ? {kind: 'allowed'}
+            : {kind: 'not-a-voter', cause: 'not-member'};
     }
 
     if (!power.ok || power.value === null) return {kind: 'unknown'};
     return positive(power.value.current)
-        ? {kind: 'maybe', reason: 'You have stake in this DAO. It counts only if you joined before the block your proposal lands in; the chain checks that before anything is signed.'}
-        : {kind: 'not-a-voter', cause: 'no-stake', message: noStakeText(null)};
+        ? {kind: 'maybe'}
+        : {kind: 'not-a-voter', cause: 'no-stake'};
 }
 
 /** A certain block on proposing: what the New proposal button and the composer's top say instead. */
@@ -82,7 +78,7 @@ export interface ProposeBlock {
     cause: NotAVoterCause | BlockedCause;
     /** The short reason, e.g. "Only members can propose". */
     title: string;
-    /** What it means for this wallet: the status's own message (no stake: `noStakeText`). */
+    /** What to do about it, in one short sentence. */
     message: string;
 }
 
@@ -93,12 +89,21 @@ const BLOCK_TITLE: Record<NotAVoterCause | BlockedCause, string> = {
     full: 'Every proposal slot is in use',
 };
 
+/** With the ticker of the first staking source when it is known. */
+function blockAdvice(cause: ProposeBlock['cause'], stakeTicker: string | null): string {
+    switch (cause) {
+        case 'not-member': return 'Ask a member to propose adding you.';
+        case 'no-stake': return `Stake ${stakeTicker ? `${stakeTicker} ` : ''}in one of its rewards on the DEX, then propose from the next block on.`;
+        case 'no-voters': return 'Its admin has to set up its voters first.';
+        case 'full': return 'Wait for one to be settled.';
+    }
+}
+
 /**
  * The block a status is certain of (not a member, no stake in a closed DAO, no voters, slots full), or null when
  * the wallet may propose, might (some stake: the chain decides) or the status is not known yet.
  */
 export function proposeBlock(status: ProposerStatus | null, stakeTicker: string | null = null): ProposeBlock | null {
     if (status?.kind !== 'not-a-voter' && status?.kind !== 'blocked') return null;
-    const message = status.kind === 'not-a-voter' && status.cause === 'no-stake' ? noStakeText(stakeTicker) : status.message;
-    return {cause: status.cause, title: BLOCK_TITLE[status.cause], message};
+    return {cause: status.cause, title: BLOCK_TITLE[status.cause], message: blockAdvice(status.cause, stakeTicker)};
 }

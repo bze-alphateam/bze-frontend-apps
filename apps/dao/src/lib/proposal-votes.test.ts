@@ -37,9 +37,10 @@ describe("votesCount", () => {
 });
 
 describe("sourceLabel", () => {
-    it("names staking rewards by number and Denom Rewards by their staking denom", () => {
-        expect(sourceLabel("sr/000000000017")).toBe("Staking reward 17");
-        expect(sourceLabel("dr/uhoney")).toBe("Denom Reward of uhoney");
+    it("names the sources as the DAO page does, a Denom Reward never by its raw denom", () => {
+        expect(sourceLabel("sr/000000000017")).toBe("Simple reward #17");
+        expect(sourceLabel("dr/uhoney")).toBe("Compounded reward");
+        expect(sourceLabel("dr/factory/bze1x/uhoney")).toBe("Compounded reward");
         expect(sourceLabel("other")).toBe("other");
     });
 });

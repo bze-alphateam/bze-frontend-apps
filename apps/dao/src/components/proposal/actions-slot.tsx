@@ -3,17 +3,19 @@
 import {useState} from 'react';
 import {
     buildCancelDaoProposalMsg, buildCleanupDaoProposalMsg, buildDaoVoteMsg, buildSettleDaoProposalMsg,
-    getChainNativeAssetDenom, getTxLanding, useBalance, useSDKTx, useTxFeeDenom,
+    getChainNativeAssetDenom, getTxLanding, useBalance, useSDKTx, useToast, useTxFeeDenom,
     type TxLanding,
 } from '@bze/bze-ui-kit';
 import type {EncodeObject} from '@bze/bzejs/types';
 import {useActionFlow, type ActionFlow, type ActionKind, type FlowState} from '@/hooks/useActionFlow';
 import type {AsyncValue} from '@/hooks/useAsync';
+import {useLandedToast} from '@/hooks/useLandedToast';
 import {sendDaoTx} from '@/lib/dao-tx';
 import {blockedReason, gasState, proposalActions, type GasState, type MyVoteState, type ProposalActionsView, type VoteChoice} from '@/lib/proposal-actions';
 import type {MyVote, ProposalDeps, ProposalPageData} from '@/lib/proposal-loader';
 import type {ProposalModel} from '@/lib/proposal-model';
 import {statusLabel} from '@/lib/proposal-status';
+import {plainSuccess} from '@/lib/tx-result';
 
 /** The dialog that is open: the vote (with the option picked on the page), vote and settle, settle / retry / mark expired, cancel, clean up. */
 export type ProposalDialog =
@@ -58,7 +60,7 @@ export interface ProposalActions {
     progress: string;
     dialog: ProposalDialog | null;
     /**
-     * The open dialog's title and subtitle, worked out when it opened and kept until it closes (the result panel
+     * The open dialog's title and subtitle, worked out when it opened and kept until it closes (the transaction panel
      * must not rename it). "Only vote yes" in the vote-and-settle dialog turns it into the vote's title.
      */
     head: DialogHead | null;
@@ -82,7 +84,7 @@ export interface ProposalActionsInput {
     mine: AsyncValue<MyVote>;
     /** Re-reads the proposal in place after a transaction. */
     refresh: () => Promise<'ok' | 'gone' | 'failed'>;
-    /** What the proposal shows now (status and tally), read fresh after a re-read. */
+    /** What the proposal shows now (its status), read fresh after a re-read. */
     fingerprint: () => string;
     /** Where a broadcast transaction stands on the node (ui-kit's `getTxLanding` by default). */
     lookupTx?: (hash: string) => Promise<TxLanding>;
@@ -107,19 +109,28 @@ const myVoteState = (wallet: string | null, mine: AsyncValue<MyVote>): MyVoteSta
 export function useProposalActions({deps, data, wallet, nowMs, mine, refresh, fingerprint, lookupTx = getTxLanding, retryOff, onVoteOpen}: ProposalActionsInput): ProposalActions {
     const {model} = data;
     const {tx, progressTrack} = useSDKTx();
+    const {toast} = useToast();
+    const landedToast = useLandedToast();
     // The denom the fee is really paid in: a saved fee token that can't pay fees right now leaves it at BZE.
     const fee = useTxFeeDenom();
     const native = useBalance(getChainNativeAssetDenom());
     const feeToken = useBalance(fee.denom);
     const flow = useActionFlow({
-        // the dialog's own panel tells the result and links the transaction: no success toast next to it
-        send: (msgs) => sendDaoTx(tx, msgs, undefined, {successToast: false}),
+        send: (msgs) => sendDaoTx(tx, msgs),
         refresh,
         fingerprint,
         lookupTx,
         isGone: async () => (await deps.chain.getProposal(model.id)) === null,
+        onLanded: landedToast,
+        // each batch had its own toast; the page reloads into the archived view, which does not say what they add up to
+        onCleaned: (batches, processed) => {
+            if (batches > 1) toast.success('Clean-up finished', `${batches} batches${processed ? `, ${processed} ballots deleted` : ''}`);
+        },
     });
     const [dialog, setDialog] = useState<{open: ProposalDialog; at: FlowState; head: DialogHead} | null>(null);
+    // its transaction did what it was sent for: close the dialog (adjusted while rendering, so no empty dialog is ever drawn)
+    // by identity: the flow makes a new state object per step, so the same object means nothing was sent from this dialog
+    if (dialog && dialog.at !== flow.state && plainSuccess(flow.state, model.status)) setDialog(null);
 
     const gas = gasState({loading: fee.isLoading || native.isLoading || feeToken.isLoading, nativeEmpty: native.balance.amount.isZero(), feeTokenEmpty: feeToken.balance.amount.isZero()});
     const params = data.params.ok ? data.params.value : null;

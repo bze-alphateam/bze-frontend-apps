@@ -59,10 +59,14 @@ import {
  *
  * Abort on simulation error: a refused DAO tx must never be signed with the
  * fixed fallback fee, it would only burn the fee.
+ *
+ * No "Failed" toast for a transaction that was broadcast and whose fate is not
+ * known: it may still land, and every DAO screen shows it as not confirmed yet.
  */
 export const daoTxOptions = {
     useDirectSign: true,
     abortOnSimulationError: true,
+    unconfirmedToast: false,
 } as const;
 
 const TYPE: Record<DaoType, DaoTypeProto> = {

@@ -19,6 +19,8 @@ export interface AdminFlowDeps {
     fingerprint: () => string;
     /** Looks a transaction up on the node by its hash. */
     lookupTx: (hash: string) => Promise<TxLanding>;
+    /** "Check again" found an unconfirmed transaction on chain (null when its hash is not known): the signing client never told it landed. */
+    onLanded: (hash: string | null) => void;
 }
 
 export interface AdminFlow {
@@ -34,7 +36,7 @@ export interface AdminFlow {
  * signs nothing, and a transaction that may still land locks every operation, also across a reload (its hash is
  * kept in storage per DAO and wallet, and "Check again" asks the node before anything can be sent again).
  */
-export function useAdminFlow({sign, daoId, wallet, storage, refresh, fingerprint, lookupTx}: AdminFlowDeps): AdminFlow {
+export function useAdminFlow({sign, daoId, wallet, storage, refresh, fingerprint, lookupTx, onLanded}: AdminFlowDeps): AdminFlow {
     const kind = useRef<ActionKind>('admin-execute');
     // the hash this tab's own flow is waiting on (its own record in storage is not a foreign lock)
     const ownHash = useRef<string | null>(null);
@@ -53,6 +55,7 @@ export function useAdminFlow({sign, daoId, wallet, storage, refresh, fingerprint
         refresh,
         fingerprint,
         lookupTx,
+        onLanded,
         isGone: async () => false,
     }, initial);
 

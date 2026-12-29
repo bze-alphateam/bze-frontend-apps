@@ -14,7 +14,7 @@ export const dexSourceHref = (dexHref: string, source: StakeSource): string =>
     `${dexHref.replace(/\/$/, '')}/staking/details?id=${encodeURIComponent(sourceRowId(source))}`;
 
 /** A source as the board names it: a staking reward is a "Simple reward #n", a Denom Reward the "Compounded reward". */
-export const sourceName = (source: StakeSource): string =>
+export const sourceName = (source: {kind: 'sr'; id: string} | {kind: 'dr'}): string =>
     source.kind === 'sr' ? `Simple reward #${Number(source.id) || source.id}` : 'Compounded reward';
 
 /** The line under a source's name: its token and its unstaking lock ("HONEY · 7-day unstaking lock"). */

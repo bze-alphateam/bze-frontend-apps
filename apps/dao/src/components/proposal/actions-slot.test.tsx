@@ -3,9 +3,10 @@ import {render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
-import type {DaoBallot, DaoParams} from "@bze/bze-ui-kit";
+import {getExplorerTxURL, type DaoBallot, type DaoParams} from "@bze/bze-ui-kit";
 
 const txMock = vi.hoisted(() => vi.fn());
+const toastMock = vi.hoisted(() => ({clickableSuccess: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn(), loading: vi.fn(), dismiss: vi.fn()}));
 const balance = vi.hoisted(() => ({amount: undefined as unknown, loading: false, byDenom: {} as Record<string, unknown>}));
 // the saved fee token (Settings) and the one transactions really pay in (useTxFeeDenom)
 const fee = vi.hoisted(() => ({saved: "ubze", paid: "ubze"}));
@@ -13,6 +14,7 @@ const fee = vi.hoisted(() => ({saved: "ubze", paid: "ubze"}));
 vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
     useSDKTx: () => ({tx: txMock, progressTrack: ""}),
+    useToast: () => ({toast: toastMock}),
     useSettings: () => ({feeDenom: fee.saved}),
     useTxFeeDenom: () => ({denom: fee.paid, nativeDenom: "ubze", isNative: fee.paid === "ubze", isLoading: false}),
     useBalance: (denom: string) => ({balance: {denom, amount: balance.byDenom[denom] ?? balance.amount}, isLoading: balance.loading, hasAmount: () => true}),
@@ -22,6 +24,7 @@ import {useProposalActions, type ProposalActionsInput} from "./actions-slot";
 import {ProposalDialogs} from "./dialogs";
 import {StateArea} from "./state-card";
 import {YourVoteCard} from "./your-vote";
+import {proposalFingerprint} from "@/lib/proposal-actions";
 import {modelFromChain} from "@/lib/proposal-model";
 import type {MyVote, ProposalDeps, ProposalPageData} from "@/lib/proposal-loader";
 import type {TreasuryWarnings} from "@/lib/treasury-check";
@@ -31,8 +34,8 @@ const ME = "bze1me";
 const PARAMS = {min_expedite_delay: "86400s", cleanup_batch_size: "100"} as DaoParams;
 const ballot = (option: DaoBallot["option"]): DaoBallot => ({proposal_id: "7", voter: ME, option, weight: "1", shares: []});
 
-const dataOf = (over: Parameters<typeof modelFromChain>[0]): ProposalPageData => ({
-    model: modelFromChain(over, null, "Club", "DAO_TYPE_STATIC_LIST"),
+const dataOf = (over: Parameters<typeof modelFromChain>[0], daoType = "DAO_TYPE_STATIC_LIST"): ProposalPageData => ({
+    model: modelFromChain(over, null, "Club", daoType),
     dao: {ok: true, value: null}, params: {ok: true, value: PARAMS}, scanDetail: null, scanFailed: false, weightDenom: null,
 });
 
@@ -55,7 +58,7 @@ function Harness({input, onConnect, effects, warnings}: {input: ProposalActionsI
     );
 }
 
-function renderActions(data: ProposalPageData, over: {wallet?: string | null; ballot?: DaoBallot | null; weight?: string | null; current?: string | null; refresh?: () => Promise<"ok" | "gone" | "failed">; getProposal?: () => Promise<unknown>; effects?: string[]; warnings?: TreasuryWarnings; notCounted?: MyVote["notCounted"]} = {}) {
+function renderActions(data: ProposalPageData, over: {wallet?: string | null; ballot?: DaoBallot | null; weight?: string | null; current?: string | null; refresh?: () => Promise<"ok" | "gone" | "failed">; getProposal?: () => Promise<unknown>; lookupTx?: ProposalActionsInput["lookupTx"]; fingerprint?: () => string; effects?: string[]; warnings?: TreasuryWarnings; notCounted?: MyVote["notCounted"]} = {}) {
     const refresh = over.refresh ?? vi.fn(async () => "ok" as const);
     const onConnect = vi.fn();
     const deps = {chain: {getProposal: over.getProposal ?? (async () => RESPONSE)}} as unknown as ProposalDeps;
@@ -66,8 +69,8 @@ function renderActions(data: ProposalPageData, over: {wallet?: string | null; ba
         nowMs: Date.parse("2026-11-26T12:00:00Z"),
         mine: {data: {ballot: over.ballot ?? null, eligibleWeight: over.weight === undefined ? "1" : over.weight, currentWeight: over.current === undefined ? "1" : over.current, notCounted: over.notCounted ?? []}, error: undefined, loading: false},
         refresh,
-        fingerprint: () => "VOTING",
-        lookupTx: async () => "notfound",
+        fingerprint: over.fingerprint ?? (() => "VOTING"),
+        lookupTx: over.lookupTx ?? (async () => "notfound"),
     };
     render(
         <ChakraProvider value={defaultSystem}>
@@ -79,6 +82,7 @@ function renderActions(data: ProposalPageData, over: {wallet?: string | null; ba
 
 beforeEach(() => {
     txMock.mockReset();
+    Object.values(toastMock).forEach((fn) => fn.mockReset());
     balance.amount = new BigNumber(1000);
     balance.loading = false;
     balance.byDenom = {};
@@ -103,11 +107,97 @@ describe("the proposal's actions", () => {
         expect(msgs[0].typeUrl).toBe("/bze.dao.MsgVote");
         expect(options).toMatchObject({useDirectSign: true, abortOnSimulationError: true});
         expect(options).not.toHaveProperty("toasts", false);
-        // the transaction panel takes the dialog's place
-        await waitFor(() => expect(screen.getByTestId("action-sent")).toHaveTextContent("Your vote is recorded."));
-        expect(screen.queryByTestId("vote-confirm")).not.toBeInTheDocument();
+        // ui-kit's own success toast confirms it
+        expect(options).not.toHaveProperty("successToast");
+        // the dialog closes and no card is left on the page
+        await waitFor(() => expect(screen.queryByTestId("dialog-vote")).not.toBeInTheDocument());
         expect(refresh).toHaveBeenCalledTimes(1);
-        expect(screen.getByTestId("tx-hash")).toHaveTextContent("H1");
+        expect(screen.queryByTestId("action-sent")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("tx-hash")).not.toBeInTheDocument();
+        // the actions are open again: the next vote starts from its form
+        await userEvent.click(screen.getByTestId("vote-option-yes"));
+        expect(screen.getByTestId("vote-confirm")).toBeEnabled();
+    });
+
+    it("a vote whose re-read failed keeps a note, in the dialog and then on the page, until the proposal was read", async () => {
+        txMock.mockImplementation(async (_msgs, o) => { o.onBroadcast("H1"); o.onSuccess({height: 5, txhash: "H1", code: 0}); return true; });
+        const answers = ["failed", "ok"] as const;
+        let reads = 0;
+        renderActions(voting, {refresh: async () => answers[reads++]});
+        await userEvent.click(screen.getByTestId("vote-option-no"));
+        await userEvent.click(screen.getByTestId("vote-confirm"));
+        await waitFor(() => expect(within(screen.getByTestId("dialog-vote")).getByTestId("action-sent")).toHaveTextContent("could not be read again"));
+        await userEvent.click(screen.getByRole("button", {name: "Close"}));
+        await waitFor(() => expect(screen.queryByTestId("dialog-vote")).not.toBeInTheDocument());
+        expect(within(screen.getByTestId("state-area")).getByTestId("action-sent")).toBeInTheDocument();
+        await userEvent.click(screen.getByTestId("action-recheck"));
+        await waitFor(() => expect(screen.queryByTestId("action-sent")).not.toBeInTheDocument());
+    });
+
+    it("a vote that timed out and is then found on chain: the dialog closes and the success toast shows with its link", async () => {
+        txMock.mockImplementation(async (_msgs, o) => { o.onBroadcast("H9"); o.onFailure("slow", {stage: "timeout", txHash: "H9"}); return false; });
+        renderActions(voting, {lookupTx: async () => "landed"});
+        await userEvent.click(screen.getByTestId("vote-option-no"));
+        await userEvent.click(screen.getByTestId("vote-confirm"));
+        await waitFor(() => expect(screen.getByTestId("action-unconfirmed")).toHaveTextContent("Taking longer than usual"));
+        expect(toastMock.clickableSuccess).not.toHaveBeenCalled();
+        await userEvent.click(screen.getByTestId("action-recheck"));
+        await waitFor(() => expect(screen.queryByTestId("dialog-vote")).not.toBeInTheDocument());
+        expect(screen.queryByTestId("action-sent")).not.toBeInTheDocument();
+        expect(toastMock.clickableSuccess).toHaveBeenCalledTimes(1);
+        expect(toastMock.clickableSuccess).toHaveBeenCalledWith("Transaction Successful", expect.any(Function), "View on Explorer");
+        // the signing client is asked not to call the timeout a failure, so no "Failed" comes before the success
+        expect(txMock.mock.calls[0][1]).toMatchObject({unconfirmedToast: false});
+        const open = vi.spyOn(window, "open").mockImplementation(() => null);
+        toastMock.clickableSuccess.mock.calls[0][1]();
+        expect(open).toHaveBeenCalledWith(getExplorerTxURL("H9"), "_blank", expect.any(String));
+        open.mockRestore();
+    });
+
+    describe("a settle that timed out, checked again after someone else's ballot moved the tally", () => {
+        const settleThenCheck = async (landing: "landed" | "notfound", hash: string | undefined, statusAfter: typeof PROPOSAL.status = "VOTING") => {
+            // the page's proposal, as the chain answers before and after the check
+            const read = (status: typeof PROPOSAL.status, yes: string) => dataOf({...RESPONSE, voting_ended: true, proposal: {...PROPOSAL, status, yes}}).model;
+            let page = read("VOTING", "1");
+            txMock.mockImplementation(async (_msgs, o) => { if (hash) o.onBroadcast(hash); o.onFailure("slow", {stage: "timeout", txHash: hash}); return false; });
+            renderActions(ended, {
+                lookupTx: async () => landing,
+                fingerprint: () => proposalFingerprint(page),
+                refresh: async () => { page = read(statusAfter, "2"); return "ok"; },
+            });
+            await userEvent.click(screen.getByTestId("settle-button"));
+            await userEvent.click(screen.getByTestId("settle-confirm"));
+            await waitFor(() => expect(screen.getByTestId("action-unconfirmed")).toBeInTheDocument());
+            await userEvent.click(screen.getByTestId("action-recheck"));
+        };
+
+        it("the node does not know it: no success is told, the dialog says the proposal was read again", async () => {
+            await settleThenCheck("notfound", "H9");
+            await waitFor(() => expect(screen.getByTestId("action-rechecked")).toBeInTheDocument());
+            expect(toastMock.clickableSuccess).not.toHaveBeenCalled();
+            expect(toastMock.success).not.toHaveBeenCalled();
+        });
+
+        it("the node has it: one success toast", async () => {
+            await settleThenCheck("landed", "H9");
+            await waitFor(() => expect(screen.queryByTestId("dialog-settle")).not.toBeInTheDocument());
+            expect(toastMock.clickableSuccess).toHaveBeenCalledTimes(1);
+            expect(toastMock.success).not.toHaveBeenCalled();
+        });
+
+        it("no hash, the status changed: a plain success toast, with no Explorer action", async () => {
+            await settleThenCheck("notfound", undefined, "EXECUTED");
+            await waitFor(() => expect(screen.queryByTestId("dialog-settle")).not.toBeInTheDocument());
+            expect(toastMock.success).toHaveBeenCalledTimes(1);
+            expect(toastMock.success).toHaveBeenCalledWith("Transaction Successful");
+            expect(toastMock.clickableSuccess).not.toHaveBeenCalled();
+        });
+
+        it("no hash, only the tally changed: not sent", async () => {
+            await settleThenCheck("notfound", undefined);
+            await waitFor(() => expect(screen.getByTestId("action-rechecked")).toBeInTheDocument());
+            expect(toastMock.success).not.toHaveBeenCalled();
+        });
     });
 
     it("phone width (I3): one 'Counts for' line and one Vote button that opens the sheet; the desktop options are the md-and-up part", async () => {
@@ -130,12 +220,26 @@ describe("the proposal's actions", () => {
         });
         const rows = screen.getByTestId("my-ballot");
         expect(rows.textContent?.match(/0 \(joined after it started\)/g)).toHaveLength(1);
-        expect(rows).toHaveTextContent("Staking reward 180 (joined after it started)");
-        expect(rows).not.toHaveTextContent("Staking reward 170 (joined after it started)");
+        expect(rows).toHaveTextContent("Simple reward #180 (joined after it started)");
+        expect(rows).not.toHaveTextContent("Simple reward #170 (joined after it started)");
         expect(screen.getAllByTestId("not-counted").map((n) => n.textContent)).toEqual([
-            "Your 2 votes in Staking reward 17 doesn't count here: it was added after this proposal started.",
-            "Your 3 votes in Staking reward 18 doesn't count here: it was added after this proposal started.",
+            "Your 2 votes in Simple reward #17 doesn't count here: it was added after this proposal started.",
+            "Your 3 votes in Simple reward #18 doesn't count here: it was added after this proposal started.",
         ]);
+    });
+
+    it("names a Denom Reward source without its raw denom, in the ballot rows and in the not-counted lines", () => {
+        const denom = "factory/bze1n60y35rwk0zh03vxvwfzvxe0lxmhx6ek6r5nx5/ualpha";
+        renderActions(voting, {
+            ballot: {...ballot("YES"), weight: "5", shares: [{source: `dr/${denom}`, amount: "5"}]},
+            notCounted: [{source: `dr/${denom}`, amount: "2"}],
+        });
+        const row = screen.getByTestId("my-ballot-share");
+        expect(row).toHaveTextContent(/^Compounded reward5 votes$/);
+        // the board's grid: the label takes the free space, the amount keeps its own width
+        expect(getComputedStyle(row).gridTemplateColumns).toBe("minmax(0, 1fr) auto");
+        expect(screen.getByTestId("not-counted")).toHaveTextContent("Your 2 votes in the Compounded reward doesn't count here: it was added after this proposal started.");
+        expect(screen.getByTestId("your-vote")).not.toHaveTextContent("factory/");
     });
 
     it("a revote: the ballot on the card, Change vote, the current option disabled in the dialog and the replacement said", async () => {
@@ -181,6 +285,17 @@ describe("the proposal's actions", () => {
         expect(screen.getByTestId("vote-and-settle-note")).toHaveTextContent("One transaction does both: your vote (YES, counted at 11 votes), then the settle. The proposal passes and its action runs: bze1r9…n4ex becomes a member.");
         await userEvent.click(screen.getByTestId("vote-and-settle-confirm"));
         expect(txMock.mock.calls[0][0].map((m: {typeUrl: string}) => m.typeUrl)).toEqual(["/bze.dao.MsgVote", "/bze.dao.MsgSettleProposal"]);
+    });
+
+    it.each([
+        ["a member list", "DAO_TYPE_STATIC_LIST", "More than 70%: 701 of 1000 members"],
+        ["a stake DAO", "DAO_TYPE_STAKE", "More than 70% of all 1000 votes"],
+    ])("vote and settle names the bars and their needs as the Tally card does, %s", async (_name, daoType, yesNeed) => {
+        renderActions(dataOf({...RESPONSE, proposal: {...PROPOSAL, expedited: true, yes: "690", no: "0", abstain: "0"}}, daoType), {weight: "11"});
+        await userEvent.click(screen.getByTestId("vote-and-settle-button"));
+        const dialog = screen.getByTestId("vote-and-settle-dialog");
+        expect(Array.from(dialog.querySelectorAll("dt")).map((e) => e.textContent)).toEqual(["Yes", "Turnout"]);
+        expect(Array.from(dialog.querySelectorAll("dd")).map((e) => e.textContent)).toEqual([`70.1% · ${yesNeed} ✓`, "70.1% · At least 60% ✓"]);
     });
 
     it("settles a proposal whose voting ended from the state card, saying the outcome first", async () => {
@@ -360,9 +475,43 @@ describe("the proposal's actions", () => {
         expect(screen.getByTestId("dialog-cleanup")).toHaveTextContent("Finished · rejected");
         expect(screen.getByTestId("dialog-cleanup")).not.toHaveTextContent("REJECTED");
         await userEvent.click(screen.getByTestId("cleanup-confirm"));
-        await waitFor(() => expect(screen.getByTestId("action-sent")).toHaveTextContent("Cleaned up in 2 batches."));
+        await waitFor(() => expect(screen.queryByTestId("dialog-cleanup")).not.toBeInTheDocument());
+        expect(screen.queryByTestId("action-sent")).not.toBeInTheDocument();
         expect(txMock).toHaveBeenCalledTimes(2);
+        // the last word is a toast: the page itself reloads into the archived view
+        expect(toastMock.success).toHaveBeenCalledTimes(1);
+        expect(toastMock.success).toHaveBeenCalledWith("Clean-up finished", "2 batches");
         expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it("a clean-up says how many ballots its batches deleted; one batch needs no word beyond its own toast", async () => {
+        const batch = (completed: boolean, processed: number) => ({height: 5, txhash: "HC", code: 0, events: [{type: "bze.dao.EventProposalCleaned", attributes: [{key: "completed", value: String(completed)}, {key: "processed", value: `"${processed}"`}]}]});
+        const batches = [batch(false, 100), batch(true, 30), batch(true, 12)];
+        txMock.mockImplementation(async (_msgs, o) => { o.onSuccess(batches.shift()); return true; });
+        renderActions(finished);
+        await userEvent.click(screen.getByTestId("cleanup-button"));
+        await userEvent.click(screen.getByTestId("cleanup-confirm"));
+        await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith("Clean-up finished", "2 batches, 130 ballots deleted"));
+        await waitFor(() => expect(screen.queryByTestId("dialog-cleanup")).not.toBeInTheDocument());
+
+        await userEvent.click(screen.getByTestId("cleanup-button"));
+        await userEvent.click(screen.getByTestId("cleanup-confirm"));
+        await waitFor(() => expect(screen.queryByTestId("dialog-cleanup")).not.toBeInTheDocument());
+        expect(txMock).toHaveBeenCalledTimes(3);
+        expect(toastMock.success).toHaveBeenCalledTimes(1);
+    });
+
+    it("a clean-up batch that timed out and landed with more to delete: its own success toast only, and Clean up stays", async () => {
+        txMock.mockImplementation(async (_msgs, o) => { o.onBroadcast("HC"); o.onFailure("slow", {stage: "timeout", txHash: "HC"}); return false; });
+        renderActions(finished, {lookupTx: async () => "landed"});
+        await userEvent.click(screen.getByTestId("cleanup-button"));
+        await userEvent.click(screen.getByTestId("cleanup-confirm"));
+        await waitFor(() => expect(screen.getByTestId("action-unconfirmed")).toBeInTheDocument());
+        await userEvent.click(screen.getByTestId("action-recheck"));
+        await waitFor(() => expect(screen.queryByTestId("dialog-cleanup")).not.toBeInTheDocument());
+        expect(toastMock.clickableSuccess).toHaveBeenCalledTimes(1);
+        expect(toastMock.success).not.toHaveBeenCalled();
+        expect(screen.getByTestId("cleanup-button")).toBeEnabled();
     });
 
     it("without a wallet a finished proposal shows no clean-up line at all", () => {
@@ -380,7 +529,7 @@ describe("the proposal's actions", () => {
         expect(screen.getByTestId("finished-note")).not.toHaveTextContent("Clean-up is not available");
     });
 
-    it("a finished proposal offers no vote or settle; while voting the card says a Ledger cannot sign", () => {
+    it("a finished proposal offers no vote or settle; while voting the card says Ledger isn't supported", () => {
         renderActions(finished);
         expect(screen.queryByTestId("vote-option-yes")).not.toBeInTheDocument();
         expect(screen.queryByTestId("settle-button")).not.toBeInTheDocument();
@@ -388,6 +537,6 @@ describe("the proposal's actions", () => {
         expect(screen.getByTestId("not-voted")).toHaveTextContent("This wallet has no vote on this proposal.");
         expect(within(screen.getByTestId("your-vote")).getByText("No vote")).toBeInTheDocument();
         renderActions(voting);
-        expect(screen.getByTestId("ledger-note").textContent).toBe("DAO transactions are signed in direct mode, which a Ledger can't approve yet. Use a software wallet.");
+        expect(screen.getByTestId("ledger-note").textContent).toBe("Ledger isn't supported yet. Use a software wallet.");
     });
 });

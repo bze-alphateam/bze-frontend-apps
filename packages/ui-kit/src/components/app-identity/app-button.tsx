@@ -18,6 +18,8 @@ export interface AppLinkProps {
      * icon lines up with the text's edge, while the hover fill keeps its size.
      */
     flush?: boolean;
+    /** A fuller name for screen readers when the label alone does not say what it opens; keep the visible label in it. */
+    'aria-label'?: string;
 }
 
 /**
@@ -25,7 +27,7 @@ export interface AppLinkProps {
  * with the app's icon, its name in the app's accent and an external-link mark,
  * opening in a new tab. It stays quiet next to the page's own actions.
  */
-export const AppLink = ({ app, href, children, flush }: AppLinkProps) => (
+export const AppLink = ({ app, href, children, flush, 'aria-label': ariaLabel }: AppLinkProps) => (
     <Link
         href={href}
         target="_blank"
@@ -45,6 +47,7 @@ export const AppLink = ({ app, href, children, flush }: AppLinkProps) => (
         whiteSpace="nowrap"
         textDecoration="none"
         _hover={{ bg: 'bg.subtle', textDecoration: 'none' }}
+        aria-label={ariaLabel}
         data-testid="app-link"
         data-app={app}
     >

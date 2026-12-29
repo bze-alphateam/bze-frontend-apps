@@ -260,7 +260,7 @@ test.describe("accept a nomination", () => {
         await expect(page.getByTestId("accept-understood-text")).toContainText("becoming the admin of Stakers club comes with responsibilities");
         await expect(page.getByTestId("accept-view-dao")).toHaveAttribute("href", "/dao/4");
         await expect(page.getByTestId("treasury-panel")).toHaveCount(0);
-        await expect(page.getByTestId("rules-panel")).toHaveCount(0);
+        await expect(page.getByTestId("rules-toggle")).toHaveCount(0);
         await expect(page.getByTestId("execute-panel")).toHaveCount(0);
         await expect(page.getByTestId("stale-card")).toHaveCount(0);
 

@@ -3,11 +3,13 @@
 import {useState, type ReactNode} from 'react';
 import NextLink from 'next/link';
 import {Button, chakra, Flex} from '@chakra-ui/react';
-import type {Dao} from '@bze/bze-ui-kit';
-import {getDexApp, hgVariant, Notice, Shimmer, truncateAddress} from '@bze/bze-ui-kit';
+import {LuChevronDown} from 'react-icons/lu';
+import type {Dao, DaoParams} from '@bze/bze-ui-kit';
+import {getDexApp, hgVariant, Notice, truncateAddress} from '@bze/bze-ui-kit';
 import {dexSourceHref, memberPreview, sourceDetail, sourceName, totalVotingPower, type StakeSource} from '@/lib/dao-voters';
 import type {Part} from '@/lib/dao-view-loader';
 import {Card, CardTitle, CopyAddress, Note, OutLink, Pill} from './bits';
+import {RulesRows} from './panels';
 import {useCoinFormat} from './use-coin-format';
 
 const same = (a: string, b: string | null | undefined): boolean => !!b && a.toLowerCase() === b.toLowerCase();
@@ -20,9 +22,52 @@ const Head = ({pill, children}: {pill: string; children?: ReactNode}) => (
     </Flex>
 );
 
-/** Who votes: the member list of a static-list DAO, or the sources a stake DAO counts stake in. */
-export const VotersPanel = ({dao, sources, nameOf, wallet = null, joinHref = null}: {
+/** The governance rules at the foot of the card, collapsed until asked for. */
+const GovernanceRules = ({dao, params}: {dao: Dao; params: Part<DaoParams>}) => {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <Flex justify="flex-end">
+                <chakra.button
+                    type="button"
+                    display="inline-flex"
+                    alignItems="center"
+                    justifyContent="center"
+                    gap="6px"
+                    w={{base: '100%', md: 'auto'}}
+                    h={{base: '44px', md: '36px'}}
+                    px="12px"
+                    borderRadius="10px"
+                    borderWidth="1px"
+                    borderColor="hg.accent/35"
+                    bg="transparent"
+                    color="hg.link"
+                    fontWeight="600"
+                    fontSize={{base: '14px', md: '13px'}}
+                    cursor="pointer"
+                    _hover={{bg: 'hg.hoverFill'}}
+                    aria-expanded={open}
+                    aria-controls="governance-rules"
+                    onClick={() => setOpen((was) => !was)}
+                    data-testid="rules-toggle"
+                >
+                    {open ? 'Hide governance rules' : 'See governance rules'}
+                    <chakra.span display="inline-flex" transform={open ? 'rotate(180deg)' : undefined} transition="transform .15s"><LuChevronDown size={14} aria-hidden /></chakra.span>
+                </chakra.button>
+            </Flex>
+            {open && (
+                <chakra.div id="governance-rules" borderTopWidth="1px" borderColor="hg.divider" pt="14px" data-testid="rules-list">
+                    <RulesRows dao={dao} params={params} />
+                </chakra.div>
+            )}
+        </>
+    );
+};
+
+/** Who votes: the member list of a static-list DAO, or the sources a stake DAO counts stake in; then the governance rules on demand. */
+export const VotersPanel = ({dao, params, sources, nameOf, wallet = null, joinHref = null}: {
     dao: Dao;
+    params: Part<DaoParams>;
     sources: Part<StakeSource[]>;
     nameOf: (address: string) => string | undefined;
     /** The connected wallet: its row says "You". */
@@ -47,8 +92,8 @@ export const VotersPanel = ({dao, sources, nameOf, wallet = null, joinHref = nul
                 {n === 0 && (
                     <Note tone="neutral" title="Empty electorate" testId="no-voters">
                         {hasAdmin
-                            ? 'No voters yet. This DAO has an admin and no members. Its admin sets it up; nobody can vote until it adds members.'
-                            : 'No voters yet. This member list is empty, so nobody can vote.'}
+                            ? 'This DAO has no members. Nobody can vote until its admin adds members.'
+                            : 'This member list is empty, so nobody can vote.'}
                     </Note>
                 )}
                 {joinHref && (
@@ -86,6 +131,7 @@ export const VotersPanel = ({dao, sources, nameOf, wallet = null, joinHref = nul
                         {`Show all ${n}`}
                     </chakra.button>
                 )}
+                <GovernanceRules dao={dao} params={params} />
             </Card>
         );
     }
@@ -101,8 +147,8 @@ export const VotersPanel = ({dao, sources, nameOf, wallet = null, joinHref = nul
                 // D3: no staking rewards with stake in them; the admin clause only when the DAO has an admin
                 <Note tone="neutral" title="Empty electorate" testId="no-voters">
                     {hasAdmin
-                        ? 'No voters yet. This DAO has an admin and no staking rewards with stake in them. Its admin sets it up; nobody can vote until someone stakes.'
-                        : 'No voters yet. This DAO has no staking rewards with stake in them; nobody can vote until someone stakes.'}
+                        ? 'This DAO has no staking rewards with stake in them. Its admin sets it up; nobody can vote until someone stakes.'
+                        : 'This DAO has no staking rewards with stake in them; nobody can vote until someone stakes.'}
                 </Note>
             )}
             {list && list.length > 0 && (
@@ -121,9 +167,6 @@ export const VotersPanel = ({dao, sources, nameOf, wallet = null, joinHref = nul
                             <OutLink href={dexSourceHref(dexHref, list[0])} tone="dex" testId="source-phone-link">{`Stake ${tickers.join(' or ')} on DEX`}</OutLink>
                         </chakra.span>
                     </Flex>
-                    <chakra.p display={{base: 'none', md: 'block'}} m="0" fontSize="14px" lineHeight="1.55" color="hg.text.secondary">
-                        {`Anyone staking ${tickers.join(' or ')} in ${list.length === 1 ? 'this reward' : 'these rewards'}. Voting power = stake.`}
-                    </chakra.p>
                     <chakra.div display={{base: 'none', md: 'block'}}>
                         {list.map((source) => (
                             <chakra.div
@@ -151,12 +194,11 @@ export const VotersPanel = ({dao, sources, nameOf, wallet = null, joinHref = nul
                     <Flex gap="10px" align="center" wrap="wrap" display={{base: 'none', md: 'flex'}} data-testid="total-power">
                         <chakra.span fontSize="13px" lineHeight="1.5" color="hg.text.faint">Total voting power</chakra.span>
                         <chakra.strong fontSize="15px">{coins.format({denom: list[0].stakingDenom, amount: totalVotingPower(list)})}</chakra.strong>
-                        <chakra.span fontSize="12px" lineHeight="1.5" color="hg.text.faint">(the DAO&apos;s own stake never counts)</chakra.span>
+                        <chakra.span fontSize="12px" lineHeight="1.5" color="hg.text.faint">excl. the DAO&apos;s own stake</chakra.span>
                     </Flex>
                 </>
             )}
+            <GovernanceRules dao={dao} params={params} />
         </Card>
     );
 };
-
-export const VotersLoading = () => <Shimmer h="140px" borderRadius="16px" aria-hidden />;

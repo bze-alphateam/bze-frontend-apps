@@ -1,10 +1,11 @@
+import {sourceName} from './dao-voters';
 import {rangeCount} from './pagination';
 import type {ScanOptionCounts} from './proposal-types';
 
-/** A ballot share's source key (`sr/{reward id}` or `dr/{staking denom}`) in words. */
+/** A ballot share's source key (`sr/{reward id}` or `dr/{staking denom}`) as the DAO page names it; the denom is never shown (the amount beside it has the ticker). */
 export function sourceLabel(source: string): string {
-    if (source.startsWith('sr/')) return `Staking reward ${Number(source.slice(3)) || source.slice(3)}`;
-    if (source.startsWith('dr/')) return `Denom Reward of ${source.slice(3)}`;
+    if (source.startsWith('sr/')) return sourceName({kind: 'sr', id: source.slice(3)});
+    if (source.startsWith('dr/')) return sourceName({kind: 'dr'});
     return source;
 }
 

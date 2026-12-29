@@ -22,7 +22,7 @@ const TONES: Record<PillTone, {color: string; bg: string; border: string; dot: s
 };
 
 /** A small rounded pill (statuses, roles, the type of a DAO); `dot` adds the 6 px dot of the live states. */
-export const Pill = ({tone, dot, testId, children}: {tone: PillTone; dot?: boolean; testId?: string; children: ReactNode}) => {
+export const Pill = ({tone, dot, title, testId, children}: {tone: PillTone; dot?: boolean; /** What it means in full, on hover and for screen readers. */ title?: string; testId?: string; children: ReactNode}) => {
     const t = TONES[tone];
     return (
         <chakra.span
@@ -39,6 +39,7 @@ export const Pill = ({tone, dot, testId, children}: {tone: PillTone; dot?: boole
             bg={t.bg}
             borderWidth="1px"
             borderColor={t.border}
+            title={title}
             data-testid={testId}
             data-tone={tone}
         >
@@ -49,9 +50,11 @@ export const Pill = ({tone, dot, testId, children}: {tone: PillTone; dot?: boole
 };
 
 /** A card of the DAO page: 16 px corners, 22 × 24 px inside (16 px on a phone). */
-export const Card = ({title, titleId, aside, gap = '16px', testId, children, as = 'section'}: {
+export const Card = ({title, titleId, label, aside, gap = '16px', testId, children, as = 'section'}: {
     title?: ReactNode;
     titleId?: string;
+    /** The section's name for screen readers when it has no title. */
+    label?: string;
     /** Right of the title (a total, a role pill). */
     aside?: ReactNode;
     gap?: string;
@@ -61,6 +64,7 @@ export const Card = ({title, titleId, aside, gap = '16px', testId, children, as 
 }) => (
     <chakra.section
         as={as}
+        aria-label={label}
         aria-labelledby={title && titleId ? titleId : undefined}
         bg="hg.card"
         borderWidth="1px"

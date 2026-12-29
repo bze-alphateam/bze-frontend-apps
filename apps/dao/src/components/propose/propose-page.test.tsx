@@ -5,7 +5,7 @@ import BigNumber from "bignumber.js";
 import type {Dao, DaoControllerResponse, DaoParams} from "@bze/bze-ui-kit";
 
 const nav = vi.hoisted(() => ({push: vi.fn(), replace: vi.fn(), address: undefined as string | undefined}));
-const toast = vi.hoisted(() => ({error: vi.fn(), info: vi.fn()}));
+const toast = vi.hoisted(() => ({error: vi.fn(), info: vi.fn(), success: vi.fn(), clickableSuccess: vi.fn()}));
 
 vi.mock("next/navigation", () => ({useRouter: () => ({push: nav.push, replace: nav.replace}), usePathname: () => "/dao/4/propose"}));
 vi.mock("@interchain-kit/react", () => ({useChain: () => ({address: nav.address})}));
@@ -28,7 +28,8 @@ vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveRelationDeps: {}, li
 import {DAO_ADDRESS, FOURTH, OTHER, PARAMS, SUB_ADDRESS, WALLET} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
 import type {NominationChain} from "@/lib/admin/nomination";
-import {truncateAddress} from "@bze/bze-ui-kit";
+import {getTxLanding, truncateAddress} from "@bze/bze-ui-kit";
+import {pendingKey} from "@/lib/propose/pending";
 import type {DaoViewDeps} from "@/lib/dao-view-loader";
 import type {RelationDeps} from "@/lib/propose/relations";
 import {ProposePage} from "./propose-page";
@@ -105,6 +106,7 @@ beforeEach(() => {
     nav.push.mockReset();
     nav.replace.mockReset();
     toast.info.mockReset();
+    toast.clickableSuccess.mockReset();
     nav.address = WALLET;
     window.localStorage.clear();
 });
@@ -161,7 +163,7 @@ describe("a wallet that cannot propose", () => {
         const notice = await screen.findByTestId("propose-blocked");
         expect(notice).toHaveAttribute("data-cause", "no-stake");
         expect(notice).toHaveTextContent("Only stakers can propose");
-        expect(notice).toHaveTextContent("Proposals here are for stakers. Stake BZE in one of its rewards on the DEX");
+        expect(notice).toHaveTextContent(/Only stakers can propose\s*Stake BZE in one of its rewards on the DEX, then propose from the next block on\.$/);
     });
 
     it("a Stakers DAO with nobody staked says so at the top", async () => {
@@ -171,10 +173,16 @@ describe("a wallet that cannot propose", () => {
         expect(notice).toHaveTextContent("Nobody can vote here yet");
     });
 
-    it("some stake (maybe) gets no notice at the top", async () => {
+    it("some stake (maybe) gets no notice, neither at the top nor in the submit card", async () => {
         nav.address = FOURTH;
-        renderPage(stakeDao, {chain: staked});
-        expect(await screen.findByTestId("proposer-note")).toHaveTextContent("You have stake in this DAO");
+        const getVotingPower = vi.fn(async () => ({current: "1", proposals: []}));
+        renderPage(stakeDao, {chain: {...staked, getVotingPower}});
+        const panel = await screen.findByTestId("submit-panel");
+        await waitFor(() => expect(getVotingPower).toHaveBeenCalled());
+        await act(async () => {});
+        expect(within(panel).getByTestId("submit-proposal")).toBeInTheDocument();
+        expect(within(panel).queryByRole("note")).toBeNull();
+        expect(panel).not.toHaveTextContent("You have stake");
         expect(screen.queryByTestId("propose-blocked")).toBeNull();
     });
 
@@ -289,6 +297,19 @@ describe("the join / leave shortcuts", () => {
         expect(gate).toHaveTextContent("Ask a member to propose adding you.");
         expect(within(gate).queryAllByRole("link")).toHaveLength(0);
         expect(gate).not.toHaveTextContent(/how to join/i);
+    });
+});
+
+describe("a submit that was not confirmed", () => {
+    it("found on chain by a check: the success toast shows once, with its Explorer link", async () => {
+        window.localStorage.setItem(pendingKey("4"), JSON.stringify({v: 1, hash: "A".repeat(64)}));
+        vi.mocked(getTxLanding).mockResolvedValueOnce("landed");
+        renderPage(pageDao());
+        fireEvent.click(await screen.findByTestId("submit-check"));
+        expect(await screen.findByTestId("submit-done")).toHaveTextContent("The proposal was created.");
+        expect(toast.clickableSuccess).toHaveBeenCalledTimes(1);
+        expect(toast.clickableSuccess).toHaveBeenCalledWith("Transaction Successful", expect.any(Function), "View on Explorer");
+        expect(toast.error).not.toHaveBeenCalled();
     });
 });
 
@@ -450,9 +471,9 @@ describe("the composer's layout (board F1)", () => {
         expect(screen.getByTestId("submit-proposal")).not.toBeDisabled();
     });
 
-    it("counts the proposal slots in use from the open proposals", async () => {
+    it("counts the open proposals against the most the DAO may have", async () => {
         renderPage(pageDao(), {open: [{id: "1"}, {id: "2"}]});
-        expect(await screen.findByTestId("proposal-slots")).toHaveTextContent("2 of 10 proposal slots are in use.");
+        expect((await screen.findByTestId("proposal-slots")).textContent).toBe("Open proposals2 of 10");
     });
 
 });

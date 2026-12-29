@@ -12,6 +12,9 @@ const WALLET = "bze1qqqpkg3fxqmnu32v2ddxz6r0we7cfzuju395lw";
 const DAO_2_ADDRESS = "bze1qpnpkg3fxqmnu32v2ddxz6r0we7cfzuju9qjws";
 const [, , , STRANGER] = bzeWallets(4);
 
+/** DAO 4's expedited rules, as the info tip lists them. */
+const EXPEDITED = ["Voting time: 1 day", "Settles early when", "Turnout: 60%", "Yes: more than 70% of all voting power", "Earliest settle: 1 day after submission"];
+
 /** Opens the picker dialog and picks an entry: its form card opens below the list. */
 async function pick(page: Page, id: string): Promise<void> {
     await page.getByTestId("add-action").click();
@@ -52,14 +55,15 @@ test.describe("a member of a free DAO", () => {
         await page.goto("/dao/2/propose");
         await connectWallet(page);
 
-        await expect(page.getByTestId("proposer-note")).toHaveText("You can propose: you're a member of this DAO.");
         await expect(page.getByTestId("actions-header")).toHaveText("Actions");
         await expect(page.getByTestId("no-actions")).toHaveText("No actions: if it passes, nothing runs. Add an action to make it do something.");
         await expect(page.getByTestId("action-row")).toHaveCount(0);
         await expect(page.getByTestId("expedite-box")).toHaveCount(0);
-        await expect(page.getByTestId("expedite-not-allowed")).toContainText("doesn't allow expedited proposals");
+        await expect(page.getByTestId("expedite-not-allowed")).toHaveText("This DAO doesn't allow expedited proposals.");
         await expect(page.getByTestId("submit-proposal")).toBeDisabled();
         await expect(page.getByTestId("submit-problem")).toHaveText("Enter a title.");
+        await expect(page.getByTestId("ledger-note")).toHaveText("Ledger isn't supported yet. Use a software wallet.");
+        await expect(page.getByTestId("submit-panel").getByRole("note")).toHaveCount(0);
 
         await page.getByTestId("proposal-title").fill("Plant a hive garden");
         await page.getByTestId("proposal-summary-input").fill("Flowers for everyone.\nSee https://getbze.com/garden <b>now</b>");
@@ -74,9 +78,8 @@ test.describe("a member of a free DAO", () => {
         await expect(preview.locator("b")).toHaveCount(0);
         await expect(preview.getByRole("link")).toHaveAttribute("href", "https://getbze.com/garden");
 
-        await expect(page.getByTestId("cost-deposit").getByTestId("cost-full")).toHaveText("None");
-        await expect(page.getByTestId("cost-cost").getByTestId("cost-full")).toHaveText("None");
-        await expect(page.getByTestId("cost-back")).toHaveCount(0);
+        await expect(page.getByTestId("cost-deposit")).toHaveText("DepositNone");
+        await expect(page.getByTestId("cost-cost")).toHaveText("CostNone");
         await expect(page.getByTestId("draft-note")).toHaveCount(0);
         await expect(page.getByTestId("submit-proposal")).toBeEnabled();
     });
@@ -273,7 +276,7 @@ test.describe("who may propose", () => {
         await connectWallet(page);
 
         await expect(page.getByTestId("gate-not-a-voter")).toContainText("Only members can propose");
-        await expect(page.getByTestId("gate-not-a-voter")).toContainText("Proposals here are for members. Ask a member to propose adding you.");
+        await expect(page.getByTestId("gate-not-a-voter")).toHaveText("Only members can proposeAsk a member to propose adding you.");
         await expect(page.getByTestId("gate-not-a-voter").getByRole("link")).toHaveCount(0);
         await expect(page.getByTestId("submit-proposal")).toHaveCount(0);
     });
@@ -297,17 +300,32 @@ test.describe("a stake DAO that charges for proposals", () => {
         await page.goto("/dao/4/propose");
         await connectWallet(page);
 
-        await expect(page.getByTestId("proposer-note")).toContainText("You have stake in this DAO");
         await page.getByTestId("proposal-title").fill("Fund the festival");
 
-        await expect(page.getByTestId("cost-cost")).toContainText("5 TBZE, paid now and never refunded (to the treasury)");
-        await expect(page.getByTestId("cost-deposit")).toContainText("9 TBZE, held while voting");
-        await expect(page.getByTestId("cost-back")).toContainText("Only if it passes; otherwise");
-        await expect(page.getByTestId("cost-balance")).toContainText("12 TBZE · not enough, you need 14 TBZE");
+        await expect(page.getByTestId("cost-cost").getByTestId("cost-value")).toHaveText("5 TBZE");
+        await expect(page.getByTestId("cost-cost").getByTestId("cost-detail")).toHaveText("To the DAO's treasury");
+        await expect(page.getByTestId("cost-deposit").getByTestId("cost-value")).toHaveText("9 TBZE");
+        await expect(page.getByTestId("cost-deposit").getByTestId("cost-detail")).toHaveText("Refunded only if it passes · else burned");
+        await expect(page.getByTestId("cost-balance")).toHaveText("You hold12 TBZE · 2 TBZE missing");
+        await expect(page.getByTestId("proposal-slots")).toHaveText(/^Open proposals\d+ of 10$/);
         await expect(page.getByTestId("submit-proposal")).toBeDisabled();
 
-        await expect(page.getByTestId("expedite-explanation")).toContainText("Shorter vote (1 day) that can settle early, at the earliest 1 day after submission");
-        await expect(page.getByTestId("expedite-explanation")).toContainText("yes is more than 70% of ALL voting power");
+        // the details open on a click and from the keyboard, and close on a second click and on Escape
+        const info = page.getByRole("button", {name: "About expedited proposals"});
+        const tip = page.getByTestId("expedite-info-text");
+        await expect(tip).toHaveCount(0);
+        await info.click();
+        await expect(tip.locator("> span")).toHaveText(EXPEDITED);
+        await info.click();
+        await expect(tip).toHaveCount(0);
+        await page.getByTestId("expedited-switch").focus();
+        await page.keyboard.press("Tab");
+        await expect(info).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(tip).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(tip).toHaveCount(0);
+
         await page.getByTestId("expedited-switch").check();
         await expect(page.getByTestId("expedited-switch")).toBeChecked();
     });
@@ -381,22 +399,32 @@ test.describe("on a phone (board I5)", () => {
         await expect(page.getByTestId("action-buttons")).toBeHidden();
     });
 
-    test("the short expedited line, the short cost values, and no footnotes", async ({page}) => {
+    test("the expedited row has no paragraph, and the money rows keep their one line beneath", async ({page}) => {
         // no wallet: a phone's header connects through its menu, and none of this needs one
         await page.goto("/dao/4/propose");
-        await expect(page.getByTestId("expedite-explanation-phone")).toHaveText("1-day vote that can settle early.");
-        await expect(page.getByTestId("expedite-explanation")).toBeHidden();
+        await expect(page.getByTestId("expedited-switch")).toBeAttached();
+        await expect(page.getByTestId("expedite-info-text")).toHaveCount(0);
 
         const deposit = page.getByTestId("cost-deposit");
-        await expect(deposit.getByTestId("cost-short")).toHaveText("9 TBZE");
-        await expect(deposit.getByTestId("cost-full")).toBeHidden();
-        await expect(page.getByTestId("cost-back").getByTestId("cost-short")).toHaveText("Only if it passes");
-        await expect(page.getByTestId("cost-cost").getByTestId("cost-short")).toHaveText("5 TBZE");
+        await expect(deposit.getByTestId("cost-value")).toHaveText("9 TBZE");
+        await expect(deposit.getByTestId("cost-detail")).toHaveText("Refunded only if it passes · else burned");
+        await expect(deposit.getByTestId("cost-detail")).toBeVisible();
+        await expect(page.getByTestId("cost-cost").getByTestId("cost-value")).toHaveText("5 TBZE");
         expect(await deposit.evaluate((el) => getComputedStyle(el).paddingTop)).toBe("6px");
 
-        await expect(page.getByTestId("cost-note")).toBeHidden();
         await expect(page.getByTestId("proposal-slots")).toBeHidden();
         await expect(page.getByTestId("gate-wallet")).toBeVisible();
+    });
+});
+
+test.describe("on a touch screen", () => {
+    test.use({hasTouch: true});
+
+    test("a tap on the expedited info opens its details and leaves the switch alone", async ({page}) => {
+        await page.goto("/dao/4/propose");
+        await page.getByTestId("expedite-info").tap();
+        await expect(page.getByTestId("expedite-info-text").locator("> span")).toHaveText(EXPEDITED);
+        await expect(page.getByTestId("expedited-switch")).not.toBeChecked();
     });
 });
 

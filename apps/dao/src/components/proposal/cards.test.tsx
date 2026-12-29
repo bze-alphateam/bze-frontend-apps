@@ -2,7 +2,7 @@ import type {ReactNode} from "react";
 import {describe, expect, it, vi} from "vitest";
 import {render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import type {DaoParams} from "@bze/bze-ui-kit";
+import type {DaoParams, DaoProposalMessage} from "@bze/bze-ui-kit";
 import {modelFromChain, type ScanOutcome} from "@/lib/proposal-model";
 import type {ProposalPageData} from "@/lib/proposal-loader";
 import {describeMessages, type MsgAction} from "@/lib/proposal-describe";
@@ -34,35 +34,75 @@ describe("TallyPanel", () => {
         expect(screen.getByTestId("tally-yes")).toHaveTextContent("Yes 300 HONEY");
         expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-value")).toHaveTextContent("45%");
         expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-met")).toHaveTextContent("Met");
-        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-text")).toHaveTextContent("Needs at least 40% of 1000 HONEY");
-        expect(within(screen.getByTestId("bar-threshold")).getByTestId("bar-text")).toHaveTextContent("Needs more than 50% of yes + no");
+        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-text")).toHaveTextContent(/^At least 40%$/);
+        expect(within(screen.getByTestId("bar-threshold")).getByTestId("bar-text")).toHaveTextContent(/^More than 50% of yes \+ no$/);
         expect(screen.getByTestId("tally-verdict")).toHaveTextContent("If voting ended now, this proposal would pass.");
-        expect(screen.getByTestId("tally-panel")).toHaveTextContent("Counted against 1000 HONEY, the voting power when it was submitted, and the rules it started with.");
+        expect(screen.getByTestId("tally-panel")).not.toHaveTextContent(/Counted against|Needs|bars/);
+        // one group only: no caption, and none read out
+        expect(screen.getByTestId("tally-panel")).not.toHaveTextContent(/To settle early|At the end of voting/);
+        expect(screen.getByRole("img", {name: "Turnout: 45%, at least 40%"})).toBeInTheDocument();
+        expect(screen.getByRole("img", {name: "Yes: 75%, more than 50% of yes + no"})).toBeInTheDocument();
         expect(screen.getByText("Updated every 60 s while voting")).toBeInTheDocument();
+    });
+
+    it("an expedited stake proposal: short captions, names and needs, and the group read out with each bar", () => {
+        wrap(<TallyPanel model={modelOf({expedited: true, pinned_config: {...CONFIG, expedite_quorum: "0.600000000000000000", expedite_threshold: "0.700000000000000000"}, yes: "800", no: "0", abstain: "0"})} formatWeight={(a) => `${a} HONEY`} />);
+        const panel = screen.getByTestId("tally-panel");
+        expect(within(panel).getByText("To settle early")).toBeInTheDocument();
+        expect(within(panel).getByText("At the end of voting")).toBeInTheDocument();
+        expect(within(panel).getAllByTestId("bar-text").map((e) => e.textContent)).toEqual([
+            "More than 70% of all 1000 HONEY", "At least 60%", "At least 40%", "More than 50% of yes + no",
+        ]);
+        expect(within(panel).getAllByRole("img").slice(1).map((e) => e.getAttribute("aria-label"))).toEqual([
+            "To settle early, Yes: 80%, more than 70% of all 1000 HONEY",
+            "To settle early, Turnout: 80%, at least 60%",
+            "At the end of voting, Turnout: 80%, at least 40%",
+            "At the end of voting, Yes: 100%, more than 50% of yes + no",
+        ]);
+        expect(panel).not.toHaveTextContent(/Counted against|Needs|bars|voting power/);
+    });
+
+    it("a member-list proposal that is not expedited: the turnout in members, the same short needs", () => {
+        wrap(<TallyPanel model={modelOf({pinned_denominator: "5", yes: "2", no: "0", abstain: "0"}, "DAO_TYPE_STATIC_LIST")} formatWeight={(a) => a} />);
+        const panel = screen.getByTestId("tally-panel");
+        expect(within(panel).getAllByTestId("bar-text").map((e) => e.textContent)).toEqual(["At least 40%", "More than 50% of yes + no"]);
+        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-value")).toHaveTextContent("2 of 5");
+        expect(panel).not.toHaveTextContent(/Counted against|Needs|To settle early|At the end of voting/);
     });
 
     it("an expedited member-list proposal: the expedite pair first, counted in members, then the regular bars", () => {
         const config = {...CONFIG, expedite_threshold: "0.500000000000000000", expedite_quorum: "0.500000000000000000"};
         wrap(<TallyPanel model={modelOf({expedited: true, pinned_config: config, pinned_denominator: "5", yes: "2", no: "0", abstain: "0"}, "DAO_TYPE_STATIC_LIST")} formatWeight={(a) => a} />);
         const panel = screen.getByTestId("tally-panel");
-        expect(panel).toHaveTextContent("To settle early (expedite bars, against all 5 members)");
+        expect(within(panel).getByText("To settle early")).toBeInTheDocument();
+        expect(within(panel).getByText("At the end of voting")).toBeInTheDocument();
         const ids = Array.from(panel.querySelectorAll("[data-testid^='bar-'][data-met]")).map((e) => e.getAttribute("data-testid"));
         expect(ids).toEqual(["bar-expedite-yes", "bar-expedite-quorum", "bar-quorum", "bar-threshold"]);
         const yes = screen.getByTestId("bar-expedite-yes");
-        expect(yes).toHaveTextContent("Yes of all members");
+        expect(within(yes).getByText("Yes")).toBeInTheDocument();
+        expect(within(yes).getByRole("img", {name: "To settle early, Yes: 2 of 5, more than 50%: 3 of 5 members"})).toBeInTheDocument();
         expect(within(yes).getByTestId("bar-value")).toHaveTextContent("2 of 5");
         expect(within(yes).getByTestId("bar-met")).toHaveTextContent("Not met yet");
-        expect(within(yes).getByTestId("bar-text")).toHaveTextContent("Needs more than 50%, so 3 of 5");
-        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-text")).toHaveTextContent("Needs at least 40% of members");
+        expect(within(yes).getByTestId("bar-text")).toHaveTextContent(/^More than 50%: 3 of 5 members$/);
+        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-text")).toHaveTextContent(/^At least 40%$/);
         expect(within(panel).getByText("Expedited")).toBeInTheDocument();
-        expect(panel).toHaveTextContent("Counted against 5 members, the voting power when it was submitted");
+        expect(panel).not.toHaveTextContent(/Counted against|bars/);
+    });
+
+    it.each([
+        ["a stake DAO", "DAO_TYPE_STAKE", "5000", "More than 66.7% of all 5,000 ALPHA"],
+        ["a member list", "DAO_TYPE_STATIC_LIST", "5", "More than 66.7%: 4 of 5 members"],
+    ])("a two-thirds bar to settle early, %s", (_name, daoType, all, yesNeed) => {
+        const config = {...CONFIG, expedite_quorum: "0.667000000000000000", expedite_threshold: "0.667000000000000000"};
+        wrap(<TallyPanel model={modelOf({expedited: true, pinned_config: config, pinned_denominator: all, yes: all, no: "0", abstain: "0"}, daoType)} formatWeight={(a) => `${Number(a).toLocaleString("en-US")} ALPHA`} />);
+        expect(within(screen.getByTestId("bar-expedite-yes")).getByTestId("bar-text").textContent).toBe(yesNeed);
+        expect(within(screen.getByTestId("bar-expedite-quorum")).getByTestId("bar-text").textContent).toBe("At least 66.7%");
     });
 
     it("a member list of one: '1 member', never '1 members'", () => {
         wrap(<TallyPanel model={modelOf({expedited: true, pinned_denominator: "1", yes: "1", no: "0", abstain: "0"}, "DAO_TYPE_STATIC_LIST")} formatWeight={(a) => a} />);
         const panel = screen.getByTestId("tally-panel");
-        expect(panel).toHaveTextContent("To settle early (expedite bars, against the 1 member)");
-        expect(panel).toHaveTextContent("Counted against 1 member, the voting power when it was submitted, and the rules it started with.");
+        expect(within(screen.getByTestId("bar-expedite-yes")).getByTestId("bar-text")).toHaveTextContent(/: 1 of 1 member$/);
         expect(panel).not.toHaveTextContent("1 members");
     });
 
@@ -78,9 +118,13 @@ describe("TallyPanel", () => {
         expect(screen.getByTestId("tally-verdict")).toHaveTextContent("When it's settled, this proposal will not pass.");
     });
 
-    it("settled: whether the tally meets the regular bars", () => {
+    it("settled: whether the tally passes", () => {
+        const {unmount} = wrap(<TallyPanel model={modelOf({status: "EXECUTED"})} formatWeight={(a) => a} />);
+        expect(screen.getByTestId("tally-verdict")).toHaveTextContent("The tally passes.");
+        expect(screen.getByTestId("tally-panel")).not.toHaveTextContent("Counted against");
+        unmount();
         wrap(<TallyPanel model={modelOf({status: "REJECTED", yes: "100", no: "300"})} formatWeight={(a) => a} />);
-        expect(screen.getByTestId("tally-verdict")).toHaveTextContent("The tally does not meet the regular bars.");
+        expect(screen.getByTestId("tally-verdict")).toHaveTextContent("The tally does not pass.");
         expect(within(screen.getByTestId("bar-threshold")).getByTestId("bar-met")).toHaveTextContent("Not met");
     });
 
@@ -91,8 +135,14 @@ describe("TallyPanel", () => {
         expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-value")).toHaveTextContent("45%");
         expect(screen.queryByTestId("tally-verdict")).toBeNull();
         expect(screen.queryAllByTestId("bar-met")).toHaveLength(0);
-        expect(panel).not.toHaveTextContent(/Met|pass|regular bars/);
-        expect(panel).toHaveTextContent("Counted against 1000 HONEY, the voting power when it was submitted, and the rules it started with.");
+        expect(panel).not.toHaveTextContent(/Met|pass/);
+        expect(panel).toHaveTextContent("Counted against 1000 HONEY, as of submission.");
+    });
+
+    it.each([["5", "5 members"], ["1", "1 member"]])("cancelled on a member list of %s: counted in members", (all, members) => {
+        wrap(<TallyPanel model={modelOf({status: "CANCELLED", pinned_denominator: all, yes: "1", no: "0", abstain: "0"}, "DAO_TYPE_STATIC_LIST")} formatWeight={(a) => a} />);
+        expect(screen.getByText(`Counted against ${members}, as of submission.`)).toBeInTheDocument();
+        expect(screen.queryByTestId("tally-verdict")).toBeNull();
     });
 });
 
@@ -127,7 +177,7 @@ describe("WhatItDoes", () => {
         const actions: MsgAction[] = [
             {type: "update_metadata", name: "Hive", description: ""},
             {type: "update_members", add: ["bze1newmember"], remove: []},
-            {type: "update_electorate", srIds: ["1"], drDenom: ""},
+            {type: "update_electorate", srIds: ["1"], drDenom: "", drToken: ""},
             {type: "nominate_admin", daoId: "4", nominee: "bze1desk", toVoters: false},
             {type: "nominate_admin", daoId: "4", nominee: "", toVoters: true},
             {type: "withdraw_nomination", daoId: "4"},
@@ -146,6 +196,16 @@ describe("WhatItDoes", () => {
         expect(titles.slice(0, 3)).toEqual([metadataEntry.label, membersEntry.label, electorateEntry.label]);
         expect(titles[3]?.startsWith(nominateEntry.label)).toBe(true);
         expect(titles[5]?.startsWith(withdrawEntry.label)).toBe(true);
+    });
+
+    it("an electorate change names its sources, the Denom Reward by the token's ticker and not the raw denom", () => {
+        const denom = "factory/bze1x/ualpha";
+        const msgs: DaoProposalMessage[] = [{"@type": "/bze.dao.MsgUpdateElectorate", electorate: {sr_ids: ["000000000017"], dr_denom: denom}}];
+        const actions = describeMessages(msgs, {daoAddress: "bze1dao", before: null, formatCoin: ctx.formatCoin, tickerOf: (d) => (d === denom ? "ALPHA" : d)});
+        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" {...ctx} />);
+        const card = screen.getByTestId("action");
+        expect(card).toHaveTextContent("Compounded reward of ALPHA, Simple reward #17");
+        expect(card).not.toHaveTextContent(denom);
     });
 
     it("two members changes chain: the second counts from the first", () => {

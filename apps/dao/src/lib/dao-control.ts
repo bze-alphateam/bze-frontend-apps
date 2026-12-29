@@ -17,18 +17,16 @@ export type ControlStep =
 
 export interface ControlState {
     kind: 'self-owned' | 'account' | 'dao' | 'unknown';
-    /** One line: who is in charge ("No admin", "Admin is an account", "Admin is the DAO <name>"). */
+    /** One line: who is in charge ("Nobody", "Admin is an account", "Admin is the DAO <name>"). */
     headline: string;
-    /** Set when an outside party can spend the treasury. */
-    warning: string | null;
+    /** A plain account, not a vote, ends up in control (the admin itself, or the end of the chain): it can run any action as the DAO. */
+    externalAccount: boolean;
     /** The chain walked, from this DAO to whoever ultimately decides ("DAO A → DAO B → voters of DAO B"). */
     steps: ControlStep[];
     /** Why the walk stopped, when it stopped on a problem (a loop, the depth cap). */
     note: string | null;
     pending: {nominee: string; nomineeDao?: KnownDao; text: string} | null;
 }
-
-const EXTERNAL_ADMIN_WARNING = 'An external admin can run any message as the DAO, including spending its treasury.';
 
 /**
  * Who controls a DAO. `admin` / `pending_admin` come from the DAO, `controller` from
@@ -40,12 +38,12 @@ export function describeControl(dao: Pick<Dao, 'address' | 'admin' | 'pending_ad
         ? {
             nominee: dao.pending_admin,
             nomineeDao: known.get(dao.pending_admin),
-            text: `${known.get(dao.pending_admin)?.name ?? dao.pending_admin} is nominated as the new admin. The current admin stays in charge until the nominee accepts.`,
+            text: `${known.get(dao.pending_admin)?.name ?? dao.pending_admin} is nominated as the new admin.`,
         }
         : null;
 
     if (dao.admin === dao.address) {
-        return {kind: 'self-owned', headline: 'No admin', warning: null, steps: [], note: null, pending};
+        return {kind: 'self-owned', headline: 'Nobody', externalAccount: false, steps: [], note: null, pending};
     }
 
     // Neither the walk nor the by-address lookup answered: it is not known whether the admin is a person or a DAO.
@@ -53,7 +51,7 @@ export function describeControl(dao: Pick<Dao, 'address' | 'admin' | 'pending_ad
         return {
             kind: 'unknown',
             headline: 'Admin (could not check whether it is an account or a DAO)',
-            warning: null,
+            externalAccount: false,
             steps: [],
             note: null,
             pending,
@@ -65,7 +63,7 @@ export function describeControl(dao: Pick<Dao, 'address' | 'admin' | 'pending_ad
         return {
             kind: 'account',
             headline: 'Admin is an account',
-            warning: EXTERNAL_ADMIN_WARNING,
+            externalAccount: true,
             steps: [{kind: 'account', address: dao.admin}],
             note: null,
             pending,
@@ -77,12 +75,10 @@ export function describeControl(dao: Pick<Dao, 'address' | 'admin' | 'pending_ad
     const last = steps[steps.length - 1] as ControlStep & {kind: 'dao'};
     const adminName = known.get(dao.admin)?.name ?? dao.admin;
     let note: string | null = null;
-    let warning: string | null = null;
 
     switch (controller?.end_reason) {
         case 'ACCOUNT':
             steps.push({kind: 'account', address: controller.controller});
-            warning = `${EXTERNAL_ADMIN_WARNING} Here that is the account at the end of the chain.`;
             break;
         case 'SELF_OWNED':
             steps.push({kind: 'voters', of: last});
@@ -100,5 +96,5 @@ export function describeControl(dao: Pick<Dao, 'address' | 'admin' | 'pending_ad
             break;
     }
 
-    return {kind: 'dao', headline: `Admin is the DAO ${adminName}`, warning, steps, note, pending};
+    return {kind: 'dao', headline: `Admin is the DAO ${adminName}`, externalAccount: controller?.end_reason === 'ACCOUNT', steps, note, pending};
 }

@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest";
 import {DAO, DAO_ADDRESS, OTHER, STAKE_DAO, WALLET} from "@/test/composer-fixtures";
 import type {MsgAction} from "@/lib/proposal-describe";
 import {truncateAddress} from "@bze/bze-ui-kit";
-import {cardDetail, pickerSubtitle, sizeLine, slotsLine, tokenTitle, type CardTextContext, type Segment, type TokenAction} from "./composer-text";
+import {cardDetail, pickerSubtitle, sizeLine, tokenTitle, type CardTextContext, type Segment, type TokenAction} from "./composer-text";
 
 const ctx: CardTextContext = {
     formatCoin: (c) => `${c.amount} ${c.denom}`,
@@ -31,12 +31,6 @@ describe("sizeLine", () => {
     });
 });
 
-it("slotsLine counts the proposals in voting against the DAO's limit", () => {
-    expect(slotsLine(2, 10)).toBe("2 of 10 proposal slots are in use.");
-    expect(slotsLine(1, 10)).toBe("1 of 10 proposal slots is in use.");
-    expect(slotsLine(0, 10)).toBe("0 of 10 proposal slots are in use.");
-});
-
 describe("pickerSubtitle", () => {
     it("names the DAO, its type and who governs it", () => {
         expect(pickerSubtitle({...DAO, admin: DAO.address})).toBe(`${DAO.name} · Member list · governs itself`);
@@ -52,6 +46,10 @@ describe("cardDetail", () => {
     it("a members change that adds the wallet says (you)", () => {
         expect(plain(cardDetail({type: "update_members", add: [WALLET], remove: []}, ctx))).toBe(`Add *${truncateAddress(WALLET)}* (you)`);
         expect(plain(cardDetail({type: "update_members", add: [WALLET, OTHER], remove: [DAO_ADDRESS]}, ctx))).toBe("Add *2 addresses*, remove *Founders*");
+    });
+    it("a voters change counts its sources by the names the DAO page uses", () => {
+        expect(plain(cardDetail({type: "update_electorate", srIds: ["1", "2"], drDenom: "uhoney", drToken: "HONEY"}, ctx))).toBe("Votes with *2 Simple rewards and the Compounded reward*");
+        expect(plain(cardDetail({type: "update_electorate", srIds: ["1"], drDenom: "", drToken: ""}, ctx))).toBe("Votes with *1 Simple reward*");
     });
     it("names DAOs, never numbers them", () => {
         expect(plain(cardDetail({type: "accept_admin", daoId: "9", nominee: DAO_ADDRESS}, ctx))).toBe("Founders's proposals will act for Pollen Fund, its treasury included.");

@@ -9,8 +9,8 @@ export interface InfoTipProps {
     label: string;
     /** What the tip says: one or two short sentences. */
     children: ReactNode;
-    /** Which edge of the button the tip lines up with: `end` (default) grows to the left, `start` to the right. */
-    align?: 'start' | 'end';
+    /** Where the tip sits: `end` (default) lines up with the button's end and grows to the left, `start` grows to the right, `center` to both sides. */
+    align?: 'start' | 'center' | 'end';
     testId?: string;
 }
 
@@ -75,8 +75,9 @@ export const InfoTip = ({label, children, align = 'end', testId}: InfoTipProps) 
                     onClick={keep}
                     position="absolute"
                     top="calc(100% + 6px)"
-                    left={align === 'start' ? '0' : undefined}
+                    left={align === 'start' ? '0' : align === 'center' ? '50%' : undefined}
                     right={align === 'end' ? '0' : undefined}
+                    transform={align === 'center' ? 'translateX(-50%)' : undefined}
                     data-align={align}
                     zIndex="popover"
                     w="max-content"

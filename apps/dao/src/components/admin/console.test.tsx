@@ -8,6 +8,7 @@ import type {Dao, DaoControllerResponse, TxLanding} from "@bze/bze-ui-kit";
 
 const txMock = vi.hoisted(() => vi.fn());
 const push = vi.hoisted(() => vi.fn());
+const toastMock = vi.hoisted(() => ({clickableSuccess: vi.fn(), success: vi.fn(), error: vi.fn()}));
 
 vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
@@ -25,7 +26,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
         }}>add the SubDAO</button>
     ),
     useSDKTx: () => ({tx: txMock, progressTrack: ""}),
-    useToast: () => ({toast: vi.fn()}),
+    useToast: () => ({toast: toastMock}),
     useAssets: () => ({
         getAsset: (denom: string) => (denom === "ubze" ? {denom, decimals: 6} : undefined),
         denomTicker: (denom: string) => (denom === "ubze" ? "TBZE" : denom),
@@ -85,11 +86,12 @@ function renderConsole(dao: Dao, over: {wallet?: string | null; relations?: Rela
 
 const landed = () => txMock.mockImplementation(async (_msgs, o) => { o.onBroadcast("H1"); o.onSuccess({height: 5, txhash: "H1", code: 0}); return true; });
 const administered = full({admin: WALLET});
-const LEDGER = "DAO transactions are signed in direct mode, which a Ledger can't approve yet. Use a software wallet.";
+const LEDGER = "Ledger isn't supported yet. Use a software wallet.";
 
 beforeEach(() => {
     txMock.mockReset();
     push.mockReset();
+    Object.values(toastMock).forEach((fn) => fn.mockReset());
     window.localStorage.clear();
 });
 
@@ -297,9 +299,13 @@ describe("run actions as the DAO", () => {
         expect(screen.getByTestId("execute-submit")).toBeDisabled();
         expect(screen.getByTestId("nominate-submit")).toBeDisabled();
         expect(screen.getByTestId("handover-confirm")).toBeInTheDocument();
+        expect(toastMock.clickableSuccess).not.toHaveBeenCalled();
 
         await userEvent.click(screen.getByTestId("action-recheck"));
         await waitFor(() => expect(push).toHaveBeenCalledWith("/dao/4"));
+        // the console leaves for the DAO page: the toast is what confirms it
+        expect(toastMock.clickableSuccess).toHaveBeenCalledTimes(1);
+        expect(toastMock.clickableSuccess).toHaveBeenCalledWith("Transaction Successful", expect.any(Function), "View on Explorer");
         expect(txMock).toHaveBeenCalledTimes(1);
     });
 
@@ -439,7 +445,8 @@ describe("accept a nomination", () => {
         expect(screen.queryByTestId("admin-warning")).toBeNull();
         expect(screen.queryByText(/Everything you sign/)).toBeNull();
         expect(screen.queryByTestId("treasury-panel")).toBeNull();
-        expect(screen.queryByTestId("rules-panel")).toBeNull();
+        // the DAO's rules live in the DAO page's "Who votes"
+        expect(screen.queryByTestId("rules-toggle")).toBeNull();
         expect(screen.queryByText(/nominated your wallet/)).toBeNull();
         expect(screen.queryByText(/Current admin/)).toBeNull();
         expect(screen.queryByText(/can no longer overrule/)).toBeNull();

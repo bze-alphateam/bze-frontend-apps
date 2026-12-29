@@ -30,6 +30,7 @@ const setup = (sign: SignAndSend, over: Partial<AdminFlowDeps> = {}) => {
         refresh: vi.fn(async () => "ok" as const),
         fingerprint: () => `${WALLET}||0|0`,
         lookupTx: vi.fn(async (): Promise<TxLanding> => "notfound"),
+        onLanded: vi.fn(),
         ...over,
     };
     return {deps, storage, hook: renderHook((props: AdminFlowDeps) => useAdminFlow(props), {initialProps: deps})};
@@ -66,6 +67,8 @@ describe("a transaction that landed", () => {
         const {hook, deps} = setup(signer((o) => { o.onBroadcast?.(HASH); o.onSuccess?.({height: 1, txhash: HASH, code: 0}); return true; }));
         await act(async () => { await hook.result.current.run("hand-over", MSGS); });
         expect(deps.refresh).toHaveBeenCalledTimes(1);
+        // ui-kit's own toast confirmed it
+        expect(deps.onLanded).not.toHaveBeenCalled();
         expect(hook.result.current.flow.state).toEqual({phase: "sent", kind: "hand-over", txHash: HASH, reread: "ok", batches: 0});
     });
 });
@@ -99,8 +102,11 @@ describe("a confirmation timeout", () => {
         await act(async () => { await reloaded.result.current.run("admin-execute", MSGS); });
         expect(second).not.toHaveBeenCalled();
 
-        // the node knows it: it landed, and the memory is dropped
+        // the node knows it: it landed, the page is told, and the memory is dropped
+        expect(deps.onLanded).not.toHaveBeenCalled();
         await act(async () => { await reloaded.result.current.flow.recheck(); });
+        expect(deps.onLanded).toHaveBeenCalledTimes(1);
+        expect(deps.onLanded).toHaveBeenCalledWith(HASH);
         expect(reloaded.result.current.flow.state).toMatchObject({phase: "sent", kind: "admin-execute", txHash: HASH});
         expect(storage.data.size).toBe(0);
     });
@@ -158,13 +164,16 @@ describe("a confirmation timeout", () => {
         expect(hook.result.current.flow.state).toMatchObject({phase: "unconfirmed", note: expect.stringMatching(/node could not be asked/)});
     });
 
-    it("a handover is also seen in the DAO record: the nomination shows, so it landed", async () => {
-        let nominated = false;
-        const {hook} = setup(timeout(), {fingerprint: () => `${WALLET}|${nominated ? OTHER : ""}|0|1`});
-        await act(async () => { await hook.result.current.run("nominate", MSGS); });
-        nominated = true;
-        await act(async () => { await hook.result.current.flow.recheck(); });
-        expect(hook.result.current.flow.state).toMatchObject({phase: "sent", kind: "nominate", txHash: HASH});
+    it("a handover is judged by its transaction, not by the DAO record: landed is sent, unknown reopens the console", async () => {
+        for (const [landing, phase] of [["landed", "sent"], ["notfound", "rechecked"]] as const) {
+            let nominated = false;
+            const {hook, storage} = setup(timeout(), {fingerprint: () => `${WALLET}|${nominated ? OTHER : ""}|0|1`, lookupTx: vi.fn(async (): Promise<TxLanding> => landing)});
+            await act(async () => { await hook.result.current.run("nominate", MSGS); });
+            nominated = true;
+            await act(async () => { await hook.result.current.flow.recheck(); });
+            expect(hook.result.current.flow.state).toMatchObject({phase, kind: "nominate", txHash: HASH});
+            expect(storage.data.size).toBe(0);
+        }
     });
 
     it("another wallet's or DAO's pending transaction does not lock this console", async () => {
