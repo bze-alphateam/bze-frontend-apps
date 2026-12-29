@@ -432,6 +432,19 @@ describe("WhatItDoes: token messages", () => {
         expect(screen.getAllByTestId("token-detail")).toHaveLength(2);
     });
 
+    it("each supply line starts from what the actions before it leave, a SubDAO's included", () => {
+        const change = (type: "token_mint" | "token_burn", amount: string): MsgAction => (type === "token_mint"
+            ? {type, coin: {denom: HONEY, amount}, to: DAO, subDao: null}
+            : {type, coin: {denom: HONEY, amount}, from: DAO, subDao: null});
+        const actions: MsgAction[] = [
+            change("token_mint", "500"),
+            {type: "admin_execute", daoId: "9", actions: [change("token_burn", "200"), change("token_mint", "10")]},
+            change("token_mint", "1"),
+        ];
+        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} tokenFacts={() => ({supply: "1000", decimals: 0, fees: null})} />);
+        expect(screen.getAllByTestId("token-detail").map((t) => t.textContent)).toEqual(["Supply 1,000 → 1,500", "Supply 1,300 → 1,310", "Supply 1,310 → 1,311"]);
+    });
+
     it("giving the admin up says what ends", () => {
         const actions: MsgAction[] = [{type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ""}];
         wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} />);
