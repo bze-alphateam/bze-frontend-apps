@@ -7,7 +7,9 @@ const ids = (entries: {id: string}[]) => entries.map((e) => e.id);
 describe("the action registry", () => {
     it("lists every entry once, in the order the picker shows them", () => {
         expect(ids([...ACTION_ENTRIES])).toEqual([
-            "pay", "update-metadata", "update-rules", "update-members", "update-electorate",
+            "pay",
+            "token-mint", "token-burn", "token-stop-minting", "token-metadata", "token-fees", "token-transfer-admin", "token-renounce-admin",
+            "update-metadata", "update-rules", "update-members", "update-electorate",
             "nominate-admin", "withdraw-nomination", "accept-nomination", "create-sub-dao", "sub-dao-admin", "sub-dao-execute", "custom",
         ]);
         expect(new Set(ids([...ACTION_ENTRIES])).size).toBe(ACTION_ENTRIES.length);

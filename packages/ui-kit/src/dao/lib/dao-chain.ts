@@ -5,6 +5,9 @@ import {
 import {getAddressBalances} from '../../query/bank';
 import {getDenomReward, getDenomRewardParticipations} from '../../query/denom_rewards';
 import {getRestClient} from '../../query/client';
+import {getDenomConfigInfo} from '../../query/denom_config';
+import {getFactoryDenomAuthority} from '../../query/factory';
+import {getAllSupplyMetadata} from '../../query/supply';
 import {getDaoStakeSources, getTxEvents} from '../../query/dao_sources';
 import {getStakingRewardParticipantByAddress} from '../../query/rewards';
 import {bze} from '@bze/bzejs';
@@ -12,6 +15,7 @@ import {PageRequest} from '@bze/bzejs/cosmos/base/query/v1beta1/pagination';
 import {createDaoScanClient, browserScanGetter, type DaoScanClient} from './dao-scan';
 import {createDaoPageScan} from './dao-page-scan';
 import {createTreasuryScan, type TreasuryScan} from './treasury-activity';
+import type {TokenAdminChain} from './dao-tokens';
 import {createDaoProposalScan} from './dao-proposal-scan';
 import {createCloseTimes} from './close-times';
 import type {ProposalChain, ProposalDeps} from './proposal-loader';
@@ -182,9 +186,34 @@ export const liveSubDaoDeps: SubDaoDeps = {
     scan: liveDaoScan,
 };
 
+/** The chain's factory tokens and who administers them. The reads of ui-kit that answer a failure with a value throw here. */
+export const liveTokenAdminChain: TokenAdminChain = {
+    async allMetadata() {
+        const metadata = await getAllSupplyMetadata();
+        if (!metadata) throw new Error('the token metadata could not be read');
+        return metadata;
+    },
+    async authority(denom) {
+        const authority = await getFactoryDenomAuthority(denom);
+        if (!authority) throw new Error(`the admin of ${denom} could not be read`);
+        return {admin: authority.admin, mintable: authority.mintable};
+    },
+    async supply(denom) {
+        const client = await getRestClient();
+        return (await client.cosmos.bank.v1beta1.supplyOf({denom})).amount.amount;
+    },
+    async fees(denom) {
+        // past the cache: what is not changed is sent back as it is read here
+        const {status, communityPool, transferFee, gasSurcharge} = await getDenomConfigInfo(denom, {fresh: true});
+        if (status !== 'ok') throw new Error(`the fees of ${denom} could not be read`);
+        return {communityPool, transferFee, gasSurcharge};
+    },
+};
+
 export const liveRelationDeps: RelationDeps = {
     chain: liveRelationChain,
     scan: createRelationScan(browserScanGetter),
+    tokens: liveTokenAdminChain,
 };
 
 /** The chain reads that tell whether a nomination is still valid (the nominated DAO's admin chain). */

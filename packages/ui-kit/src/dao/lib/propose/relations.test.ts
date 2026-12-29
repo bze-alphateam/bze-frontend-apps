@@ -2,7 +2,8 @@ import {describe, expect, it, vi} from "vitest";
 import type {Dao, DaoControllerResponse} from "../../../types/dao";
 import type {NominationChain} from "../admin/nomination";
 import {ScanUnavailableError} from "../dao-scan";
-import {CONFIG, DAO_ADDRESS, OTHER, SUB_ADDRESS, THIRD} from "../../test/composer-fixtures";
+import type {TokenAdminChain} from "../dao-tokens";
+import {ALPHA, CONFIG, DAO_ADDRESS, OTHER, SUB_ADDRESS, THIRD, tokenWith} from "../../test/composer-fixtures";
 import {
     createRelationScan, loadNominations, loadRelations, NOMINATION_LIMIT, splitStaleNominations, staleNominationText,
     type RelationChain, type RelationDeps, type Relations, type RelationScan,
@@ -130,6 +131,36 @@ describe("stale nominations", () => {
         expect(staleNominationText(byParent)).toBe("Out of date: Meadow DAO, which runs Pollen Fund, changed its admin. Meadow DAO has to nominate again.");
         const above = {...byParent, changed: {id: "15", name: "Guild"}};
         expect(staleNominationText(above)).toBe("Out of date: Guild, which controls Meadow DAO, changed its admin. Meadow DAO has to nominate again.");
+    });
+});
+
+describe("the tokens it is the admin of", () => {
+    const beta = `factory/${OTHER}/beta`;
+    const gamma = `factory/${OTHER}/gamma`;
+    const admins: Record<string, string> = {[ALPHA]: DAO_ADDRESS, [beta]: SUB_ADDRESS, [gamma]: THIRD};
+    const tokens = (over: Partial<TokenAdminChain> = {}): TokenAdminChain => ({
+        allMetadata: async () => [ALPHA, beta, gamma].map((denom) => tokenWith({denom}).metadata),
+        authority: async (denom) => ({admin: admins[denom], mintable: true}),
+        supply: async () => "1",
+        fees: async () => tokenWith().fees!,
+        ...over,
+    });
+
+    it("are the DAO's and its sub-DAOs', each naming its admin", async () => {
+        const result = await loadRelations({...deps({getDaosByAdmin: async () => ({items: [dao()], nextKey: null})}), tokens: tokens()}, me);
+        expect(result.tokens?.map((t) => [t.denom, t.admin])).toEqual([[ALPHA, DAO_ADDRESS], [beta, SUB_ADDRESS]]);
+    });
+
+    it("are unreadable (null), never a short list, when one admin cannot be read", async () => {
+        const authority = async (denom: string) => {
+            if (denom === gamma) throw new Error("HTTP 500");
+            return {admin: admins[denom], mintable: true};
+        };
+        expect((await loadRelations({...deps(), tokens: tokens({authority})}, me)).tokens).toBeNull();
+    });
+
+    it("are absent when no token chain is given", async () => {
+        expect(await loadRelations(deps(), me)).not.toHaveProperty("tokens");
     });
 });
 

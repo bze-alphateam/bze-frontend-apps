@@ -106,16 +106,15 @@ describe("ActionsPanel: token messages", () => {
         const cards = screen.getAllByTestId("action");
         expect(cards.map((c) => within(c).getByTestId("action-title").textContent)).toEqual([
             `Make ${truncateAddress(DESK)} the admin of HONEY`,
-            `Mint 500 ${HONEY} to Honey DAO`,
-            `Burn 20 ${HONEY}`,
-            "Change HONEY's name / logo / description",
+            `Mint 500 ${HONEY} to the DAO`,
+            `Burn 20 ${HONEY} from the DAO`,
+            "Change HONEY's name and description",
             "Give up the admin of HONEY",
         ]);
         expect(screen.queryByTestId("action-raw")).toBeNull();
-        expect(cards[3]).toHaveTextContent("Name: Honey · Symbol: HONEY");
+        expect(cards[3]).toHaveTextContent("Name: Honey");
         expect(cards[3]).toHaveTextContent("URI: https://example.org/h.png");
-        expect(cards[4]).toHaveTextContent("only chain governance can assign a new admin");
-        expect(cards[4]).not.toHaveTextContent(/for good|cannot be undone/);
+        expect(cards[4]).toHaveTextContent("Ends minting for good, and every other change");
         expect(JSON.parse(screen.getByTestId("raw-messages-json").textContent ?? "null")).toHaveLength(5);
     });
 

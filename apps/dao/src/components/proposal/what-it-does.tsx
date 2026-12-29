@@ -3,10 +3,10 @@
 import type {ReactNode} from 'react';
 import NextLink from 'next/link';
 import {chakra, Flex} from '@chakra-ui/react';
-import {LuCode, LuCoins, LuCrown, LuFlame, LuGitBranchPlus, LuKeyRound, LuNetwork, LuPencil, LuSlidersHorizontal, LuTag, LuUndo2, LuUserCheck, LuUsers, LuVote, LuWallet} from 'react-icons/lu';
+import {LuCode, LuCoins, LuCrown, LuFlame, LuGitBranchPlus, LuKeyRound, LuLock, LuNetwork, LuPencil, LuPercent, LuSlidersHorizontal, LuTag, LuUndo2, LuUserCheck, LuUsers, LuVote, LuWallet} from 'react-icons/lu';
 import {
-    nominateEntry, withdrawEntry, electorateEntry, membersEntry, metadataEntry, electorateSummary, subDaoSummary, acceptLine, TOKEN_RENOUNCE_NOTE, tokenTitle,
-    truncateAddress, type DaoCoin, type DaoProposalStatus, type StaleAccept, type MsgAction, type TokenAction,
+    nominateEntry, withdrawEntry, electorateEntry, membersEntry, metadataEntry, electorateSummary, subDaoSummary, acceptLine, tokenDenomOf, tokenDetail, tokenTitle,
+    truncateAddress, type DaoCoin, type DaoProposalStatus, type StaleAccept, type MsgAction, type TokenAction, type TokenFacts,
 } from '@bze/bze-ui-kit';
 import {AddressLine} from '@/components/dao/page/panel';
 import {PlainText} from '@/components/ui/plain-text';
@@ -28,6 +28,8 @@ interface Ctx {
      * already holds its changes); null for a stake DAO or when unknown.
      */
     memberCount: number | null;
+    /** A token as it is now, for the supply before and after a mint: given only while the proposal votes. */
+    tokenFacts?: (denom: string) => TokenFacts | undefined;
 }
 
 /** What became of the SubDAOs a proposal creates (board F6), in the order of its "Create a SubDAO" actions. */
@@ -53,6 +55,8 @@ export const TOKEN_ICONS: Record<TokenAction['type'], ReactNode> = {
     token_change_admin: <LuKeyRound size={18} />,
     token_mint: <LuCoins size={18} />,
     token_burn: <LuFlame size={18} />,
+    token_disable_minting: <LuLock size={18} />,
+    token_set_fees: <LuPercent size={18} />,
     token_set_metadata: <LuTag size={18} />,
 };
 
@@ -90,8 +94,8 @@ function titleOf(action: MsgAction, ctx: Ctx): string {
         case 'accept_admin': return `Become the admin of ${daoLabel(action.daoId, ctx)}`;
         case 'admin_execute': return `Run ${action.actions.length === 1 ? 'an action' : `${action.actions.length} actions`} as the SubDAO ${daoLabel(action.daoId, ctx)}`;
         case 'create_sub_dao': return `Creates SubDAO ${action.name}`;
-        case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_set_metadata':
-            return tokenTitle(action, ctx.formatCoin, (a) => ctx.nameOf(a) ?? truncateAddress(a));
+        case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_disable_minting': case 'token_set_fees': case 'token_set_metadata':
+            return tokenTitle(action, ctx.formatCoin, (a) => ctx.nameOf(a) ?? truncateAddress(a), (id) => daoLabel(id, ctx));
         case 'other': return action.title;
     }
 }
@@ -131,6 +135,33 @@ function SubDaoTitle({action, outcome, created}: {action: Extract<MsgAction, {ty
         <Flex gap="8px" align="center" wrap="wrap">
             <chakra.strong fontSize="15px" color="fg" data-testid="action-title">{`Creates SubDAO ${action.name}`}</chakra.strong>
             {outcome?.state === 'failed' && <Pill tone="danger" testId="sub-dao-not-run">Not run</Pill>}
+        </Flex>
+    );
+}
+
+/** A token action under its title: its detail line, and in full what the line shortens (the accounts, the texts). */
+export function TokenBody({action, facts, nameOf}: {action: TokenAction; facts?: TokenFacts; nameOf: Ctx['nameOf']}) {
+    const detail = tokenDetail(action, facts);
+    return (
+        <Flex direction="column" gap="2px" minW="0">
+            {detail && <chakra.span overflowWrap="anywhere" data-testid="token-detail">{detail}</chakra.span>}
+            {action.type === 'token_change_admin' && action.newAdmin && <AddressLine address={action.newAdmin} name={nameOf(action.newAdmin)} />}
+            {action.type === 'token_set_fees' && action.fees.communityPool && <AddressLine address={action.fees.communityPool} name={nameOf(action.fees.communityPool)} />}
+            {action.type === 'token_set_metadata' && (
+                <>
+                    {/* the ready-made action never changes these two; a custom message can, and must not hide it */}
+                    {action.symbol && action.symbol !== action.token && <span>Symbol: <strong>{action.symbol}</strong></span>}
+                    {action.uri && <chakra.span overflowWrap="anywhere">URI: {action.uri}</chakra.span>}
+                    {action.description
+                        ? (
+                            <chakra.details>
+                                <chakra.summary cursor="pointer" color="hg.link" fontWeight="600">Description</chakra.summary>
+                                <PlainText text={action.description} color="hg.text.secondary" />
+                            </chakra.details>
+                        )
+                        : <span>No description</span>}
+                </>
+            )}
         </Flex>
     );
 }
@@ -226,24 +257,8 @@ function Body({action, ctx, after = null, outcome, created}: {
                 </Flex>
             );
         }
-        case 'token_change_admin':
-            return action.newAdmin
-                ? <Flex as="span" direction="column" gap="2px"><span>{`The admin rights of ${action.token} go to:`}</span><AddressLine address={action.newAdmin} name={ctx.nameOf(action.newAdmin)} /></Flex>
-                : <span>{TOKEN_RENOUNCE_NOTE}</span>;
-        case 'token_mint':
-            return <Flex as="span" gap="6px" align="center" wrap="wrap"><span>The new tokens go to</span><AddressLine address={action.to} name={ctx.nameOf(action.to)} /></Flex>;
-        case 'token_burn':
-            return <Flex as="span" gap="6px" align="center" wrap="wrap"><span>Burned from the balance of</span><AddressLine address={action.from} name={ctx.nameOf(action.from)} /></Flex>;
-        case 'token_set_metadata':
-            return (
-                <Flex direction="column" gap="2px" minW="0">
-                    <span>{"It replaces the token's whole metadata with:"}</span>
-                    {action.name && <span>Name: <strong>{action.name}</strong></span>}
-                    {action.symbol && <span>Symbol: <strong>{action.symbol}</strong></span>}
-                    {action.uri && <chakra.span overflowWrap="anywhere">URI: {action.uri}</chakra.span>}
-                    {action.description && <PlainText text={action.description} color="hg.text.secondary" />}
-                </Flex>
-            );
+        case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_disable_minting': case 'token_set_fees': case 'token_set_metadata':
+            return <TokenBody action={action} facts={ctx.tokenFacts?.(tokenDenomOf(action))} nameOf={ctx.nameOf} />;
         case 'other':
             return (
                 <Flex direction="column" gap="6px" minW="0">

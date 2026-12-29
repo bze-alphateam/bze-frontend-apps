@@ -3,11 +3,13 @@
 import {useState, type ReactNode} from 'react';
 import {Button, chakra, CloseButton, Dialog, Flex, Portal} from '@chakra-ui/react';
 import {
-    LuArrowUp, LuCode, LuGitBranchPlus, LuNetwork, LuPencil, LuPlus, LuSend, LuSlidersHorizontal, LuTrash2, LuUndo2, LuUserCheck, LuUserPlus, LuUsers, LuVote,
+    LuArrowUp, LuCode, LuGitBranchPlus, LuNetwork, LuPencil, LuPlus, LuSend, LuSlidersHorizontal, LuTrash2, LuUndo2, LuUserCheck, LuUserPlus, LuUsers, LuUserX, LuVote,
 } from 'react-icons/lu';
 import {
     hgVariant, Notice, truncateAddress, composeAction, availableActions, findAction, ACCEPT_ID, NOMINATE_ID, WITHDRAW_ID, CREATE_SUB_DAO_ID, creationFeeText,
-    treasurySpend, CUSTOM_ID, ELECTORATE_ID, MEMBERS_ID, METADATA_ID, PAY_ID, RULES_ID, innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, cardDetail, isTokenAction,
+    treasurySpend, CUSTOM_ID, ELECTORATE_ID, MEMBERS_ID, METADATA_ID, PAY_ID, RULES_ID, innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, cardDetail, isTokenAction, adminTokenTicker, daoAdminSubtitle,
+    startingFields, TOKEN_ACTION_IDS, TOKEN_BURN_ID, TOKEN_FEES_ID, TOKEN_GROUP, TOKEN_METADATA_ID, TOKEN_MINT_ID, TOKEN_RENOUNCE_ID, TOKEN_STOP_MINTING_ID,
+    TOKEN_TRANSFER_ID, tokenActionGroups, tokenDenomOf, tokenDetail, tokenFactsOf, tokenFormTitle, tokenOfFields, tokensOf,
     pickerSubtitle, tokenTitle, tryDescribe, staleNominationText, groupOf, OTHER_DAOS_GROUP, PICKER_GROUPS, pickerTestId, STALE_NOTE, SUB_IDS, SUBDAOS_GROUP,
     type DaoCoin, type ComposedAction, type SubAdminMode, type ActionContext, type ActionDraft, type ActionEntry, type ActionFields, type MsgAction,
     type CardTextContext, type Segment, type StaleNomination,
@@ -32,6 +34,13 @@ const ICONS: Record<string, ReactNode> = {
     [SUB_ADMIN_ID]: <LuNetwork />,
     [SUB_EXECUTE_ID]: <LuNetwork />,
     [CREATE_SUB_DAO_ID]: <LuGitBranchPlus />,
+    [TOKEN_MINT_ID]: TOKEN_ICONS.token_mint,
+    [TOKEN_BURN_ID]: TOKEN_ICONS.token_burn,
+    [TOKEN_STOP_MINTING_ID]: TOKEN_ICONS.token_disable_minting,
+    [TOKEN_METADATA_ID]: TOKEN_ICONS.token_set_metadata,
+    [TOKEN_FEES_ID]: TOKEN_ICONS.token_set_fees,
+    [TOKEN_TRANSFER_ID]: TOKEN_ICONS.token_change_admin,
+    [TOKEN_RENOUNCE_ID]: <LuUserX />,
 };
 
 /**
@@ -50,6 +59,8 @@ const COPY: Record<string, {hint?: string; form?: string; tag?: string}> = {
     [WITHDRAW_ID]: {},
     [ACCEPT_ID]: {form: 'Become the admin of another DAO'},
     [CREATE_SUB_DAO_ID]: {},
+    // under the token's own heading in the picker: the label says it all
+    ...Object.fromEntries(TOKEN_ACTION_IDS.map((id) => [id, {}])),
 };
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -122,9 +133,10 @@ const ActionCard = ({index, draft, composed, ctx, nested, formatCoin, text, lock
     if (!entry) return null;
     const read = composed?.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker) : null;
     const action: MsgAction | null = read?.ok ? read.action : null;
-    // a custom message the describers read as a token action: the proposal page's title and icon
-    const token = draft.type === CUSTOM_ID && action && isTokenAction(action) ? action : null;
-    const tokenText = token && tokenTitle(token, formatCoin, (a) => text.nameOf(a) ?? truncateAddress(a));
+    // a token action, picked or written as a custom message: the proposal page's title, detail and icon
+    const token = action && isTokenAction(action) ? action : null;
+    const tokenText = token && tokenTitle(token, formatCoin, (a) => text.nameOf(a) ?? truncateAddress(a), text.daoName);
+    const tokenLine = token && tokenDetail(token, tokenFactsOf(tokenDenomOf(token), ctx));
     const error = composed?.error;
     const number = index + 1;
 
@@ -137,8 +149,9 @@ const ActionCard = ({index, draft, composed, ctx, nested, formatCoin, text, lock
                 <chakra.span fontSize="12px" fontWeight="700" color="hg.text.faint" w="14px" pt="10px" flex="none">{number}</chakra.span>
                 <IconTile id={draft.type} icon={token ? TOKEN_ICONS[token.type] : undefined} />
                 <Flex direction="column" gap="4px" fontSize="14px" lineHeight="1.55" minW="0">
-                    <chakra.strong fontSize="15px" data-testid="action-card-title">{tokenText ? (nested ? `As ${ctx.dao.name}: ${lowerFirst(tokenText)}` : tokenText) : cardTitle(draft, entry, ctx, nested)}</chakra.strong>
+                    <chakra.strong fontSize="15px" data-testid="action-card-title">{tokenText ? (nested ? `As ${ctx.dao.name}: ${lowerFirst(tokenText).replace(/ (to|from) the DAO$/, ' $1 its treasury')}` : tokenText) : cardTitle(draft, entry, ctx, nested)}</chakra.strong>
                     {action && !token && <DetailLine segments={cardDetail(action, text)} testId="action-preview" />}
+                    {tokenLine && <DetailLine segments={[{text: tokenLine}]} testId="action-preview" />}
                     {action?.type === 'create_sub_dao' && (
                         <chakra.span color="hg.text.faint" fontSize="13px" data-testid="sub-dao-run-by">
                             {`Run by ${ctx.dao.name}${ctx.runsNow ? ', not by you' : ''}${/[1-9]/.test(ctx.params.dao_creation_fee.amount) ? ` · ${creationFeeText(ctx)} fee from the treasury` : ''}`}
@@ -155,7 +168,7 @@ const ActionCard = ({index, draft, composed, ctx, nested, formatCoin, text, lock
                             <chakra.pre m="0" mt="6px" p="10px" bg="hg.card" borderRadius="10px" overflowX="auto" fontSize="12px" data-testid="action-json">{action.json}</chakra.pre>
                         </chakra.details>
                     )}
-                    {token && (
+                    {token && draft.type === CUSTOM_ID && (
                         <chakra.details fontSize="12px" color="hg.text.faint">
                             <chakra.summary cursor="pointer">The message as JSON</chakra.summary>
                             <chakra.pre m="0" mt="6px" p="10px" bg="hg.card" borderRadius="10px" overflowX="auto" fontSize="12px" data-testid="action-json">{String(draft.fields.json ?? '')}</chakra.pre>
@@ -217,10 +230,13 @@ const ActionEditor = ({commitLabel, wording, draft, ctx, nested, editing, format
 
     const composed = composeAction(draft, ctx, findAction);
     // an untouched form is not an error yet; an attempt to add it is
-    const dirty = tried || JSON.stringify(draft.fields) !== JSON.stringify(entry.initialFields(ctx));
+    const dirty = tried || JSON.stringify(draft.fields) !== JSON.stringify(startingFields(entry, ctx, draft.fields.denom));
     const sub = SUB_IDS.includes(draft.type) ? ctx.subDaos?.find((s) => s.dao.id === draft.fields.daoId) : undefined;
     const copy = COPY[draft.type];
-    const title = sub ? `Manage ${sub.dao.name}` : copy?.form ?? entry.label;
+    const token = TOKEN_ACTION_IDS.includes(draft.type) ? tokenOfFields(draft.fields, ctx) : undefined;
+    const title = sub ? `Manage ${sub.dao.name}` : token ? tokenFormTitle(entry, token, ctx) : copy?.form ?? entry.label;
+    // the DAO's own admin, not the token's ("Transfer token admin")
+    const subtitle = draft.type === NOMINATE_ID ? daoAdminSubtitle(ctx.dao.name, tokensOf(ctx).map((t) => adminTokenTicker(t, ctx))) : null;
     const tag = sub ? `${ctx.dao.name} is its admin` : copy?.tag;
     const read = draft.type === CUSTOM_ID && composed.msg && !composed.error ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker) : null;
     const rules = draft.type === RULES_ID && composed.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos) : null;
@@ -251,6 +267,7 @@ const ActionEditor = ({commitLabel, wording, draft, ctx, nested, editing, format
                     ? <chakra.span fontSize="12px" fontWeight="600" px="9px" py="3px" borderRadius="999px" color="hg.warning.text" bg="hg.warning/12" borderWidth="1px" borderColor="hg.warning/40" data-testid="advanced-pill">Advanced</chakra.span>
                     : tag && <chakra.span fontSize="12px" lineHeight="1.5" color="hg.text.faint">{tag}</chakra.span>}
             </Flex>
+            {subtitle && <chakra.span mt="-8px" fontSize="13px" color="hg.text.secondary" data-testid="action-subtitle">{subtitle}</chakra.span>}
             {ways.length > 1 && (
                 <Segmented
                     label={`Manage ${sub?.dao.name ?? 'the SubDAO'}`}
@@ -346,6 +363,7 @@ const Picker = ({open, onClose, ctx, entries, stale, onPick}: PickerProps) => {
     const has = (id: string) => entries.some((e) => e.id === id);
     const subs = ctx.subDaos !== null && ctx.subDaos.length > 0 && SUB_IDS.some(has);
     const groups = PICKER_GROUPS.map((group, i) => ({group, list: entries.filter((e) => groupOf(e.id) === i && !(subs && SUB_IDS.includes(e.id)))}));
+    const tokenGroups = tokenActionGroups(ctx);
 
     const rows = (list: ActionEntry[]) => list.map((entry) => {
         if (entry.id === ACCEPT_ID && ctx.incoming) {
@@ -372,6 +390,15 @@ const Picker = ({open, onClose, ctx, entries, stale, onPick}: PickerProps) => {
                         </Dialog.Header>
                         <Dialog.Body px="24px" pt="16px" pb="24px" display="flex" flexDirection="column" gap="8px">
                             {groups.map(({group, list}) => {
+                                // one group per token the DAO is the admin of: the row also chooses the token
+                                if (group.title === TOKEN_GROUP) {
+                                    return tokenGroups.map((t) => (
+                                        <Flex key={t.denom} direction="column" gap="8px" data-testid={pickerTestId(TOKEN_GROUP)}>
+                                            <GroupTitle>{t.title}</GroupTitle>
+                                            {t.entries.map((e) => <PickerRow key={e.id} id={e.id} title={e.label} testId={`add-${e.id}`} onClick={() => onPick(e.id, startingFields(e, ctx, t.denom))} />)}
+                                        </Flex>
+                                    ));
+                                }
                                 const isOther = group.title === OTHER_DAOS_GROUP;
                                 const groupStale = isOther ? stale : [];
                                 const subRows = group.title === SUBDAOS_GROUP && subs ? ctx.subDaos ?? [] : [];

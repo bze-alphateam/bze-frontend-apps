@@ -7,6 +7,7 @@ import {metadataEntry} from './metadata';
 import {payEntry} from './pay';
 import {rulesEntry} from './rules';
 import {createSubExecuteEntry, subAdminEntry} from './sub-dao';
+import {TOKEN_ENTRIES} from './token';
 import type {ActionContext, ActionEntry} from './types';
 
 /**
@@ -20,6 +21,8 @@ import type {ActionContext, ActionEntry} from './types';
  */
 export const ACTION_ENTRIES: readonly ActionEntry[] = [
     payEntry,
+    // what the DAO does as the admin of a token
+    ...TOKEN_ENTRIES,
     metadataEntry,
     rulesEntry,
     membersEntry,

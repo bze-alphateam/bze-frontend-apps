@@ -1,0 +1,200 @@
+import {useState} from "react";
+import {describe, expect, it, vi} from "vitest";
+import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
+import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
+import {composeAction, findAction, truncateAddress, type ActionContext, type ActionDraft} from "@bze/bze-ui-kit";
+import {ALPHA, ctxWith, DAO, OTHER, SUB_ADDRESS, SUB_DAO, tokenCtx, tokenWith} from "@/test/composer-fixtures";
+import {ActionsList} from "./actions-list";
+
+vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
+    useToast: () => ({toast: vi.fn()}),
+}));
+
+const formatCoin = (c: {denom: string; amount: string}) => `${Number(c.amount) / 1e6} ${c.denom === ALPHA ? "ALPHA" : c.denom}`;
+const BETA = `factory/${OTHER}/beta`;
+const beta = () => {
+    const token = tokenWith({denom: BETA});
+    return {...token, metadata: {...token.metadata, symbol: "BETA", name: "Beta"}};
+};
+
+const Harness = ({ctx, onDrafts = () => {}, staged = true}: {ctx: ActionContext; onDrafts?: (drafts: ActionDraft[]) => void; staged?: boolean}) => {
+    const [drafts, setDrafts] = useState<ActionDraft[]>([]);
+    return (
+        <ChakraProvider value={defaultSystem}>
+            <ActionsList
+                staged={staged} drafts={drafts} composed={drafts.map((d) => composeAction(d, ctx, findAction))} ctx={ctx} maxActions={16} formatCoin={formatCoin}
+                onChange={(next) => { setDrafts(next); onDrafts(next); }}
+            />
+        </ChakraProvider>
+    );
+};
+
+const openPicker = async () => {
+    fireEvent.click(screen.getByTestId("add-action"));
+    return screen.findByTestId("action-picker");
+};
+const choose = async (id: string, group = 0) => {
+    const picker = await openPicker();
+    fireEvent.click(within(within(picker).getAllByTestId("picker-group-token")[group]).getByTestId(`add-${id}`));
+    await waitFor(() => expect(screen.queryByTestId("action-picker")).toBeNull());
+    return screen.getByTestId("action-editor");
+};
+const type = (testId: string, value: string) => fireEvent.change(screen.getByTestId(testId), {target: {value}});
+const commit = () => fireEvent.click(screen.getByTestId("action-commit"));
+const title = () => screen.getByTestId("action-card-title").textContent;
+const detail = () => screen.getByTestId("action-preview").textContent;
+
+describe("the Token group of the picker", () => {
+    it("sits between Basics and This DAO, named after the token", async () => {
+        render(<Harness ctx={tokenCtx()} />);
+        const picker = await openPicker();
+        expect([...picker.querySelectorAll("[data-testid^=picker-group-]")].map((g) => g.getAttribute("data-testid")).slice(0, 3))
+            .toEqual(["picker-group-basics", "picker-group-token", "picker-group-this-dao"]);
+        expect(within(picker).getByTestId("picker-group-token")).toHaveTextContent("Token · ALPHA");
+    });
+
+    it("has no minting rows once minting is off", async () => {
+        render(<Harness ctx={tokenCtx({tokens: [tokenWith({mintable: false})]})} />);
+        const group = within(await openPicker()).getByTestId("picker-group-token");
+        expect(within(group).queryByTestId("add-token-mint")).toBeNull();
+        expect(within(group).queryByTestId("add-token-stop-minting")).toBeNull();
+        expect(within(group).getByTestId("add-token-burn")).toBeTruthy();
+    });
+
+    it("is not there for a DAO that is no token's admin", async () => {
+        render(<Harness ctx={ctxWith({tokens: []})} />);
+        expect(within(await openPicker()).queryByTestId("picker-group-token")).toBeNull();
+    });
+
+    it("the inline list has the same group", async () => {
+        const onDrafts = vi.fn();
+        render(<Harness ctx={tokenCtx({tokens: [tokenWith(), beta()]})} staged={false} onDrafts={onDrafts} />);
+        const groups = within(await openPicker()).getAllByTestId("picker-group-token");
+        fireEvent.click(within(groups[1]).getByTestId("add-token-metadata"));
+        expect(onDrafts.mock.lastCall?.[0]).toMatchObject([{type: "token-metadata", fields: {denom: BETA, name: "Beta"}}]);
+    });
+});
+
+describe("the token forms", () => {
+    it("mint: where it goes, the supply after, and the card in the proposal's words", async () => {
+        render(<Harness ctx={tokenCtx()} />);
+        const editor = await choose("token-mint");
+        expect(within(editor).getByRole("heading")).toHaveTextContent("Mint ALPHA");
+        expect(editor).toHaveTextContent("The DAO's treasury");
+        expect(screen.getByTestId("token-supply")).toHaveTextContent("210,322");
+        expect(screen.queryByTestId("token-denom")).toBeNull();
+        type("token-amount", "10000");
+        expect(screen.getByTestId("token-supply")).toHaveTextContent("210,322 → 220,322");
+        commit();
+        expect(title()).toBe("Mint 10000 ALPHA to the DAO");
+        expect(detail()).toBe("Supply 210,322 → 220,322");
+        expect(screen.queryByTestId("action-json")).toBeNull();
+    });
+
+    it("burn: never more than the treasury holds", async () => {
+        render(<Harness ctx={tokenCtx()} />);
+        await choose("token-burn");
+        expect(screen.getByTestId("token-held")).toHaveTextContent("The treasury holds 15,000 ALPHA");
+        type("token-amount", "15001");
+        expect(screen.getByTestId("action-error")).toHaveTextContent("The treasury holds less than this.");
+        commit();
+        expect(screen.queryByTestId("action-row")).toBeNull();
+        type("token-amount", "1000");
+        expect(screen.getByTestId("token-supply")).toHaveTextContent("210,322 → 209,322");
+        commit();
+        expect(title()).toBe("Burn 1000 ALPHA from the DAO");
+    });
+
+    it("turn off minting: what ends, what stays, no phrase to type", async () => {
+        render(<Harness ctx={tokenCtx()} />);
+        await choose("token-stop-minting");
+        expect(screen.getByTestId("token-ends")).toHaveTextContent("Minting ALPHA, by anyone, ever");
+        expect(screen.getByTestId("token-stays")).toHaveTextContent("The DAO stays ALPHA's admin");
+        expect(screen.getByTestId("token-supply")).toHaveTextContent("210,322 ALPHA");
+        commit();
+        expect(title()).toBe("Turn off minting of ALPHA for good");
+        expect(detail()).toBe("Nobody can mint it again");
+    });
+
+    it("name and description: counters, and the ticker stays", async () => {
+        render(<Harness ctx={tokenCtx()} />);
+        const editor = await choose("token-metadata");
+        expect(screen.getByTestId("token-name-count")).toHaveTextContent("9 / 64 characters");
+        expect(editor).toHaveTextContent("The ticker can't change.");
+        // nothing changed yet: said only when it is added
+        expect(screen.queryByTestId("action-error")).toBeNull();
+        commit();
+        expect(screen.getByTestId("action-error")).toHaveTextContent("same as today");
+        type("token-name", "Alpha Crew");
+        commit();
+        expect(title()).toBe("Change ALPHA's name and description");
+        expect(detail()).toBe("Name: Alpha Crew");
+    });
+
+    it("fees: lists what changes, and the defaults are one click away", async () => {
+        render(<Harness ctx={tokenCtx()} />);
+        await choose("token-fees");
+        expect(screen.queryByTestId("token-fee-changes")).toBeNull();
+        type("token-transfer-fee", "1");
+        expect(screen.getByTestId("token-fee-changes")).toHaveTextContent("Transfer fee 0% → 1%");
+        fireEvent.click(screen.getByTestId("token-fees-reset"));
+        expect(screen.getByTestId("token-transfer-fee")).toHaveValue("0");
+        type("token-transfer-fee", "1");
+        commit();
+        expect(title()).toBe("Change ALPHA's fees");
+        expect(detail()).toBe("Transfer fee 0% → 1%");
+    });
+
+    it("transfer and renounce the token's admin", async () => {
+        render(<Harness ctx={tokenCtx()} />);
+        await choose("token-transfer-admin");
+        expect(screen.getByTestId("token-admin-now")).toHaveTextContent(DAO.name);
+        expect(screen.getByTestId("token-transfer-note")).toHaveTextContent("The DAO can no longer change ALPHA, and it leaves ALPHA's page together with its SubDAOs.");
+        type("token-new-admin", OTHER);
+        commit();
+        expect(title()).toBe(`Make ${truncateAddress(OTHER)} the admin of ALPHA`);
+        fireEvent.click(screen.getByTestId("action-remove"));
+
+        await choose("token-renounce-admin");
+        expect(screen.getByTestId("token-ends")).toHaveTextContent("The DAO on ALPHA's page");
+        commit();
+        expect(title()).toBe("Give up the admin of ALPHA");
+        expect(detail()).toBe("Ends minting for good, and every other change");
+    });
+
+    it("with several tokens the form names the one picked and can switch", async () => {
+        render(<Harness ctx={tokenCtx({tokens: [tokenWith(), beta()]})} />);
+        await choose("token-metadata", 1);
+        expect(screen.getByTestId("token-denom")).toHaveValue(BETA);
+        expect(screen.getByTestId("token-name")).toHaveValue("Beta");
+        expect(screen.queryByTestId("action-error")).toBeNull();
+        type("token-denom", ALPHA);
+        expect(screen.getByTestId("token-name")).toHaveValue("AlphaTeam");
+    });
+
+    it("a SubDAO's token is offered only among the SubDAO's own actions", async () => {
+        const ctx = tokenCtx({subDaos: [SUB_DAO], tokens: [tokenWith({admin: SUB_ADDRESS})]});
+        render(<Harness ctx={ctx} />);
+        const picker = await openPicker();
+        expect(within(picker).queryByTestId("picker-group-token")).toBeNull();
+        fireEvent.click(within(picker).getByTestId(`manage-sub-dao-${SUB_DAO.dao.id}`));
+        await waitFor(() => expect(screen.queryByTestId("action-picker")).toBeNull());
+        fireEvent.click(within(screen.getByTestId("nested-actions")).getByTestId("add-action"));
+        expect(within(await screen.findByTestId("action-picker")).getByTestId("picker-group-token")).toHaveTextContent("Token · ALPHA");
+    });
+});
+
+describe("Change admin, the DAO's own", () => {
+    it("says it is not the token's, only when the DAO is a token's admin", async () => {
+        const open = async (ctx: ActionContext) => {
+            const {unmount} = render(<Harness ctx={ctx} />);
+            fireEvent.click(within(await openPicker()).getByTestId("add-nominate-admin"));
+            const subtitle = (await screen.findByTestId("action-editor")).querySelector("[data-testid=action-subtitle]")?.textContent ?? null;
+            unmount();
+            return subtitle;
+        };
+        expect(await open(tokenCtx())).toBe(`Of ${DAO.name}, not of ALPHA`);
+        expect(await open(ctxWith())).toBeNull();
+    });
+});

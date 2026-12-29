@@ -218,12 +218,12 @@ describe("describeMessage: the tokenfactory messages a token's admin signs", () 
 
     it("a mint reads its one coin and goes to the signer, as the chain does", () => {
         expect(describeMessage(msg("/bze.tokenfactory.MsgMint", {creator: "bze1dao", coins: `5000000${HONEY}`}), tickers))
-            .toEqual({type: "token_mint", coin: {denom: HONEY, amount: "5000000"}, to: "bze1dao"});
+            .toEqual({type: "token_mint", coin: {denom: HONEY, amount: "5000000"}, to: "bze1dao", subDao: null});
     });
 
     it("a burn reads its one coin and burns from the signer's own balance", () => {
         expect(describeMessage(msg("/bze.tokenfactory.MsgBurn", {creator: "bze1dao", coins: `250${HONEY}`}), tickers))
-            .toEqual({type: "token_burn", coin: {denom: HONEY, amount: "250"}, from: "bze1dao"});
+            .toEqual({type: "token_burn", coin: {denom: HONEY, amount: "250"}, from: "bze1dao", subDao: null});
     });
 
     it("a mint or burn whose coins cannot be read stays raw JSON", () => {
@@ -241,6 +241,22 @@ describe("describeMessage: the tokenfactory messages a token's admin signs", () 
         expect(describeMessage(msg("/bze.tokenfactory.MsgSetDenomMetadata", {creator: "bze1dao"}), tickers)).toMatchObject({type: "other"});
     });
 
+    it("turning minting off names the token", () => {
+        expect(describeMessage(msg("/bze.tokenfactory.MsgDisableMinting", {creator: "bze1dao", denom: HONEY}), tickers))
+            .toEqual({type: "token_disable_minting", denom: HONEY, token: "HONEY"});
+        expect(describeMessage(msg("/bze.tokenfactory.MsgDisableMinting", {creator: "bze1dao"}), tickers)).toMatchObject({type: "other"});
+    });
+
+    it("the fees read as percents; a rate that cannot be read is never shown as 0", () => {
+        const config = {creator: "bze1dao", denom: HONEY, community_pool: "bze1pool", transfer_fee: "0.010000000000000000", gas_surcharge: "0.000000000000000000"};
+        expect(describeMessage(msg("/bze.tokenfactory.MsgSetDenomConfig", config), tickers))
+            .toEqual({type: "token_set_fees", denom: HONEY, token: "HONEY", fees: {communityPool: "bze1pool", transferFeePct: "1", gasSurchargePct: "0"}});
+        expect(describeMessage(msg("/bze.tokenfactory.MsgSetDenomConfig", {...config, community_pool: ""}), tickers)).toMatchObject({fees: {communityPool: ""}});
+        for (const bad of [undefined, "", "abc", "-1"]) {
+            expect(describeMessage(msg("/bze.tokenfactory.MsgSetDenomConfig", {...config, transfer_fee: bad}), tickers)).toMatchObject({type: "other"});
+        }
+    });
+
     it("a token message without its denom stays raw JSON", () => {
         expect(describeMessage(msg("/bze.tokenfactory.MsgSetDenomMetadata", {creator: "bze1dao", metadata: {name: "x"}}), tickers)).toMatchObject({type: "other"});
         expect(describeMessage(msg("/bze.tokenfactory.MsgChangeAdmin", {creator: "bze1dao", newAdmin: "bze1new"}), tickers)).toMatchObject({type: "other"});
@@ -248,6 +264,6 @@ describe("describeMessage: the tokenfactory messages a token's admin signs", () 
 
     it("inside an admin execute, a mint goes to the SubDAO that signs it", () => {
         const action = describeMessage(msg("/bze.dao.MsgAdminExecute", {dao_id: "7", msgs: [{"@type": "/bze.tokenfactory.MsgMint", creator: "bze1sub", coins: `1${HONEY}`}]}), tickers);
-        expect(action).toEqual({type: "admin_execute", daoId: "7", actions: [{type: "token_mint", coin: {denom: HONEY, amount: "1"}, to: "bze1sub"}]});
+        expect(action).toEqual({type: "admin_execute", daoId: "7", actions: [{type: "token_mint", coin: {denom: HONEY, amount: "1"}, to: "bze1sub", subDao: "7"}]});
     });
 });

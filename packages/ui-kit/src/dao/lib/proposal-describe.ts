@@ -1,7 +1,9 @@
+import BigNumber from 'bignumber.js';
 import {parseCoins} from '../../utils/coins';
 import {ratioAtomics} from '../../utils/dao/tally';
 import {rulesPresetName} from '../../utils/dao/create';
 import {truncateDenom} from '../../utils/denom';
+import {ratioToPct, type FeeSettings} from '../../utils/token/fees';
 import type {DaoCoin, DaoProposalMessage, DaoType} from '../../types/dao';
 import {MAX_EXECUTION_DEPTH} from './actions/execution';
 import {formatDuration, formatRatio} from './format';
@@ -12,7 +14,7 @@ import {snakeKeys, type PinnedConfig} from './proposal-model';
 
 // What a proposal does if it passes: each message read into an action the page draws in plain words.
 // The messages run as the DAO. The readers know the bank send, the x/dao self-management messages and the
-// tokenfactory messages a token's admin signs (change admin, mint, burn, set metadata); a message none of
+// tokenfactory messages a token's admin signs (mint, burn, turn off minting, metadata, fees, change admin); a message none of
 // them knows stays a raw JSON block. Everything read here is untrusted chain text: it is
 // only ever turned into strings, never into markup.
 
@@ -44,10 +46,14 @@ export type MsgAction =
     | {type: 'create_sub_dao'; parent: string; name: string; daoType: DaoType; members: number; sources: number; rules: string}
     /** Tokenfactory: `token` is the token's name for people (its ticker); `newAdmin` is '' when the admin gives the token up for good. */
     | {type: 'token_change_admin'; denom: string; token: string; newAdmin: string}
-    /** The chain mints to the signer (`to`): the DAO, or the SubDAO an admin execute runs it as. */
-    | {type: 'token_mint'; coin: DaoCoin; to: string}
-    /** The chain burns from the signer's own balance (`from`). */
-    | {type: 'token_burn'; coin: DaoCoin; from: string}
+    /** The chain mints to the signer (`to`): the DAO, or the SubDAO (`subDao`, its id) an admin execute runs it as. */
+    | {type: 'token_mint'; coin: DaoCoin; to: string; subDao: string | null}
+    /** The chain burns from the signer's own balance (`from`); `subDao` as for a mint. */
+    | {type: 'token_burn'; coin: DaoCoin; from: string; subDao: string | null}
+    /** Minting ends for good: the chain has no message that turns it on again. */
+    | {type: 'token_disable_minting'; denom: string; token: string}
+    /** The token's three fee settings, all replaced (the rates as percents). */
+    | {type: 'token_set_fees'; denom: string; token: string; fees: FeeSettings}
     /** The token's whole metadata is replaced by these values. `uri` is untrusted text: shown, never loaded or linked. */
     | {type: 'token_set_metadata'; denom: string; token: string; name: string; symbol: string; description: string; uri: string}
     | {type: 'other'; typeUrl: string; title: string; json: string};
@@ -92,6 +98,9 @@ function oneCoinOf(v: unknown): DaoCoin | null {
         return null;
     }
 }
+
+/** A chain ratio ("0.010000000000000000") as a percent ("1"); null when it is not one. */
+const percentOf = (v: unknown): string | null => (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v) ? ratioToPct(new BigNumber(v)) : null);
 
 /** "Msg" type URL to words: `/cosmos.bank.v1beta1.MsgMultiSend` → "Multi send". */
 export function titleOfType(typeUrl: string): string {
@@ -304,11 +313,23 @@ export function describeMessage(msg: DaoProposalMessage, ctx: DescribeContext, d
         }
         case '/bze.tokenfactory.MsgMint': {
             const coin = oneCoinOf(field(body, 'coins'));
-            return coin ? {type: 'token_mint', coin, to: str(field(body, 'creator'))} : raw();
+            return coin ? {type: 'token_mint', coin, to: str(field(body, 'creator')), subDao} : raw();
         }
         case '/bze.tokenfactory.MsgBurn': {
             const coin = oneCoinOf(field(body, 'coins'));
-            return coin ? {type: 'token_burn', coin, from: str(field(body, 'creator'))} : raw();
+            return coin ? {type: 'token_burn', coin, from: str(field(body, 'creator')), subDao} : raw();
+        }
+        case '/bze.tokenfactory.MsgDisableMinting': {
+            const denom = str(field(body, 'denom'));
+            return denom ? {type: 'token_disable_minting', denom, token: tickerOf(denom)} : raw();
+        }
+        case '/bze.tokenfactory.MsgSetDenomConfig': {
+            const denom = str(field(body, 'denom'));
+            const transferFeePct = percentOf(field(body, 'transfer_fee'));
+            const gasSurchargePct = percentOf(field(body, 'gas_surcharge'));
+            // a rate that cannot be read is never shown as 0
+            if (!denom || transferFeePct === null || gasSurchargePct === null) return raw();
+            return {type: 'token_set_fees', denom, token: tickerOf(denom), fees: {communityPool: str(field(body, 'community_pool')), transferFeePct, gasSurchargePct}};
         }
         case '/bze.tokenfactory.MsgSetDenomMetadata': {
             const m = field(body, 'metadata');

@@ -79,9 +79,9 @@ describe("a token message typed as a custom message", () => {
 
     it("reads back from the signed bytes as the proposal page will, not as raw JSON", () => {
         expect(describeBuilt(built({"@type": "/bze.tokenfactory.MsgMint", creator: DAO_ADDRESS, coins: `7${HONEY}`}), DAO, fmt, null, ticker))
-            .toEqual({type: "token_mint", coin: {denom: HONEY, amount: "7"}, to: DAO_ADDRESS});
+            .toEqual({type: "token_mint", coin: {denom: HONEY, amount: "7"}, to: DAO_ADDRESS, subDao: null});
         expect(describeBuilt(built({"@type": "/bze.tokenfactory.MsgBurn", creator: DAO_ADDRESS, coins: `3${HONEY}`}), DAO, fmt, null, ticker))
-            .toEqual({type: "token_burn", coin: {denom: HONEY, amount: "3"}, from: DAO_ADDRESS});
+            .toEqual({type: "token_burn", coin: {denom: HONEY, amount: "3"}, from: DAO_ADDRESS, subDao: null});
         expect(describeBuilt(built({"@type": "/bze.tokenfactory.MsgChangeAdmin", creator: DAO_ADDRESS, denom: HONEY, newAdmin: OTHER}), DAO, fmt, null, ticker))
             .toEqual({type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: OTHER});
     });

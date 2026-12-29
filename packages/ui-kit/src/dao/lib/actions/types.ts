@@ -2,6 +2,8 @@ import type {EncodeObject} from '@bze/bzejs/types';
 import type {CoinOption} from '../../../utils/coin-options';
 import type {Dao, DaoCoin, DaoParams} from '../../../types/dao';
 import type {DaoStakeSource} from '../../../utils/dao/create-sources';
+import type {KnownToken} from '../../../utils/token/identity';
+import type {AdminToken} from '../dao-tokens';
 
 /** The form values of one action: every input is text, so a draft can be stored and checked field by field. */
 export type ActionFields = Record<string, string>;
@@ -43,6 +45,11 @@ export interface ActionContext {
     incoming: IncomingNomination[] | null;
     /** Every staking source with the DAO's own stake in it; null when they could not be read. Read for stake DAOs only. */
     sources: ElectorateOption[] | null;
+    /**
+     * The factory tokens this DAO or one of its sub-DAOs is the admin of (each names its `admin`: an entry only
+     * offers the ones of `dao`); null when they could not be read, absent when the app does not read them.
+     */
+    tokens?: AdminToken[] | null;
     /** The treasury's coins; null when they could not be read. */
     treasury: DaoCoin[] | null;
     /** The exponent of a token; null when the app does not know the token. */
@@ -60,6 +67,8 @@ export interface ActionContext {
      * treasury's coins. Absent: the form shows each coin by its ticker.
      */
     knownCoins?: CoinOption[];
+    /** The tokens the app lists, to warn about a new token name that is already a verified token's. Absent: no such warning. */
+    listedTokens?: readonly KnownToken[];
     /**
      * The actions run in the transaction that is signed (an admin's execute), not later: a payment the treasury
      * cannot cover then fails right away instead of at settle time. Absent or false when they run later.

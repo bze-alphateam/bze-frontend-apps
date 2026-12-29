@@ -13,6 +13,8 @@ import {
     type ActionFormProps,
 } from './forms';
 
+import {TOKEN_FORMS} from './token-forms';
+
 export type {ActionFormProps};
 
 const label = {fontSize: '14px', fontWeight: '600'} as const;
@@ -118,4 +120,5 @@ export const ACTION_FORMS: Record<string, ComponentType<ActionFormProps>> = {
     [SUB_ADMIN_ID]: SubAdminForm,
     [SUB_EXECUTE_ID]: SubExecuteForm,
     [CUSTOM_ID]: CustomForm,
+    ...TOKEN_FORMS,
 };

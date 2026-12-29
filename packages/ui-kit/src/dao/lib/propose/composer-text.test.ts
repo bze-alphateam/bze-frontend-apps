@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest";
 import {DAO, DAO_ADDRESS, OTHER, STAKE_DAO, WALLET} from "../../test/composer-fixtures";
 import type {MsgAction} from "../proposal-describe";
 import {truncateAddress} from "../../../utils/address";
-import {cardDetail, pickerSubtitle, sizeLine, tokenTitle, type CardTextContext, type Segment, type TokenAction} from "./composer-text";
+import {cardDetail, pickerSubtitle, sizeLine, tokenDetail, tokenTitle, type CardTextContext, type Segment, type TokenAction} from "./composer-text";
 
 const ctx: CardTextContext = {
     formatCoin: (c) => `${c.amount} ${c.denom}`,
@@ -69,16 +69,18 @@ describe("the token messages, read back in words (not as raw JSON)", () => {
     const HONEY = "factory/bze1x/honey";
     const admin: TokenAction = {type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: OTHER};
     const renounce: TokenAction = {type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ""};
-    const mint: TokenAction = {type: "token_mint", coin: {denom: HONEY, amount: "5000"}, to: DAO_ADDRESS};
-    const burn: TokenAction = {type: "token_burn", coin: {denom: HONEY, amount: "20"}, from: DAO_ADDRESS};
+    const mint: TokenAction = {type: "token_mint", coin: {denom: HONEY, amount: "5000"}, to: DAO_ADDRESS, subDao: null};
+    const burn: TokenAction = {type: "token_burn", coin: {denom: HONEY, amount: "20"}, from: DAO_ADDRESS, subDao: null};
+    const stop: TokenAction = {type: "token_disable_minting", denom: HONEY, token: "HONEY"};
+    const fees: TokenAction = {type: "token_set_fees", denom: HONEY, token: "HONEY", fees: {communityPool: "", transferFeePct: "1", gasSurchargePct: "0"}};
     const metadata: TokenAction = {type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Honey", symbol: "HONEY", description: "", uri: ""};
 
     it("cardDetail names the account, the amount and the token", () => {
-        expect(plain(cardDetail(admin, ctx))).toBe(`Make *${truncateAddress(OTHER)}* the admin of *HONEY*`);
-        expect(plain(cardDetail(renounce, ctx))).toBe("Give up the admin of *HONEY*");
-        expect(plain(cardDetail(mint, ctx))).toBe(`Mint *5000 ${HONEY}* to *Founders*`);
-        expect(plain(cardDetail(burn, ctx))).toBe(`Burn *20 ${HONEY}*`);
-        expect(plain(cardDetail(metadata, ctx))).toBe("Change *HONEY*'s name / logo / description");
+        expect(plain(cardDetail(admin, ctx))).toBe(`Make ${truncateAddress(OTHER)} the admin of HONEY`);
+        expect(plain(cardDetail(renounce, ctx))).toBe("Give up the admin of HONEY");
+        expect(plain(cardDetail(mint, ctx))).toBe(`Mint 5000 ${HONEY} to the DAO`);
+        expect(plain(cardDetail(burn, ctx))).toBe(`Burn 20 ${HONEY} from the DAO`);
+        expect(plain(cardDetail(metadata, ctx))).toBe("Change HONEY's name and description");
     });
 
     it("tokenTitle is the same sentence in one string, for the proposal page", () => {
@@ -86,8 +88,31 @@ describe("the token messages, read back in words (not as raw JSON)", () => {
         const fmt = (c: {denom: string; amount: string}) => `${c.amount} HONEY`;
         expect(tokenTitle(admin, fmt, who)).toBe("Make Bob the admin of HONEY");
         expect(tokenTitle(renounce, fmt, who)).toBe("Give up the admin of HONEY");
-        expect(tokenTitle(mint, fmt, who)).toBe("Mint 5000 HONEY to Founders");
-        expect(tokenTitle(burn, fmt, who)).toBe("Burn 20 HONEY");
-        expect(tokenTitle(metadata, fmt, who)).toBe("Change HONEY's name / logo / description");
+        expect(tokenTitle(mint, fmt, who)).toBe("Mint 5000 HONEY to the DAO");
+        expect(tokenTitle(burn, fmt, who)).toBe("Burn 20 HONEY from the DAO");
+        expect(tokenTitle(stop, fmt, who)).toBe("Turn off minting of HONEY for good");
+        expect(tokenTitle(fees, fmt, who)).toBe("Change HONEY's fees");
+        expect(tokenTitle(metadata, fmt, who)).toBe("Change HONEY's name and description");
+    });
+
+    it("what a SubDAO runs names the SubDAO, by its account when its name is not known", () => {
+        const fmt = (c: {denom: string; amount: string}) => `${c.amount} HONEY`;
+        expect(tokenTitle({...mint, subDao: "9"}, fmt, () => "bze1acc", ctx.daoName)).toBe("Mint 5000 HONEY to Pollen Fund");
+        expect(tokenTitle({...burn, subDao: "9"}, fmt, () => "bze1acc")).toBe("Burn 20 HONEY from bze1acc");
+    });
+
+    it("tokenDetail says what follows, and what changes once the token's state is known", () => {
+        expect(tokenDetail(admin)).toBe("The DAO leaves HONEY's page");
+        expect(tokenDetail(renounce)).toBe("Ends minting for good, and every other change");
+        expect(tokenDetail(stop)).toBe("Nobody can mint it again");
+        expect(tokenDetail(burn)).toBeNull();
+        expect(tokenDetail(metadata)).toBe("Name: Honey");
+        expect(tokenDetail(mint)).toBeNull();
+        expect(tokenDetail(mint, {supply: null, decimals: 0, fees: null})).toBeNull();
+        expect(tokenDetail(mint, {supply: "210322", decimals: 0, fees: null})).toBe("Supply 210,322 → 215,322");
+        expect(tokenDetail(fees)).toBe("Transfer fee 1% · Gas surcharge 0% · No community pool");
+        expect(tokenDetail(fees, {supply: null, decimals: 0, fees: {communityPool: "", transferFeePct: "0", gasSurchargePct: "0"}})).toBe("Transfer fee 0% → 1%");
+        const pool: TokenAction = {...fees, fees: {communityPool: OTHER, transferFeePct: "1", gasSurchargePct: "2.5"}};
+        expect(tokenDetail(pool)).toBe(`Transfer fee 1% · Gas surcharge 2.5% · Community pool ${truncateAddress(OTHER)}`);
     });
 });
