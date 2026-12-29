@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {truncateDenom} from "../../utils/denom";
 import type {DaoCoin, DaoProposalMessage} from "../../types/dao";
-import {daoIdsOf, type MsgAction, configValueText, describeMessage, describeMessages, MAX_NESTING, subDaoSummary, titleOfType, type DescribeContext} from "./proposal-describe";
+import {daoIdsOf, metadataDenomsOf, type MsgAction, configValueText, describeMessage, describeMessages, MAX_NESTING, subDaoSummary, titleOfType, type DescribeContext} from "./proposal-describe";
 import {CONFIG} from "../test/proposal-fixtures";
 
 const fmt = (c: DaoCoin) => `${Number(c.amount) / 1e6} ${c.denom === "ubze" ? "BZE" : c.denom}`;
@@ -218,12 +218,12 @@ describe("describeMessage: the tokenfactory messages a token's admin signs", () 
 
     it("a mint reads its one coin and goes to the signer, as the chain does", () => {
         expect(describeMessage(msg("/bze.tokenfactory.MsgMint", {creator: "bze1dao", coins: `5000000${HONEY}`}), tickers))
-            .toEqual({type: "token_mint", coin: {denom: HONEY, amount: "5000000"}, to: "bze1dao"});
+            .toEqual({type: "token_mint", coin: {denom: HONEY, amount: "5000000"}, to: "bze1dao", subDao: null});
     });
 
     it("a burn reads its one coin and burns from the signer's own balance", () => {
         expect(describeMessage(msg("/bze.tokenfactory.MsgBurn", {creator: "bze1dao", coins: `250${HONEY}`}), tickers))
-            .toEqual({type: "token_burn", coin: {denom: HONEY, amount: "250"}, from: "bze1dao"});
+            .toEqual({type: "token_burn", coin: {denom: HONEY, amount: "250"}, from: "bze1dao", subDao: null});
     });
 
     it("a mint or burn whose coins cannot be read stays raw JSON", () => {
@@ -241,6 +241,51 @@ describe("describeMessage: the tokenfactory messages a token's admin signs", () 
         expect(describeMessage(msg("/bze.tokenfactory.MsgSetDenomMetadata", {creator: "bze1dao"}), tickers)).toMatchObject({type: "other"});
     });
 
+    it("a metadata change says it is the texts only when nothing else differs from what the token has now", () => {
+        const now = {base: HONEY, display: "honey", name: "Honey", symbol: "HONEY", description: "", uri: "", uri_hash: "", denom_units: [{denom: HONEY, exponent: 0, aliases: []}, {denom: "honey", exponent: 6, aliases: []}]};
+        const read = (metadata: Record<string, unknown>, metadataOf?: DescribeContext["metadataOf"]) =>
+            describeMessage(msg("/bze.tokenfactory.MsgSetDenomMetadata", {creator: "bze1dao", metadata}), {...tickers, metadataOf});
+        const known = () => now;
+        expect(read({...now, name: "Sweet honey"}, known)).toMatchObject({textsOnly: true});
+        // the wallet's JSON leaves defaults out and can be camelCase
+        expect(read({base: HONEY, display: "honey", name: "Sweet", symbol: "HONEY", denomUnits: [{denom: HONEY}, {denom: "honey", exponent: 6}]}, known)).toMatchObject({textsOnly: true});
+        for (const over of [{symbol: "HNY"}, {display: HONEY}, {uri: "ipfs://x"}, {denom_units: [now.denom_units[0], {denom: "honey", exponent: 9, aliases: []}]}]) {
+            expect(read({...now, ...over}, known)).not.toHaveProperty("textsOnly");
+        }
+        for (const unread of [undefined, () => undefined, () => null]) expect(read({...now, name: "Sweet honey"}, unread)).not.toHaveProperty("textsOnly");
+    });
+
+    it("metadataDenomsOf finds the tokens, also inside an admin execute", () => {
+        const change = (base: string) => ({"@type": "/bze.tokenfactory.MsgSetDenomMetadata", creator: "bze1dao", metadata: {base}});
+        const actions = describeMessages([msg(change(HONEY)["@type"], change(HONEY)), msg("/bze.dao.MsgAdminExecute", {dao_id: "9", msgs: [change("factory/bze1x/b"), change(HONEY)]})], tickers);
+        expect(metadataDenomsOf(actions)).toEqual([HONEY, "factory/bze1x/b"]);
+    });
+
+    it("turning minting off names the token", () => {
+        expect(describeMessage(msg("/bze.tokenfactory.MsgDisableMinting", {creator: "bze1dao", denom: HONEY}), tickers))
+            .toEqual({type: "token_disable_minting", denom: HONEY, token: "HONEY"});
+        expect(describeMessage(msg("/bze.tokenfactory.MsgDisableMinting", {creator: "bze1dao"}), tickers)).toMatchObject({type: "other"});
+    });
+
+    it("the fees read as percents; a rate that cannot be read is never shown as 0", () => {
+        const config = {creator: "bze1dao", denom: HONEY, community_pool: "bze1pool", transfer_fee: "0.010000000000000000", gas_surcharge: "0.000000000000000000"};
+        expect(describeMessage(msg("/bze.tokenfactory.MsgSetDenomConfig", config), tickers))
+            .toEqual({type: "token_set_fees", denom: HONEY, token: "HONEY", fees: {communityPool: "bze1pool", transferFeePct: "1", gasSurchargePct: "0"}});
+        expect(describeMessage(msg("/bze.tokenfactory.MsgSetDenomConfig", {...config, community_pool: ""}), tickers)).toMatchObject({fees: {communityPool: ""}});
+        for (const bad of [undefined, "", "abc", "-1"]) {
+            expect(describeMessage(msg("/bze.tokenfactory.MsgSetDenomConfig", {...config, transfer_fee: bad}), tickers)).toMatchObject({type: "other"});
+        }
+    });
+
+    it("a brand kit is read whole, no kit is a removal, and a broken kit stays raw JSON", () => {
+        const colors = {background: "#FFFFFF", text: "#111827", primary: "#D97706", secondary: "#6B7280"};
+        const branding = {font: "inter", light: colors, dark: colors};
+        const set = (kit: unknown) => describeMessage(msg("/bze.tokenfactory.MsgSetDenomBranding", {creator: "bze1dao", denom: HONEY, branding: kit}), tickers);
+        expect(set(branding)).toEqual({type: "token_set_branding", denom: HONEY, token: "HONEY", branding});
+        expect(set(null)).toEqual({type: "token_set_branding", denom: HONEY, token: "HONEY", branding: null});
+        expect(set({...branding, dark: {...colors, text: "red"}})).toMatchObject({type: "other"});
+    });
+
     it("a token message without its denom stays raw JSON", () => {
         expect(describeMessage(msg("/bze.tokenfactory.MsgSetDenomMetadata", {creator: "bze1dao", metadata: {name: "x"}}), tickers)).toMatchObject({type: "other"});
         expect(describeMessage(msg("/bze.tokenfactory.MsgChangeAdmin", {creator: "bze1dao", newAdmin: "bze1new"}), tickers)).toMatchObject({type: "other"});
@@ -248,6 +293,6 @@ describe("describeMessage: the tokenfactory messages a token's admin signs", () 
 
     it("inside an admin execute, a mint goes to the SubDAO that signs it", () => {
         const action = describeMessage(msg("/bze.dao.MsgAdminExecute", {dao_id: "7", msgs: [{"@type": "/bze.tokenfactory.MsgMint", creator: "bze1sub", coins: `1${HONEY}`}]}), tickers);
-        expect(action).toEqual({type: "admin_execute", daoId: "7", actions: [{type: "token_mint", coin: {denom: HONEY, amount: "1"}, to: "bze1sub"}]});
+        expect(action).toEqual({type: "admin_execute", daoId: "7", actions: [{type: "token_mint", coin: {denom: HONEY, amount: "1"}, to: "bze1sub", subDao: "7"}]});
     });
 });

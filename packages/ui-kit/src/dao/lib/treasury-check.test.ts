@@ -27,6 +27,8 @@ describe("checkTreasury", () => {
             shortfalls: [{denom: "ubze", needed: "80000000", held: "47500000", short: "32500000"}],
             payments: 1,
             creations: 0,
+            burns: 0,
+            mints: 0,
         });
     });
 
@@ -61,6 +63,8 @@ describe("checkTreasury", () => {
             shortfalls: [{denom: "ubze", needed: "60000000", held: "55000000", short: "5000000"}],
             payments: 1,
             creations: 1,
+            burns: 0,
+            mints: 0,
         });
         expect(check([createSubDao()], [{denom: "ubze", amount: "50000000"}]).state).toBe("covered");
     });
@@ -174,5 +178,42 @@ describe("treasuryWarnings", () => {
     it("covered or unknown: nothing to say", () => {
         expect(treasuryWarnings(check([pay("1")], [{denom: "ubze", amount: "1"}]), format, "")).toEqual({settle: "", retry: ""});
         expect(treasuryWarnings(check([pay("1")], null), format, "")).toEqual({settle: "", retry: ""});
+    });
+});
+
+describe("the messages of a token's admin", () => {
+    const HONEY = "factory/bze1x/uhoney";
+    const supply = (type: "MsgMint" | "MsgBurn", amount: string, creator = DAO): DaoProposalMessage => ({"@type": `/bze.tokenfactory.${type}`, creator, coins: `${amount}${HONEY}`});
+    const held = [{denom: HONEY, amount: "1000"}];
+
+    it.each(["MsgDisableMinting", "MsgSetDenomMetadata", "MsgSetDenomBranding", "MsgSetDenomConfig", "MsgChangeAdmin"])("%s spends nothing: the payments beside it are still checked", (type) => {
+        const msg = {"@type": `/bze.tokenfactory.${type}`, creator: DAO, denom: HONEY};
+        expect(check([msg], [])).toEqual({state: "covered", spend: []});
+        const result = check([msg, pay("80000000")], [{denom: "ubze", amount: "47500000"}]);
+        expect(result).toMatchObject({state: "short", payments: 1, shortfalls: [{denom: "ubze", short: "32500000"}]});
+        expect(treasuryWarnings(result, format, "").settle).toContain("this proposal pays 80 BZE");
+    });
+
+    it("a burn takes from the treasury, together with the other burns and the payments", () => {
+        expect(check([supply("MsgBurn", "1000")], held).state).toBe("covered");
+        expect(check([supply("MsgBurn", "600"), supply("MsgBurn", "600")], held)).toMatchObject({state: "short", burns: 2, shortfalls: [{denom: HONEY, needed: "1200", short: "200"}]});
+        expect(check([pay("600", HONEY), supply("MsgBurn", "600")], held)).toMatchObject({state: "short", payments: 1, burns: 1});
+    });
+
+    it("a mint counts only for what comes after it", () => {
+        expect(check([supply("MsgMint", "500"), supply("MsgBurn", "1500")], held).state).toBe("covered");
+        expect(check([supply("MsgBurn", "1500"), supply("MsgMint", "500")], held)).toMatchObject({state: "short", shortfalls: [{denom: HONEY, needed: "1500"}]});
+    });
+
+    it("coins that cannot be read, or another signer, make it unknown", () => {
+        expect(check([{...supply("MsgBurn", "1"), coins: "lots"}], held)).toEqual({state: "unknown"});
+        expect(check([supply("MsgMint", "1", "bze1other")], held)).toEqual({state: "unknown"});
+    });
+
+    it("the words say the burn fails, not a payment", () => {
+        const w = treasuryWarnings(check([supply("MsgBurn", "1200")], held), format, "");
+        expect(w.settle).toContain(`this proposal needs 1200 ${HONEY}. Settling now records the result, but the burn fails.`);
+        expect(w.retry).toContain("this needs, so a retry now fails again");
+        expect(treasuryWarnings(check([pay("600", HONEY), supply("MsgBurn", "600")], held), format, "").settle).toContain("but its actions fail.");
     });
 });

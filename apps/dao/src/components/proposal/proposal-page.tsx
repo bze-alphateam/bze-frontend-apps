@@ -6,8 +6,8 @@ import {Box, chakra, Flex} from '@chakra-ui/react';
 import {LuArrowLeft, LuClock} from 'react-icons/lu';
 import {useChain} from '@interchain-kit/react';
 import {
-    AppLink, daoFeeDestinationText, getChainName, getExplorerBaseURL, HeroGlow, NotFoundCard, PageContainer, PageState, Shimmer, truncateAddress, useAsync,
-    useNow, useProposalPage, daoIdsOf, describeMessages, loadDaoRefs, loadMyVote, loadStaleAccepts, RETRY_OFF, staleRetryText, proposalFingerprint, settleKind,
+    AppLink, daoFeeDestinationText, getChainName, getExplorerBaseURL, HeroGlow, NotFoundCard, PageContainer, PageState, Shimmer, truncateAddress, useAssets, useAsync,
+    useNow, useProposalPage, daoIdsOf, describeMessages, metadataDenomsOf, loadDaoRefs, loadMyVote, loadStaleAccepts, RETRY_OFF, staleRetryText, proposalFingerprint, settleKind,
     findCreatedSubDaos, proposalSubDaos, deadlineOf, headerClock, pagePill, retryUntil, checkTreasury, treasuryWarnings, type ProposalDeps,
     type ProposalPageData, type StaleAccept,
 } from '@bze/bze-ui-kit';
@@ -108,13 +108,23 @@ const Header = ({data, nowMs}: {data: ProposalPageData; nowMs: number}) => {
 const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, polls, peek, onConnect}: BodyProps) => {
     const {model} = data;
     const coins = useCoinFormat();
+    const {getAsset} = useAssets();
     const formatWeight = useWeightFormat(data.weightDenom);
     // read for the actions and Your vote; re-read after every transaction, and in the background with every poll and
     // when a vote dialog opens, so an exit during the vote (the chain cuts the ballot) does not leave a stale weight
     const [voteOpens, setVoteOpens] = useState(0);
     const mine = useAsync(wallet ? `${model.id}:${wallet}:${model.status}:${version}` : null, () => loadMyVote(deps, model, wallet as string), polls + voteOpens);
     const dao = data.dao.ok ? data.dao.value : null;
-    const actions = describeMessages(model.msgs, {daoAddress: dao?.address ?? null, before: model.config, formatCoin: coins.format, tickerOf: coins.ticker});
+    const describe = {daoAddress: dao?.address ?? null, before: model.config, formatCoin: coins.format, tickerOf: coins.ticker};
+    const asSent = describeMessages(model.msgs, describe);
+    // what a metadata message changes is told from what the token has now: once it ran, that is the message's own
+    const readMetadata = deps.tokenMetadata;
+    const metadataDenoms = model.status === 'VOTING' || model.status === 'EXECUTION_FAILED' ? metadataDenomsOf(asSent) : [];
+    const metadata = useAsync(
+        readMetadata && metadataDenoms.length > 0 ? `${model.id}:metadata:${metadataDenoms.join(',')}:${model.status}` : null,
+        async () => new Map(await Promise.all(metadataDenoms.map(async (denom) => [denom, await readMetadata!(denom)] as const))),
+    );
+    const actions = metadata.data ? describeMessages(model.msgs, {...describe, metadataOf: (denom) => metadata.data?.get(denom)}) : asSent;
     // the DAOs the actions name by number (a SubDAO, a nominating DAO) are named from the chain; the DAO itself is already known
     const otherIds = daoIdsOf(actions).filter((id) => id !== model.daoId);
     const refs = useAsync(otherIds.length > 0 ? `${model.id}:${otherIds.join(',')}` : null, () => loadDaoRefs(deps, otherIds));
@@ -150,6 +160,11 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, polls, 
     );
     const nameOf = (a: string) => (a === dao?.address ? dao.name : undefined);
     const memberCount = model.daoType === 'DAO_TYPE_STATIC_LIST' && dao ? dao.members.length : null;
+    // a mint's supply before and after: only while it votes, or today's supply may already hold it
+    const tokenFacts = (denom: string) => {
+        const asset = model.status === 'VOTING' ? getAsset(denom) : undefined;
+        return asset?.supply ? {supply: asset.supply.toString(), decimals: asset.decimals, fees: null} : undefined;
+    };
     // the SubDAOs it creates: once they ran, their ids are read back to link them
     const subDaos = proposalSubDaos(model, actions);
     const lookup = deps.subDaos;
@@ -184,7 +199,7 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, polls, 
                     )}
                     <Slot order={3}>
                         <WhatItDoes
-                            actions={actions} raw={model.msgs} voting={model.status === 'VOTING'} status={model.status} formatCoin={coins.format} nameOf={nameOf} daoOf={daoOf} memberCount={memberCount}
+                            actions={actions} raw={model.msgs} voting={model.status === 'VOTING'} status={model.status} formatCoin={coins.format} nameOf={nameOf} daoOf={daoOf} memberCount={memberCount} tokenFacts={tokenFacts}
                             executed={model.status === 'EXECUTED'} staleAccepts={staleAccepts}
                             subDaos={subDaos ? {state: subDaos.state, created: created.data, fee} : undefined}
                         />

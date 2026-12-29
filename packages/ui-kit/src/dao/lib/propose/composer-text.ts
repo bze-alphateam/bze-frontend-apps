@@ -1,5 +1,8 @@
 import type {Dao, DaoCoin} from '../../../types/dao';
 import {truncateAddress} from '../../../utils/address';
+import {brandingFont} from '../../../utils/branding';
+import {feeSettingChanges} from '../../../utils/token/fees';
+import {feeValueText, supplyChangeText, type TokenFacts} from '../actions/token-text';
 import {subDaoSummary, type MsgAction} from '../proposal-describe';
 
 const n = (value: number): string => value.toLocaleString('en-US');
@@ -26,29 +29,69 @@ export function pickerSubtitle(dao: Pick<Dao, 'name' | 'type' | 'admin' | 'addre
 /** What accepting another DAO's nomination means, in the one line of its cards (F7): "<Y>'s proposals will act for <X>, its treasury included." */
 export const acceptLine = (nominee: string, nominating: string): string => `${nominee}'s proposals will act for ${nominating}, its treasury included.`;
 
-export type TokenAction = Extract<MsgAction, {type: 'token_change_admin' | 'token_mint' | 'token_burn' | 'token_set_metadata'}>;
+export type TokenAction = Extract<MsgAction, {type: 'token_change_admin' | 'token_mint' | 'token_burn' | 'token_disable_minting' | 'token_set_fees' | 'token_set_branding' | 'token_set_metadata'}>;
 
-/**
- * A token message's title, the same on the proposal page and in the composer: "Make <account> the admin of HONEY",
- * "Mint 5,000 HONEY to <account>", "Burn 5,000 HONEY", "Change HONEY's name / logo / description". `who` names an account.
- */
 export const isTokenAction = (action: MsgAction): action is TokenAction => action.type.startsWith('token_');
 
-export function tokenTitle(action: TokenAction, formatCoin: (coin: DaoCoin) => string, who: (address: string) => string): string {
+/** The token a token message is about. */
+export const tokenDenomOf = (action: TokenAction): string => ('coin' in action ? action.coin.denom : action.denom);
+
+/**
+ * A token message's title, the same on the proposal page and in the composer: "Mint 5,000 HONEY to the DAO",
+ * "Burn 5,000 HONEY from the DAO", "Make <account> the admin of HONEY". `who` names an account, `daoName` the
+ * SubDAO a message runs as (its account is named when left out).
+ */
+export function tokenTitle(action: TokenAction, formatCoin: (coin: DaoCoin) => string, who: (address: string) => string, daoName?: (id: string) => string): string {
+    const signer = (subDao: string | null, address: string) => (subDao === null ? 'the DAO' : daoName?.(subDao) ?? who(address));
     switch (action.type) {
         case 'token_change_admin':
             return action.newAdmin ? `Make ${who(action.newAdmin)} the admin of ${action.token}` : `Give up the admin of ${action.token}`;
         case 'token_mint':
-            return `Mint ${formatCoin(action.coin)} to ${who(action.to)}`;
+            return `Mint ${formatCoin(action.coin)} to ${signer(action.subDao, action.to)}`;
         case 'token_burn':
-            return `Burn ${formatCoin(action.coin)}`;
+            return `Burn ${formatCoin(action.coin)} from ${signer(action.subDao, action.from)}`;
+        case 'token_disable_minting':
+            return `Turn off minting of ${action.token} for good`;
+        case 'token_set_fees':
+            return `Change ${action.token}'s fees`;
+        case 'token_set_branding':
+            return `${action.branding ? 'Change' : 'Remove'} ${action.token}'s brand kit`;
         case 'token_set_metadata':
-            return `Change ${action.token}'s name / logo / description`;
+            return action.textsOnly ? `Change ${action.token}'s name and description` : `Change ${action.token}'s name / logo / description`;
     }
 }
 
-/** What giving up a token's admin does: the chain turns minting off, and only its governance can name a new admin (MsgSetDenomAdmin). */
-export const TOKEN_RENOUNCE_NOTE = 'The DAO can no longer mint it or change it, and only chain governance can assign a new admin.';
+/**
+ * The line under a token message's title; null when the title says it all. `facts` is what the token is now:
+ * with it a mint says the supply before and after, and the fees only what changes.
+ */
+export function tokenDetail(action: TokenAction, facts?: TokenFacts): string | null {
+    switch (action.type) {
+        case 'token_change_admin':
+            return action.newAdmin ? `The DAO leaves ${action.token}'s page` : 'Ends minting for good, and every other change';
+        case 'token_mint':
+            return facts?.supply && facts.decimals !== null ? `Supply ${supplyChangeText(facts.supply, action.coin.amount, facts.decimals)}` : null;
+        case 'token_burn':
+            return null;
+        case 'token_disable_minting':
+            return 'Nobody can mint it again';
+        case 'token_set_fees': {
+            const changes = facts?.fees ? feeSettingChanges(facts.fees, action.fees) : [];
+            if (changes.length > 0) return changes.map((c) => `${c.label} ${feeValueText(c.key, c.from)} → ${feeValueText(c.key, c.to)}`).join(' · ');
+            const {communityPool, transferFeePct, gasSurchargePct} = action.fees;
+            return [
+                `Transfer fee ${transferFeePct}%`,
+                `Gas surcharge ${gasSurchargePct}%`,
+                communityPool ? `Community pool ${truncateAddress(communityPool)}` : 'No community pool',
+            ].join(' · ');
+        }
+        case 'token_set_branding':
+            return action.branding ? `${brandingFont(action.branding.font)?.label ?? action.branding.font} · light and dark colours` : null;
+        case 'token_set_metadata':
+            if (!action.textsOnly) return "It replaces the token's whole metadata";
+            return action.name ? `Name: ${action.name}` : null;
+    }
+}
 
 /** A piece of an action card's detail line; `strong` pieces are bold. */
 export interface Segment {
@@ -115,16 +158,8 @@ export function cardDetail(action: MsgAction, ctx: CardTextContext): Segment[] {
             return [{text: plural(action.actions.length, 'action'), strong: true}, {text: ` as ${ctx.daoName(action.daoId)}`}];
         case 'create_sub_dao':
             return [{text: action.name, strong: true}, {text: ` · ${subDaoSummary(action)}`}];
-        case 'token_change_admin':
-            return action.newAdmin
-                ? [{text: 'Make '}, ...who(action.newAdmin, ctx), {text: ' the admin of '}, {text: action.token, strong: true}]
-                : [{text: 'Give up the admin of '}, {text: action.token, strong: true}];
-        case 'token_mint':
-            return [{text: 'Mint '}, {text: ctx.formatCoin(action.coin), strong: true}, {text: ' to '}, ...who(action.to, ctx)];
-        case 'token_burn':
-            return [{text: 'Burn '}, {text: ctx.formatCoin(action.coin), strong: true}];
-        case 'token_set_metadata':
-            return [{text: 'Change '}, {text: action.token, strong: true}, {text: "'s name / logo / description"}];
+        case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_disable_minting': case 'token_set_fees': case 'token_set_branding': case 'token_set_metadata':
+            return [{text: tokenTitle(action, ctx.formatCoin, (a) => ctx.nameOf(a) ?? truncateAddress(a), ctx.daoName)}];
         case 'other':
             return [{text: action.title, strong: true}];
     }

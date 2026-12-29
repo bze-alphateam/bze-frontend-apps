@@ -19,17 +19,18 @@ const data: ProposalPageData = {
     scanDetail: null, scanFailed: false, weightDenom: null,
 };
 
-const setup = (tx: SignAndSend, lookupTx: ProposalActionsInput["lookupTx"]) => {
+const setup = (tx: SignAndSend, lookupTx: ProposalActionsInput["lookupTx"], msgs: ProposalPageData["model"]["msgs"] = []) => {
+    const tokensChanged = vi.fn();
     const toast = {clickableSuccess: vi.fn(), success: vi.fn()};
     const refresh = vi.fn(async () => "ok" as const);
     const input: ProposalActionsInput = {
-        deps: {chain: {getProposal: async () => RESPONSE}} as unknown as ProposalDeps,
-        data, wallet: ME, nowMs: Date.parse("2026-11-26T12:00:00Z"),
+        deps: {chain: {getProposal: async () => RESPONSE}, tokensChanged} as unknown as ProposalDeps,
+        data: {...data, model: {...data.model, msgs}}, wallet: ME, nowMs: Date.parse("2026-11-26T12:00:00Z"),
         mine: {data: {ballot: null, eligibleWeight: "1", currentWeight: "1", notCounted: []}, error: undefined, loading: false},
         refresh, fingerprint: () => "same", lookupTx,
     };
     const signer: ProposalSigner = {tx, progress: "", toast, gas: gasState({loading: false, nativeEmpty: false, feeTokenEmpty: false})};
-    return {toast, refresh, hook: renderHook(() => useProposalActionFlow(input, signer))};
+    return {toast, refresh, tokensChanged, hook: renderHook(() => useProposalActionFlow(input, signer))};
 };
 
 describe("useProposalActionFlow", () => {
@@ -45,6 +46,20 @@ describe("useProposalActionFlow", () => {
         expect(tx.mock.calls[0][0]).toEqual([buildSettleDaoProposalMsg({sender: ME, proposalId: "7"})]);
         expect(refresh).toHaveBeenCalledTimes(1);
         expect(hook.result.current.dialog).toBeNull();
+    });
+
+    it("forgets what is remembered of the tokens after a transaction, only when the proposal can change one", async () => {
+        const tx = vi.fn<SignAndSend>(async (_msgs, options) => {
+            options?.onSuccess?.({height: 5, txhash: "AB", code: 0});
+            return true;
+        });
+        const stop = {"@type": "/bze.tokenfactory.MsgDisableMinting", creator: "bze1dao", denom: "factory/bze1x/uhoney"};
+        const nested = setup(tx, async () => "notfound", [{"@type": "/bze.dao.MsgAdminExecute", admin: "bze1dao", dao_id: "9", msgs: [stop]}]);
+        await act(async () => nested.hook.result.current.settle());
+        expect(nested.tokensChanged).toHaveBeenCalledTimes(1);
+        const none = setup(tx, async () => "notfound");
+        await act(async () => none.hook.result.current.settle());
+        expect(none.tokensChanged).not.toHaveBeenCalled();
     });
 
     it("a timed-out transaction locks the actions; once found on chain the injected toaster says so", async () => {

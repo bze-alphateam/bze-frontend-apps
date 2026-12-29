@@ -378,12 +378,16 @@ describe("WhatItDoes: token messages", () => {
         const cards = screen.getAllByTestId("action");
         expect(cards.map((c) => within(c).getByTestId("action-title").textContent)).toEqual([
             `Make ${truncateAddress(BOB)} the admin of HONEY`,
-            "Mint 500 HONEY to Honey DAO",
-            "Burn 20 HONEY",
+            "Mint 500 HONEY to the DAO",
+            "Burn 20 HONEY from the DAO",
             "Change HONEY's name / logo / description",
         ]);
         expect(screen.queryByTestId("action-raw")).toBeNull();
-        expect(cards[2]).toHaveTextContent("Burned from the balance of");
+        expect(cards[0]).toHaveTextContent("The DAO leaves HONEY's page");
+        // a burn's title says it all: the amount and whose tokens they are, with no line under it
+        expect(cards[2]).toHaveTextContent("Burn 20 HONEY from the DAO");
+        expect(within(cards[2]).queryByTestId("token-detail")).toBeNull();
+        expect(cards[3]).toHaveTextContent("It replaces the token's whole metadata");
         expect(cards[3]).toHaveTextContent("Name: Honey");
         expect(cards[3]).toHaveTextContent("Symbol: HONEY");
         expect(cards[3]).toHaveTextContent("URI: https://example.org/h.png");
@@ -393,12 +397,59 @@ describe("WhatItDoes: token messages", () => {
         expect(JSON.parse(screen.getByTestId("raw-messages-json").textContent ?? "null")).toHaveLength(4);
     });
 
-    it("giving the admin up says only chain governance can name a new one", () => {
+    it("a metadata change of the texts alone says only those", () => {
+        const actions: MsgAction[] = [{type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Sweet", symbol: "HONEY", description: "", uri: "https://example.org/h.png", textsOnly: true}];
+        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} />);
+        const card = screen.getByTestId("action");
+        expect(card).toHaveTextContent("Change HONEY's name and description");
+        expect(card).toHaveTextContent("Name: Sweet");
+        expect(card).not.toHaveTextContent(/Symbol:|URI:|whole metadata/);
+    });
+
+    it("a metadata message that changes the symbol says so", () => {
+        const actions: MsgAction[] = [{type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Honey", symbol: "SUGAR", description: "", uri: ""}];
+        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} />);
+        expect(screen.getByTestId("action")).toHaveTextContent("Symbol: SUGAR");
+        expect(screen.getByTestId("action")).toHaveTextContent("No description");
+    });
+
+    it("minting off and the fees, and a mint's supply before and after while the token is known", () => {
+        const actions: MsgAction[] = [
+            {type: "token_disable_minting", denom: HONEY, token: "HONEY"},
+            {type: "token_set_fees", denom: HONEY, token: "HONEY", fees: {communityPool: "", transferFeePct: "1", gasSurchargePct: "0"}},
+            {type: "token_mint", coin: {denom: HONEY, amount: "500"}, to: DAO, subDao: null},
+        ];
+        const page = (tokenFacts?: (denom: string) => {supply: string; decimals: number; fees: null}) => (
+            <WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} tokenFacts={tokenFacts} />
+        );
+        const {unmount} = wrap(page(() => ({supply: "1000", decimals: 0, fees: null})));
+        expect(screen.getAllByTestId("action-title").map((t) => t.textContent)).toEqual(["Turn off minting of HONEY for good", "Change HONEY's fees", "Mint 500 HONEY to the DAO"]);
+        expect(screen.getAllByTestId("token-detail").map((t) => t.textContent)).toEqual([
+            "Nobody can mint it again", "Transfer fee 1% · Gas surcharge 0% · No community pool", "Supply 1,000 → 1,500",
+        ]);
+        unmount();
+        wrap(page());
+        expect(screen.getAllByTestId("token-detail")).toHaveLength(2);
+    });
+
+    it("each supply line starts from what the actions before it leave, a SubDAO's included", () => {
+        const change = (type: "token_mint" | "token_burn", amount: string): MsgAction => (type === "token_mint"
+            ? {type, coin: {denom: HONEY, amount}, to: DAO, subDao: null}
+            : {type, coin: {denom: HONEY, amount}, from: DAO, subDao: null});
+        const actions: MsgAction[] = [
+            change("token_mint", "500"),
+            {type: "admin_execute", daoId: "9", actions: [change("token_burn", "200"), change("token_mint", "10")]},
+            change("token_mint", "1"),
+        ];
+        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} tokenFacts={() => ({supply: "1000", decimals: 0, fees: null})} />);
+        expect(screen.getAllByTestId("token-detail").map((t) => t.textContent)).toEqual(["Supply 1,000 → 1,500", "Supply 1,300 → 1,310", "Supply 1,310 → 1,311"]);
+    });
+
+    it("giving the admin up says what ends", () => {
         const actions: MsgAction[] = [{type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ""}];
         wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} />);
         expect(screen.getByTestId("action-title")).toHaveTextContent("Give up the admin of HONEY");
-        expect(screen.getByTestId("action")).toHaveTextContent("The DAO can no longer mint it or change it, and only chain governance can assign a new admin.");
-        expect(screen.getByTestId("action")).not.toHaveTextContent(/for good|cannot be undone/);
+        expect(screen.getByTestId("action")).toHaveTextContent("Ends minting for good, and every other change");
     });
 
     it("a metadata change with an empty name and symbol shows no blank label", () => {

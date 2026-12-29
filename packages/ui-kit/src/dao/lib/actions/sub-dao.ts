@@ -4,8 +4,8 @@ import {buildAdminExecuteMsg, buildNominateAdminMsg, buildWithdrawAdminNominatio
 import {validateDaoAdminExecute} from '../../../utils/dao/validate';
 import {nomineeProblem} from './admin';
 import {handOverProblem} from './electorate';
-import {composeAction, type ComposedAction, type FindAction} from './compose-action';
-import {treasurySpend} from './create-sub-dao';
+import {composeAction, composeActions, type ComposedAction, type FindAction} from './compose-action';
+import {treasurySpend} from './treasury';
 import {ADMIN_REFUSED_TYPES, inspectExecution, MAX_EXECUTION_DEPTH, SETTLE_TYPE} from './execution';
 import type {ActionContext, ActionDraft, ActionEntry, ActionFields, SubDao} from './types';
 
@@ -26,6 +26,8 @@ export const subContext = (ctx: ActionContext, sub: SubDao): ActionContext => ({
     ...ctx,
     dao: sub.dao,
     treasury: sub.treasury,
+    // what this DAO's list mints is not in the sub-DAO's treasury
+    minted: undefined,
     subDaos: [],
     incoming: [],
     // the sub-DAO's own sources, with the sub-DAO's own stake in them (it never votes)
@@ -186,10 +188,12 @@ export interface AdminComposition {
  */
 export function composeAdminActions(drafts: readonly ActionDraft[], ctx: ActionContext, find: FindAction, levelsAbove: number): AdminComposition {
     const maxBytes = Number(ctx.params.max_proposal_bytes);
-    const actions: ComposedAction[] = drafts.map((draft) => {
+    const actions = composeActions(drafts, ctx, find, (draft, at): ComposedAction => {
         const entry = find(draft.type);
-        if (!entry || !entry.available(ctx.dao, ctx)) return {key: draft.key, error: `This action is not available for ${ctx.dao.name}.`, warnings: []};
-        const composed = composeAction(draft, ctx, find);
+        // offered at its place of the list, like in the picker; one that an earlier action ended is let through: its own check says why
+        const offered = !!entry && (entry.available(ctx.dao, at) || (!!at.tokensBefore && entry.available(ctx.dao, {...at, tokens: at.tokensBefore})));
+        if (!offered) return {key: draft.key, error: `This action is not available for ${ctx.dao.name}.`, warnings: []};
+        const composed = composeAction(draft, at, find);
         if (!composed.msg) return composed;
         if (composed.msg.typeUrl === SETTLE_TYPE) return {key: draft.key, error: 'A settle message never runs inside a DAO execution.', warnings: []};
         if (ADMIN_REFUSED_TYPES.includes(composed.msg.typeUrl)) {

@@ -102,6 +102,24 @@ describe("ProposalPage", () => {
         expect(within(aside).getAllByRole("heading", {level: 2}).map((h) => h.textContent)).toEqual(["Your vote", "Timeline", "Deposit and cost"]);
     });
 
+    it("a metadata message says it changes only the texts once the token's metadata is read, and that it replaces everything otherwise", async () => {
+        const HONEY = "factory/bze1x/uhoney";
+        const now = {base: HONEY, display: "honey", name: "Honey", symbol: "HONEY", description: "", uri: "", uri_hash: "", denom_units: [{denom: HONEY, exponent: 0, aliases: []}, {denom: "honey", exponent: 6, aliases: []}]};
+        const page = (tokenMetadata: ProposalDeps["tokenMetadata"]) => renderPage({
+            ...deps({getProposal: vi.fn(async () => ({...RESPONSE, proposal: {...PROPOSAL, msgs: [{"@type": "/bze.tokenfactory.MsgSetDenomMetadata", creator: DAO_ADDRESS, metadata: {...now, name: "Sweet"}}]}}))}),
+            tokenMetadata,
+        });
+        const read = page(async () => now);
+        await waitFor(() => expect(screen.getByTestId("action-title")).toHaveTextContent("name and description"));
+        read.unmount();
+        const failing = vi.fn(async () => { throw new Error("HTTP 500"); });
+        page(failing);
+        await screen.findByTestId("action-title");
+        await waitFor(() => expect(failing).toHaveBeenCalled());
+        expect(screen.getByTestId("action-title")).toHaveTextContent("name / logo / description");
+        expect(screen.getByTestId("actions-panel")).toHaveTextContent("It replaces the token's whole metadata");
+    });
+
     it("the raw JSON lists every message in order, and the actions name the DAOs they act on", async () => {
         renderPage(deps());
         await screen.findAllByTestId("action");

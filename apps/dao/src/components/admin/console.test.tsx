@@ -61,8 +61,8 @@ const chainOf = (over: Partial<NominationChain> = {}): NominationChain => ({
     ...over,
 });
 
-function renderConsole(dao: Dao, over: {wallet?: string | null; relations?: Relations; chain?: NominationChain; lookupTx?: (hash: string) => Promise<TxLanding>; view?: Partial<DaoView>; subDaoLookup?: SubDaoLookup} = {}) {
-    const refresh = vi.fn(async () => "ok" as const);
+function renderConsole(dao: Dao, over: {wallet?: string | null; relations?: Relations; chain?: NominationChain; lookupTx?: (hash: string) => Promise<TxLanding>; view?: Partial<DaoView>; subDaoLookup?: SubDaoLookup; refresh?: () => Promise<"ok" | "failed">} = {}) {
+    const refresh = vi.fn(over.refresh ?? (async () => "ok" as const));
     render(
         <ChakraProvider value={defaultSystem}>
             <Console
@@ -320,6 +320,28 @@ describe("run actions as the DAO", () => {
         await userEvent.click(screen.getByTestId("action-release"));
         await waitFor(() => expect(screen.getByTestId("execute-submit")).toBeEnabled());
         expect(txMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("that way out waits for one re-read, and stays locked when the DAO could not be read", async () => {
+        txMock.mockImplementation(async (_msgs, o) => { o.onBroadcast("H9"); o.onFailure("slow", {stage: "timeout", txHash: "H9"}); return false; });
+        const reads: ((result: "ok" | "failed") => void)[] = [];
+        const {refresh} = renderConsole(administered, {refresh: () => new Promise((resolve) => { reads.push(resolve); })});
+        await addPay("1");
+        await userEvent.click(screen.getByTestId("execute-submit"));
+
+        await userEvent.dblClick(await screen.findByTestId("action-release"));
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId("action-release")).toBeDisabled();
+        expect(screen.getByTestId("action-recheck")).toBeDisabled();
+        expect(screen.getByTestId("execute-submit")).toBeDisabled();
+
+        reads[0]("failed");
+        await waitFor(() => expect(screen.getByTestId("recheck-note")).toHaveTextContent("The chain could not be read"));
+        expect(screen.getByTestId("execute-submit")).toBeDisabled();
+
+        await userEvent.click(screen.getByTestId("action-release"));
+        reads[1]("ok");
+        await waitFor(() => expect(screen.getByTestId("execute-submit")).toBeEnabled());
     });
 });
 

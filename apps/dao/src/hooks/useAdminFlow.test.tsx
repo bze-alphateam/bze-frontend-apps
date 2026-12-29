@@ -125,7 +125,7 @@ describe("a confirmation timeout", () => {
         expect(sign).toHaveBeenCalledTimes(1);
 
         // "I checked the explorer: it did not land"
-        act(() => hook.result.current.flow.release());
+        await act(async () => { await hook.result.current.flow.release(); });
         expect(hook.result.current.flow.state).toEqual({phase: "rechecked", kind: "admin-execute", txHash: HASH});
         expect(hook.result.current.flow.locked).toBe(false);
         expect(storage.data.size).toBe(0);
@@ -142,7 +142,7 @@ describe("a confirmation timeout", () => {
 
     it("release does nothing when nothing is unconfirmed", async () => {
         const {hook} = setup(timeout());
-        act(() => hook.result.current.flow.release());
+        await act(async () => { await hook.result.current.flow.release(); });
         expect(hook.result.current.flow.state).toEqual({phase: "idle"});
     });
 

@@ -7,11 +7,11 @@ import {
     gasSurchargeError,
     pctToChain,
     ratioToPct,
-    settingChanges,
-    settingsError,
-    settingsFromConfig,
+    feeSettingChanges,
+    feeSettingsError,
+    feeSettingsFromConfig,
     transferFeeError,
-} from "./denom-config";
+} from "./fees";
 
 const VALID = "bze1sx6ep2vtlzsdj73tseeq3ydahqyt0ey2gs3tg0";
 
@@ -56,30 +56,30 @@ describe("pctToChain", () => {
     });
 });
 
-describe("ratioToPct and settingsFromConfig", () => {
+describe("ratioToPct and feeSettingsFromConfig", () => {
     it("reads the live config back as percents", () => {
         expect(ratioToPct(new BigNumber("0.001"))).toBe("0.1");
-        expect(settingsFromConfig({ communityPool: VALID, transferFee: new BigNumber("0.05"), gasSurcharge: new BigNumber(2) }))
+        expect(feeSettingsFromConfig({ communityPool: VALID, transferFee: new BigNumber("0.05"), gasSurcharge: new BigNumber(2) }))
             .toEqual({ communityPool: VALID, transferFeePct: "5", gasSurchargePct: "200" });
-        expect(settingsFromConfig({ communityPool: "", transferFee: new BigNumber(0), gasSurcharge: new BigNumber(0) })).toEqual(DEFAULT_FEE_SETTINGS);
+        expect(feeSettingsFromConfig({ communityPool: "", transferFee: new BigNumber(0), gasSurcharge: new BigNumber(0) })).toEqual(DEFAULT_FEE_SETTINGS);
     });
 });
 
-describe("settingsError", () => {
+describe("feeSettingsError", () => {
     it("is empty for valid settings and names the first problem otherwise", () => {
-        expect(settingsError({ communityPool: VALID, transferFeePct: "1", gasSurchargePct: "50" })).toBe("");
-        expect(settingsError({ communityPool: "", transferFeePct: "6", gasSurchargePct: "50" })).toMatch(/Transfer fee/);
-        expect(settingsError({ communityPool: "", transferFeePct: "1", gasSurchargePct: "300" })).toMatch(/Gas surcharge/);
+        expect(feeSettingsError({ communityPool: VALID, transferFeePct: "1", gasSurchargePct: "50" })).toBe("");
+        expect(feeSettingsError({ communityPool: "", transferFeePct: "6", gasSurchargePct: "50" })).toMatch(/Transfer fee/);
+        expect(feeSettingsError({ communityPool: "", transferFeePct: "1", gasSurchargePct: "300" })).toMatch(/Gas surcharge/);
     });
 });
 
-describe("settingChanges", () => {
+describe("feeSettingChanges", () => {
     const before = { communityPool: "", transferFeePct: "1", gasSurchargePct: "0" };
     it("is empty when nothing changes, also for 1 vs 1.00", () => {
-        expect(settingChanges(before, { ...before, transferFeePct: "1.00" })).toEqual([]);
+        expect(feeSettingChanges(before, { ...before, transferFeePct: "1.00" })).toEqual([]);
     });
     it("lists each changed field old -> new, in form order", () => {
-        expect(settingChanges(before, { communityPool: VALID, transferFeePct: "2.5", gasSurchargePct: "0" })).toEqual([
+        expect(feeSettingChanges(before, { communityPool: VALID, transferFeePct: "2.5", gasSurchargePct: "0" })).toEqual([
             { key: "communityPool", label: "Community pool", from: "None", to: VALID },
             { key: "transferFeePct", label: "Transfer fee", from: "1%", to: "2.5%" },
         ]);

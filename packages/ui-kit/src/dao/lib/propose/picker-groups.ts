@@ -1,7 +1,10 @@
 import {ACCEPT_ID} from '../actions/admin';
 import {CREATE_SUB_DAO_ID} from '../actions/create-sub-dao';
 import {SUB_ADMIN_ID, SUB_EXECUTE_ID} from '../actions/sub-dao';
+import {TOKEN_ACTION_IDS} from '../actions/token';
 
+/** Drawn once per token the DAO is the admin of (`tokenActionGroups`), titled "Token · ALPHA". */
+export const TOKEN_GROUP = 'Token';
 export const SUBDAOS_GROUP = 'SubDAOs';
 export const OTHER_DAOS_GROUP = 'Other DAOs';
 
@@ -11,6 +14,7 @@ export const OTHER_DAOS_GROUP = 'Other DAOs';
  */
 export const PICKER_GROUPS: {title: string; ids: readonly string[]}[] = [
     {title: 'Basics', ids: ['pay', 'custom']},
+    {title: TOKEN_GROUP, ids: TOKEN_ACTION_IDS},
     {title: 'This DAO', ids: ['update-metadata', 'update-rules', 'update-members', 'update-electorate', 'nominate-admin', 'withdraw-nomination']},
     {title: SUBDAOS_GROUP, ids: [CREATE_SUB_DAO_ID, SUB_ADMIN_ID, SUB_EXECUTE_ID]},
     {title: OTHER_DAOS_GROUP, ids: [ACCEPT_ID]},

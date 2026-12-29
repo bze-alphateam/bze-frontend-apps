@@ -235,8 +235,25 @@ export type { DenomBranding, BrandingColors, DenomBrandingRecord, BrandingPalett
 export { BRANDING_FONTS, BRANDING_PALETTES, BRANDING_COLOR_KEYS, DEFAULT_DENOM_BRANDING } from './constants/branding';
 export type { BrandingFont } from './constants/branding';
 export { BRANDING_TEMPLATES, BRANDING_TEMPLATE_MOODS, brandingFromTemplate } from './constants/branding_templates';
-export { isValidBrandingFont, isValidBrandingColor, brandingFont, brandingFontsStylesheetUrl, validateDenomBranding, contrastRatio, contrastText } from './utils/branding';
+export { isValidBrandingFont, isValidBrandingColor, brandingFont, brandingFontsStylesheetUrl, validateDenomBranding, readDenomBranding, contrastRatio, contrastText } from './utils/branding';
 export type { BrandingField } from './utils/branding';
+export {
+    MIN_TOKEN_NAME_LENGTH, MAX_TOKEN_NAME_LENGTH, MAX_TOKEN_DESCRIPTION_LENGTH, NATIVE_TOKEN_TICKER, NATIVE_TOKEN_NAME,
+    validateTokenName, validateTokenDescription, validateTokenAmount, checkTokenIdentity
+} from './utils/token/identity';
+export type { KnownToken, TokenIdentityCheck } from './utils/token/identity';
+export { mintAmountError, newTotalSupply, supplyCoins } from './utils/token/supply';
+export { buildUpdatedMetadata, tokenMetadataChanges } from './utils/token/metadata';
+export type { TokenMetadataForm, TokenMetadataChange } from './utils/token/metadata';
+export {
+    MAX_TRANSFER_FEE_PCT, MAX_GAS_SURCHARGE_PCT, DEFAULT_FEE_SETTINGS, transferFeeError, gasSurchargeError, communityPoolError,
+    pctToChain, ratioToPct, feeSettingsFromConfig, feeSettingsError, feeSettingChanges, denomConfigValue
+} from './utils/token/fees';
+export type { FeeSettings, FeeSettingChange } from './utils/token/fees';
+export {
+    STARTING_BRANDING_TEMPLATE, BRANDING_PALETTE_LABELS, BRANDING_COLOR_LABELS, brandingColorName, withBrandingColor, colorPickerValue, sameBranding,
+    changedFromTemplate, templateOfKit
+} from './utils/token/brand-kit';
 export { getIBCTraces, getHashIBCTrace, counterpartyChainForChannel } from './query/ibc';
 export { getClosedChannels, getBlockedDenoms, getAutomationPaused, invalidateAutomationPaused, invalidateGuardianReads } from './query/guardian';
 export { getDisabledMessages, invalidateDisabledMessages, pausedAmong } from './query/circuit';

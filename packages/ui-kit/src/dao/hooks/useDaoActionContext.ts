@@ -33,12 +33,14 @@ export function useDaoActionContext(view: DaoView, relations: Relations, {assets
         subDaos: relations.subDaos,
         incoming: relations.incoming,
         sources: relations.sources,
+        tokens: relations.tokens,
         treasury: treasury.ok ? treasury.value : null,
         decimalsOf: (denom: string) => getAsset(denom)?.decimals ?? null,
         ticker,
         supplyOf: daoSupplyOf(getAsset),
         coins: coinOptions,
         knownCoins,
+        listedTokens: assets ?? [],
         ...(runsNow ? {runsNow: true} : {}),
-    }, [dao, params, relations, treasury, getAsset, ticker, coinOptions, knownCoins, runsNow]);
+    }, [dao, params, relations, treasury, assets, getAsset, ticker, coinOptions, knownCoins, runsNow]);
 }

@@ -24,6 +24,8 @@ interface Props {
     testId?: string;
     /** Addresses never looked up (the DAO itself, its admin): the nominee check refuses them, and the field keeps them as typed. */
     noLookup?: readonly string[];
+    /** The line under a picked DAO; null for none. The default says its voters have to accept. */
+    daoLine?: ((name: string) => string) | null;
 }
 
 /**
@@ -32,7 +34,7 @@ interface Props {
  * that its voters have to accept. Pasting any bze1… address still works, and with Scan down (or a Scan without the
  * search) the field is paste only. The form keeps only the address, so a draft or an edit shows the same thing.
  */
-export const NomineeField = ({value, onChange, inputStyle, placeholder = 'Search a DAO by name, or paste bze1…', testId = 'nominee', noLookup = []}: Props) => {
+export const NomineeField = ({value, onChange, inputStyle, placeholder = 'Search a DAO by name, or paste bze1…', testId = 'nominee', noLookup = [], daoLine = nomineeDaoLine}: Props) => {
     const search = useContext(DaoSearchContext);
     const [typed, setTyped] = useState(value);
     const [term, setTerm] = useState('');
@@ -84,7 +86,7 @@ export const NomineeField = ({value, onChange, inputStyle, placeholder = 'Search
                     </Flex>
                     <CloseButton size="sm" aria-label="Clear the nominee" onClick={clear} data-testid="nominee-clear" />
                 </Flex>
-                <chakra.span fontSize="13px" lineHeight="1.5" color="hg.text.secondary" data-testid="nominee-dao-line">{nomineeDaoLine(dao.name)}</chakra.span>
+                {daoLine && <chakra.span fontSize="13px" lineHeight="1.5" color="hg.text.secondary" data-testid="nominee-dao-line">{daoLine(dao.name)}</chakra.span>}
             </Flex>
         );
     }

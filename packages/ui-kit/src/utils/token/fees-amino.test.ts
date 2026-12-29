@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { bze } from "@bze/bzejs";
-import { DEFAULT_FEE_SETTINGS, denomConfigValue } from "./denom-config";
+import { DEFAULT_FEE_SETTINGS, denomConfigValue } from "./fees";
 
 // The amino message the wallet signs, built through the bzejs converters from the value the form
 // sends. It must be the chain's own amino JSON: every field there, zero rates and an empty pool

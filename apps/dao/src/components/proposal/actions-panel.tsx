@@ -2,11 +2,12 @@
 
 import {chakra, Flex} from '@chakra-ui/react';
 import {
-    nominateEntry, withdrawEntry, electorateEntry, membersEntry, metadataEntry, electorateSummary, subDaoSummary, TOKEN_RENOUNCE_NOTE, tokenTitle,
+    nominateEntry, withdrawEntry, electorateEntry, membersEntry, metadataEntry, electorateSummary, subDaoSummary, tokenTitle,
     truncateAddress, type DaoCoin, type ConfigChange, type MsgAction,
 } from '@bze/bze-ui-kit';
 import {AddressLine, Panel} from '@/components/dao/page/panel';
 import {PlainText} from '@/components/ui/plain-text';
+import {TokenBody} from './what-it-does';
 
 interface Props {
     actions: MsgAction[];
@@ -156,24 +157,13 @@ export const Described = ({action, formatCoin, nameOf, signerOf, daoOf}: {action
                     <Fact>{`${subDaoSummary(action)} · run by ${nameOf(action.parent) ?? 'this DAO'}`}</Fact>
                 </Flex>
             );
-        case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_set_metadata': {
-            const title = tokenTitle(action, formatCoin, (a) => nameOf(a) ?? truncateAddress(a));
+        case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_disable_minting': case 'token_set_fees': case 'token_set_branding': case 'token_set_metadata':
             return (
                 <Flex direction="column" gap="4px">
-                    <Fact testId="action-title">{title}</Fact>
-                    {action.type === 'token_change_admin' && (action.newAdmin ? <AddressLine address={action.newAdmin} name={nameOf(action.newAdmin)} /> : <Fact>{TOKEN_RENOUNCE_NOTE}</Fact>)}
-                    {action.type === 'token_mint' && <AddressLine address={action.to} name={nameOf(action.to)} />}
-                    {action.type === 'token_burn' && <Flex gap="6px" align="center" wrap="wrap" fontSize="13px" color="fg.muted"><span>from</span><AddressLine address={action.from} name={nameOf(action.from)} /></Flex>}
-                    {action.type === 'token_set_metadata' && (
-                        <>
-                            {(action.name || action.symbol) && <Fact>{[action.name && `Name: ${action.name}`, action.symbol && `Symbol: ${action.symbol}`].filter(Boolean).join(' · ')}</Fact>}
-                            {action.uri && <Fact>{`URI: ${action.uri}`}</Fact>}
-                            {action.description && <PlainText text={action.description} color="fg.muted" />}
-                        </>
-                    )}
+                    <Fact testId="action-title">{tokenTitle(action, formatCoin, (a) => nameOf(a) ?? truncateAddress(a), dao)}</Fact>
+                    <TokenBody action={action} nameOf={nameOf} />
                 </Flex>
             );
-        }
         case 'other':
             return (
                 <Flex direction="column" gap="6px">
@@ -231,8 +221,17 @@ const SUMMARY: Record<MsgAction['type'], string> = {
     token_change_admin: "Change a token's admin",
     token_mint: 'Mint tokens',
     token_burn: 'Burn tokens',
+    token_disable_minting: 'Turn off minting for good',
+    token_set_fees: "Change a token's fees",
+    token_set_branding: "Change a token's brand kit",
     token_set_metadata: "Change a token's metadata",
     other: 'Other action',
 };
 
-const summaryOf = (action: MsgAction): string => (action.type === 'other' ? action.title : action.type === 'nominate_admin' && action.toVoters ? `${nominateEntry.label} to its own voters` : SUMMARY[action.type]);
+const summaryOf = (action: MsgAction): string => {
+    if (action.type === 'other') return action.title;
+    if (action.type === 'nominate_admin' && action.toVoters) return `${nominateEntry.label} to its own voters`;
+    if (action.type === 'token_set_metadata' && action.textsOnly) return "Change a token's name and description";
+    if (action.type === 'token_set_branding' && !action.branding) return "Remove a token's brand kit";
+    return SUMMARY[action.type];
+};
