@@ -1,12 +1,13 @@
 'use client';
 
-import {useCallback} from "react";
+import {useCallback, useEffect, useRef} from "react";
 import {useQueryClient} from "@tanstack/react-query";
-import {getDenomConfigInfo} from "@bze/bze-ui-kit";
+import {getDenomConfigInfo, type ProposalModel} from "@bze/bze-ui-kit";
 
 import {scanKeys} from "@/hooks/token-activity";
 import {reloadBrandKit} from "@/hooks/useBrandKit";
 import {useCommunitiesContext} from "@/hooks/useCommunitiesContext";
+import {changesToken} from "@/lib/token-site/dao-proposal";
 
 /**
  * Reads again what the site keeps of the token itself, after a transaction that may have changed it: its brand
@@ -25,4 +26,20 @@ export function useReloadToken(denom: string): () => Promise<void> {
             refreshAssetsAfterTx(denom).finally(() => queryClient.invalidateQueries({queryKey: scanKeys.token(denom)})),
         ]);
     }, [denom, queryClient, refreshAssetsAfterTx]);
+}
+
+/**
+ * Reads the token again when a proposal that changes it is seen to have run: once, whichever read of the proposal
+ * shows it (after a transaction or a poll) and whoever settled it. Never for one that had run when it was first read.
+ */
+export function useReloadTokenOnExecution(denom: string, proposal: Pick<ProposalModel, "status" | "msgs"> | undefined): void {
+    const reloadToken = useReloadToken(denom);
+    const lastStatus = useRef<ProposalModel["status"] | undefined>(undefined);
+
+    useEffect(() => {
+        if (!proposal) return;
+        const before = lastStatus.current;
+        lastStatus.current = proposal.status;
+        if (before && before !== "EXECUTED" && proposal.status === "EXECUTED" && changesToken(proposal.msgs, denom)) void reloadToken();
+    }, [denom, proposal, reloadToken]);
 }

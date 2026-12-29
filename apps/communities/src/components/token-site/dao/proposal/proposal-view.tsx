@@ -13,9 +13,9 @@ import {useCoinFormat} from "@/hooks/token-site/useCoinFormat";
 import {useConnectedWallet} from "@/hooks/token-site/useConnectedWallet";
 import {useDaoReads, useProgramPrizes, useReloadAfterProposalTx} from "@/hooks/token-site/useDaoReads";
 import {useProposalActions} from "@/hooks/token-site/useProposalActions";
-import {useReloadToken} from "@/hooks/token-site/useReloadToken";
+import {useReloadTokenOnExecution} from "@/hooks/token-site/useReloadToken";
 import {tokenDaoPath, tokenSectionPath} from "@/lib/token-activity/routes";
-import {type ActionContext, allActionWords, changesToken, effectOf, nextStep, programIdsOf, weightText} from "@/lib/token-site/dao-proposal";
+import {type ActionContext, allActionWords, effectOf, nextStep, programIdsOf, weightText} from "@/lib/token-site/dao-proposal";
 
 import {InnerHero} from "../../activity/inner-site";
 import {Shimmer} from "../../activity/parts";
@@ -110,9 +110,6 @@ function ProposalContent({model, data, onSend, page: {reload, refresh, version, 
     const {getAsset} = useAssets();
     const {wallet, connect} = useConnectedWallet();
     const reloadDaos = useReloadAfterProposalTx(asset.denom);
-    const reloadToken = useReloadToken(asset.denom);
-    // As of the last read after a transaction, not of a poll in between: the token is read again once its change ran.
-    const [knownStatus, setKnownStatus] = useState(status);
     const closedAt = useCloseTime(deps.closeTimes, proposal);
     const params = data.params.ok ? data.params.value : null;
 
@@ -173,11 +170,6 @@ function ProposalContent({model, data, onSend, page: {reload, refresh, version, 
         mine,
         refresh: async () => {
             const result = await refresh();
-            const now = result === "ok" ? peek()?.model.status : undefined;
-            if (now) {
-                if (now === "EXECUTED" && knownStatus !== now && changesToken(msgs, asset.denom)) void reloadToken();
-                setKnownStatus(now);
-            }
             void reloadDaos();
             return result;
         },
@@ -304,6 +296,8 @@ export function ProposalView({model, id, onSend}: ProposalViewProps) {
     const {proposals: deps} = useDaoReads();
     const page = useProposalPage(deps, id);
     const {load, data, reload} = page;
+    // Here, not with the content: that one goes away while the proposal is loaded again.
+    useReloadTokenOnExecution(model.asset.denom, data?.model.daoId === model.view.dao.id ? data.model : undefined);
 
     if (load.loading) {
         return (

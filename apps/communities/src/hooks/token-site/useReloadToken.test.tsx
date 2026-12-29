@@ -18,7 +18,7 @@ vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
 
 import {scanKeys} from "@/hooks/token-activity";
 
-import {useReloadToken} from "./useReloadToken";
+import {useReloadToken, useReloadTokenOnExecution} from "./useReloadToken";
 
 forbidNetwork();
 
@@ -57,5 +57,32 @@ describe("useReloadToken", () => {
 
         expect(chain.getDenomBranding).toHaveBeenCalledTimes(1);
         expect(isStale()).toBe(true);
+    });
+});
+
+describe("useReloadTokenOnExecution", () => {
+    type Seen = Parameters<typeof useReloadTokenOnExecution>[1];
+    const msgs = [{"@type": "/bze.tokenfactory.MsgSetDenomBranding", denom: DENOM}];
+    const seen = (status: NonNullable<Seen>["status"]): Seen => ({status, msgs});
+    /** How often the token was read again after the page saw these answers, one after the other. */
+    const reloadsAfter = async (...answers: Seen[]) => {
+        const client = new QueryClient();
+        const wrapper = ({children}: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+        const {rerender} = renderHook(({proposal}: { proposal: Seen }) => useReloadTokenOnExecution(DENOM, proposal), {wrapper, initialProps: {proposal: answers[0]}});
+        for (const proposal of answers.slice(1)) await act(async () => rerender({proposal}));
+        return chain.refreshAssetsAfterTx.mock.calls.length;
+    };
+
+    it("reloads once for each time the proposal is seen to run", async () => {
+        expect(await reloadsAfter(undefined, seen("VOTING"), seen("VOTING"), seen("EXECUTED"), seen("EXECUTED"))).toBe(1);
+    });
+
+    it("counts a retry that ran, and one seen after the proposal was loaded again", async () => {
+        expect(await reloadsAfter(seen("EXECUTION_FAILED"), undefined, seen("EXECUTED"))).toBe(1);
+    });
+
+    it("does nothing for one that had run before, or never does", async () => {
+        expect(await reloadsAfter(undefined, seen("EXECUTED"), undefined, seen("EXECUTED"))).toBe(0);
+        expect(await reloadsAfter(seen("VOTING"), seen("REJECTED"))).toBe(0);
     });
 });

@@ -1,10 +1,10 @@
 import type {ReactNode} from "react";
-import {beforeEach, describe, expect, it, vi} from "vitest";
-import {render, screen, waitFor, within} from "@testing-library/react";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {act, render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {WalletState} from "@interchain-kit/core";
 import BigNumber from "bignumber.js";
-import {type Asset, type DaoProposal, DEFAULT_DENOM_BRANDING, type TokenDao} from "@bze/bze-ui-kit";
+import {type Asset, type DaoProposal, DEFAULT_DENOM_BRANDING, PROPOSAL_POLL_MS, type TokenDao} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
 import {ALPHA, ALPHA_ASSET, CREW, daoReads, daoWrapper, type DaoWorld, inHours, proposal, ROOT, STRANGER, WALLET} from "@/test-support/dao";
@@ -352,6 +352,59 @@ describe("what comes after the vote", () => {
         // Read again and told: a plain success closes the dialog, a failure is explained in it.
         if (status === "EXECUTED") await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
         else expect(await screen.findByTestId("action-sent")).toHaveTextContent("The actions failed");
+        expect(refreshAssetsAfterTx).not.toHaveBeenCalled();
+    });
+
+    describe("when a poll is the first to see it ran", () => {
+        let ticks: (() => void)[] = [];
+        beforeEach(() => {
+            ticks = [];
+            const start = globalThis.setInterval;
+            vi.spyOn(globalThis, "setInterval").mockImplementation(((tick: () => void, ms?: number) => {
+                if (ms === PROPOSAL_POLL_MS) ticks.push(tick);
+                return start(tick, ms);
+            }) as typeof setInterval);
+        });
+        afterEach(() => vi.mocked(globalThis.setInterval).mockRestore());
+
+        /** What the page does every minute, now. */
+        const poll = () => act(async () => [...ticks].forEach((tick) => tick()));
+        const ran = () => expect(card("Sell some ALPHA")).toHaveTextContent("Passed · executed");
+
+        it("reads the token again once after someone else settled it", async () => {
+            const {item} = await renderProposal({voting_end: inHours(-1), msgs: [brandKitOf(ALPHA)]});
+            await poll();
+            expect(refreshAssetsAfterTx).not.toHaveBeenCalled();
+
+            item.status = "EXECUTED";
+            await poll();
+            await waitFor(ran);
+            await waitFor(() => expect(refreshAssetsAfterTx).toHaveBeenCalledTimes(1));
+            await poll();
+            await poll();
+            expect(refreshAssetsAfterTx).toHaveBeenCalledTimes(1);
+        });
+
+        it("reads the token again once when the node was behind after the wallet's own settle", async () => {
+            wallet = WALLET;
+            land();
+            const {item} = await renderProposal({voting_end: inHours(-1), msgs: [brandKitOf(ALPHA)]});
+            await userEvent.click(screen.getByTestId("settle-button"));
+            await userEvent.click(screen.getByTestId("settle-confirm"));
+            await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+            expect(refreshAssetsAfterTx).not.toHaveBeenCalled();
+
+            item.status = "EXECUTED";
+            await poll();
+            await waitFor(ran);
+            await waitFor(() => expect(refreshAssetsAfterTx).toHaveBeenCalledTimes(1));
+        });
+    });
+
+    it("leaves the token alone when the proposal had already run", async () => {
+        await renderProposal({status: "EXECUTED", voting_end: inHours(-2), msgs: [brandKitOf(ALPHA)]});
+
+        expect(card("Sell some ALPHA")).toHaveTextContent("Passed · executed");
         expect(refreshAssetsAfterTx).not.toHaveBeenCalled();
     });
 
