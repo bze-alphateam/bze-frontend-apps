@@ -71,10 +71,12 @@ interface OpenFormProps {
     addLabel: string;
     /** For an action that runs as a SubDAO: the action whose form is open in that SubDAO's list. */
     inner?: string | null;
+    /** Told whether something in the form is not in its draft yet: closing it would lose that. */
+    onChanged?: (changed: boolean) => void;
 }
 
 /** "Create a SubDAO": ui-kit's wizard, whose last button puts the action in the list. */
-export function SubDaoWizard({staged, addLabel, onChanged}: Pick<OpenFormProps, "staged" | "addLabel"> & { onChanged?: (changed: boolean) => void }) {
+export function SubDaoWizard({staged, addLabel, onChanged}: Pick<OpenFormProps, "staged" | "addLabel" | "onChanged">) {
     const {wizard, atEnd, contextOf, commit} = staged;
     const {flow, changed} = useSubDaoWizard({
         ctx: wizard && wizard.index !== null ? contextOf(wizard.index) : atEnd,
@@ -95,10 +97,11 @@ interface RunAsProps extends FormProps {
     first: string | null;
     /** Told when something of the SubDAO's own list is open: the form around it waits. */
     onOpen: (open: boolean) => void;
+    onChanged?: (changed: boolean) => void;
 }
 
 /** What the SubDAO is made to do: a list of its own, whose picker and forms take the place of the list while they are open. */
-function RunAsSubDao({fields, onChange, ctx, words, sub, first, onOpen}: RunAsProps) {
+function RunAsSubDao({fields, onChange, ctx, words, sub, first, onOpen, onChanged}: RunAsProps) {
     const drafts = innerDraftsOf(fields);
     const subCtx = subContext(ctx, sub);
     const [initialDraft] = useState(() => (first && drafts.length === 0 ? openingDraft({type: first}, subCtx, newDraftKey) : null));
@@ -113,6 +116,11 @@ function RunAsSubDao({fields, onChange, ctx, words, sub, first, onOpen}: RunAsPr
     const {picking, setPicking, editor} = staged;
     const open = picking || editor !== null;
     useEffect(() => onOpen(open), [open, onOpen]);
+    const unsaved = editor !== null && editor.draft !== initialDraft;
+    useEffect(() => {
+        onChanged?.(unsaved);
+        return () => onChanged?.(false);
+    }, [unsaved, onChanged]);
 
     if (picking) {
         return (
@@ -146,7 +154,7 @@ interface EditorProps extends OpenFormProps {
     onPage?: boolean;
 }
 
-export function ActionEditor({staged, words, addLabel, inner = null, editor: {draft, index}, place: {composed, ctx}, onPage}: EditorProps) {
+export function ActionEditor({staged, words, addLabel, inner = null, onChanged, editor: {draft, index}, place: {composed, ctx}, onPage}: EditorProps) {
     const {changeDraft, commit: add, cancel, entries} = staged;
     const editor = useActionEditor({draft, composed, ctx, entries, formatCoin: words.formatCoin, onChange: changeDraft, onCommit: () => add()});
     const {error, sub, adminSubtitle, ways, way, pickWay, readBack, ruleChanges, innerOpen, setInnerOpen, commit} = editor;
@@ -158,7 +166,7 @@ export function ActionEditor({staged, words, addLabel, inner = null, editor: {dr
 
     const body = () => {
         if (TOKEN_ACTION_IDS.includes(type)) return <TokenForm key={type} id={type} {...props}/>;
-        if (type === SUB_EXECUTE_ID) return sub ? <RunAsSubDao key={sub.dao.id} {...props} words={words} sub={sub} first={inner} onOpen={setInnerOpen}/> : <SubDaosUnread/>;
+        if (type === SUB_EXECUTE_ID) return sub ? <RunAsSubDao key={sub.dao.id} {...props} words={words} sub={sub} first={inner} onOpen={setInnerOpen} onChanged={onChanged}/> : <SubDaosUnread/>;
         return Form ? <Form {...props}/> : null;
     };
 
@@ -199,8 +207,8 @@ export function ActionEditor({staged, words, addLabel, inner = null, editor: {dr
 }
 
 /** The open form of a list, or its wizard. */
-export function OpenForm({staged, ...props}: OpenFormProps & { onChanged?: (changed: boolean) => void }) {
+export function OpenForm({staged, ...props}: OpenFormProps) {
     const {editor, place, wizard} = staged;
     if (wizard) return <SubDaoWizard staged={staged} addLabel={props.addLabel} onChanged={props.onChanged}/>;
-    return editor && place ? <ActionEditor staged={staged} editor={editor} place={place} words={props.words} addLabel={props.addLabel} inner={props.inner}/> : null;
+    return editor && place ? <ActionEditor staged={staged} editor={editor} place={place} words={props.words} addLabel={props.addLabel} inner={props.inner} onChanged={props.onChanged}/> : null;
 }

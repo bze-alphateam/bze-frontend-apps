@@ -42,9 +42,9 @@ interface ComposerDialogsProps {
 function FormDialog({staged, words, inner, editor}: Pick<ComposerDialogsProps, "staged" | "words" | "inner"> & { editor: NonNullable<StagedActions["editor"]> }) {
     const {atEnd, place, wizard, cancel} = staged;
     const [opened] = useState(editor.draft);
-    const [wizardChanged, setWizardChanged] = useState(false);
+    const [inside, setInside] = useState(false);
     const [asking, setAsking] = useState(false);
-    const changed = wizard ? wizardChanged : editor.draft !== opened;
+    const changed = inside || editor.draft !== opened;
     const {title, subtitle} = formHead(editor.draft, place?.ctx ?? atEnd);
     const close = () => {
         if (asking) setAsking(false);
@@ -62,7 +62,7 @@ function FormDialog({staged, words, inner, editor}: Pick<ComposerDialogsProps, "
             onClose={close}
         >
             {/* The form stays where it is while the question is asked. */}
-            <Box hidden={asking}><OpenForm staged={staged} words={words} addLabel="Add to proposal" inner={inner} onChanged={setWizardChanged}/></Box>
+            <Box hidden={asking}><OpenForm staged={staged} words={words} addLabel="Add to proposal" inner={inner} onChanged={setInside}/></Box>
             {asking && <Box><Question text={LOST} no="Keep editing" yes="Discard" onNo={() => setAsking(false)} onYes={cancel}/></Box>}
         </TsDialog>
     );
