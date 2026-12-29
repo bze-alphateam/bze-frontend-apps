@@ -15,8 +15,8 @@ export const TxLink = ({hash}: {hash: string}) => hash
     : null;
 
 /** A button that reads as a link. */
-export const Link = ({onClick, children, testId}: {onClick: () => void; children: ReactNode; testId?: string}) => (
-    <chakra.button type="button" color="hg.link" fontWeight="600" cursor="pointer" onClick={onClick} data-testid={testId}>{children}</chakra.button>
+export const Link = ({onClick, children, testId, disabled = false}: {onClick: () => void; children: ReactNode; testId?: string; disabled?: boolean}) => (
+    <chakra.button type="button" color="hg.link" fontWeight="600" cursor="pointer" _disabled={{opacity: 0.5, cursor: 'default'}} disabled={disabled} onClick={onClick} data-testid={testId}>{children}</chakra.button>
 );
 
 interface Props {
@@ -29,10 +29,12 @@ interface Props {
     subject?: string;
     /** Offered after an unconfirmed transaction that must not be sent again on a guess: the user's word that it did not land. */
     onRelease?: () => void;
+    /** One of these re-reads is under way: no second one starts. */
+    checking?: boolean;
 }
 
 /** The message of a flow that is not idle: progress, failure, a transaction that may still land, success. */
-export const FlowMessage = ({state, progress, onRecheck, sentTitle, subject = 'proposal', onRelease}: Props) => {
+export const FlowMessage = ({state, progress, onRecheck, sentTitle, subject = 'proposal', onRelease, checking = false}: Props) => {
     switch (state.phase) {
         case 'idle':
             return null;
@@ -57,8 +59,8 @@ export const FlowMessage = ({state, progress, onRecheck, sentTitle, subject = 'p
                             {state.txHash && <span>{'Transaction: '}<TxLink hash={state.txHash} /></span>}
                             <span>The actions stay locked so the same transaction is not sent twice. Check again to see whether it landed.</span>
                             {state.note && <span data-testid="recheck-note">{state.note}</span>}
-                            <span><Link onClick={onRecheck} testId="action-recheck">Check again</Link></span>
-                            {onRelease && <span><Link onClick={onRelease} testId="action-release">I checked the explorer: it did not land, let me send again</Link></span>}
+                            <span><Link onClick={onRecheck} testId="action-recheck" disabled={checking}>Check again</Link></span>
+                            {onRelease && <span><Link onClick={onRelease} testId="action-release" disabled={checking}>I checked the explorer: it did not land, let me send again</Link></span>}
                         </Flex>
                     </Notice>
                 </div>
@@ -72,7 +74,7 @@ export const FlowMessage = ({state, progress, onRecheck, sentTitle, subject = 'p
                             {state.reread === 'failed' && (
                                 <>
                                     <span>{`It is on chain, but ${subject.startsWith('the ') ? subject : `the ${subject}`} could not be read again, so the page may be out of date.`}</span>
-                                    <span><Link onClick={onRecheck} testId="action-recheck">Read it again</Link></span>
+                                    <span><Link onClick={onRecheck} testId="action-recheck" disabled={checking}>Read it again</Link></span>
                                 </>
                             )}
                         </Flex>

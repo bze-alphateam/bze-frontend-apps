@@ -74,7 +74,7 @@ export const Console = ({view, relations, wallet, flowWallet, nominationChain, r
 
     return (
         <Flex direction="column" gap="24px" minW="0" data-testid="admin-console" data-role={role}>
-            <FlowMessage state={flow.state} progress={progressTrack} onRecheck={() => void flow.recheck()} sentTitle={(kind) => SENT[kind]} subject="DAO" onRelease={flow.state.phase === 'unconfirmed' && flow.state.kind === 'admin-execute' ? flow.release : undefined} />
+            <FlowMessage state={flow.state} progress={progressTrack} onRecheck={() => void flow.recheck()} sentTitle={(kind) => SENT[kind]} subject="DAO" checking={flow.checking} onRelease={flow.state.phase === 'unconfirmed' && flow.state.kind === 'admin-execute' ? () => void flow.release() : undefined} />
 
             {created.data && created.data.length > 0 && (
                 <div data-testid="sub-dao-created-note">

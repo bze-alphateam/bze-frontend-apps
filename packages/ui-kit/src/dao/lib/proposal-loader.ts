@@ -1,3 +1,4 @@
+import type {MetadataSDKType} from '@bze/bzejs/cosmos/bank/v1beta1/bank';
 import type {NominationChain} from './admin/nomination';
 import type {
     Dao, DaoBallot, DaoCoin, DaoPage, DaoPageRequest, DaoParams, DaoProposal, DaoProposalResponse, DaoProposalStatus, DaoStakeElectorate, DaoVoteOption,
@@ -38,6 +39,10 @@ export interface ProposalDeps {
     subDaos?: Pick<SubDaoLookup, 'txEvents' | 'daosByAdmin'>;
     /** The spendable balances of an account (the DAO's treasury); throws when they cannot be read. Without it the treasury is not checked. */
     treasury?: (address: string) => Promise<DaoCoin[]>;
+    /** A token's bank metadata as it is now, to say what a message that replaces it changes; throws when it cannot be read. Without it the message is shown as one that replaces everything. */
+    tokenMetadata?: (denom: string) => Promise<MetadataSDKType>;
+    /** Drops what is remembered of the chain's tokens: a transaction may have changed them. */
+    tokensChanged?: () => void;
     /** The block times behind the real close dates ("Settled early on 28 Nov", "Cancelled on 1 Dec"); without it the planned end decides the words. */
     closeTimes?: CloseTimes;
 }

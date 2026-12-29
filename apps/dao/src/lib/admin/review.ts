@@ -69,11 +69,15 @@ export function actionPhrase(action: MsgAction, ctx: ReviewContext): string {
         case 'token_change_admin':
             return action.newAdmin ? `make ${who(action.newAdmin, ctx)} the admin of ${action.token}` : `give up the admin of ${action.token}`;
         case 'token_mint':
-            return `mint ${ctx.formatCoin(action.coin)} to ${who(action.to, ctx)}`;
+            return `mint ${ctx.formatCoin(action.coin)} to its treasury`;
         case 'token_burn':
-            return `burn ${ctx.formatCoin(action.coin)}`;
+            return `burn ${ctx.formatCoin(action.coin)} from its treasury`;
+        case 'token_disable_minting':
+            return `turn off minting of ${action.token} for good`;
+        case 'token_set_fees':
+            return `change ${action.token}'s fees`;
         case 'token_set_metadata':
-            return `change ${action.token}'s name, logo and description`;
+            return action.textsOnly ? `change ${action.token}'s name and description` : `change ${action.token}'s name, logo and description`;
         case 'other':
             return `send "${action.title}"`;
     }

@@ -1,12 +1,10 @@
 import BigNumber from 'bignumber.js';
-import type {EncodeObject} from '@bze/bzejs/types';
 import {buildCreateDaoMsg} from '../../../utils/dao/msgs';
 import {
     validateDaoConfig, validateDaoDescription, validateDaoElectorate, validateDaoElectorateKind, validateDaoMembers, validateDaoName,
 } from '../../../utils/dao/validate';
 import type {CreateDaoArgs, CreateDaoDraft} from '../../../utils/dao/create';
-import type {DaoCoin, DaoConfig, DaoType} from '../../../types/dao';
-import {MSG_SEND_TYPE_URL} from './pay';
+import type {DaoConfig, DaoType} from '../../../types/dao';
 import type {ActionContext, ActionEntry, ActionFields} from './types';
 
 export const CREATE_SUB_DAO_ID = 'create-sub-dao';
@@ -140,26 +138,3 @@ export const createSubDaoEntry: ActionEntry = {
         return buildCreateDaoMsg({...args, name: args.name.trim()});
     },
 };
-
-const isSend = (msg: EncodeObject): msg is EncodeObject & {value: {fromAddress?: string; amount?: DaoCoin[]}} => msg.typeUrl === MSG_SEND_TYPE_URL;
-
-/**
- * What a list of built messages takes from the DAO's treasury: its own payments, plus the creation fee of every
- * SubDAO it creates. The SubDAO wizard adds its own fee to this to warn about a short treasury.
- */
-export function treasurySpend(
-    msgs: readonly EncodeObject[],
-    ctx: {dao: Pick<ActionContext['dao'], 'address'>; params: Pick<ActionContext['params'], 'dao_creation_fee'>},
-): DaoCoin[] {
-    const totals = new Map<string, BigNumber>();
-    const add = (denom: string, amount: BigNumber.Value) => totals.set(denom, (totals.get(denom) ?? new BigNumber(0)).plus(amount));
-    for (const msg of msgs) {
-        if (isSend(msg) && msg.value.fromAddress?.toLowerCase() === ctx.dao.address.toLowerCase()) {
-            for (const coin of msg.value.amount ?? []) add(coin.denom, coin.amount);
-        }
-        if (msg.typeUrl === CREATE_DAO_TYPE_URL && /[1-9]/.test(ctx.params.dao_creation_fee.amount)) {
-            add(ctx.params.dao_creation_fee.denom, ctx.params.dao_creation_fee.amount);
-        }
-    }
-    return [...totals].map(([denom, amount]) => ({denom, amount: amount.toFixed(0)}));
-}
