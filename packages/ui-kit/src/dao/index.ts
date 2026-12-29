@@ -51,7 +51,7 @@ export {isNominationStale} from './lib/admin/nomination';
 export type {NominationChain, NominationDaoRef, NominationStaleness, NominatedDao} from './lib/admin/nomination';
 export {browserStorage} from './lib/browser-storage';
 export type {KeyValueStorage} from './lib/browser-storage';
-export {createCloseTimes, closeSourceOf, rowNeedsCloseTime, loadRowCloseTimes} from './lib/close-times';
+export {createCloseTimes, closeSourceOf, rowNeedsCloseTime, loadRowCloseTimes, rowWhen} from './lib/close-times';
 export type {CloseSource, CloseTimes} from './lib/close-times';
 export {describeControl} from './lib/dao-control';
 export type {KnownDao, ControlStep, ControlState} from './lib/dao-control';

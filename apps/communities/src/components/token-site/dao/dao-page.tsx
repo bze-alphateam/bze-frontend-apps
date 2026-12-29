@@ -6,7 +6,7 @@ import {chakra, Flex} from "@chakra-ui/react";
 import {type Asset, type Dao, DEFAULT_DENOM_BRANDING, parseDaoId, truncateAddress} from "@bze/bze-ui-kit";
 
 import {tokenPagePath, useDenomParam} from "@/hooks/useNavigation";
-import {useDaoReads, useDaoView, useReloadDaos} from "@/hooks/token-site/useDaoReads";
+import {useDaoReads, useDaoView, useProposalCount, useReloadDaos} from "@/hooks/token-site/useDaoReads";
 import {useSubDaos} from "@/hooks/token-site/useSubDaos";
 import {useTokenDao} from "@/hooks/token-site/useTokenDao";
 import {useLiveStaked} from "@/hooks/token-site/useTokenLiveUpdates";
@@ -19,6 +19,7 @@ import {TokenSiteTheme, TsLink, ts} from "../kit";
 import {Muted, Unread} from "./bits";
 import {DaoHero} from "./dao-hero";
 import {Overview} from "./overview";
+import {ProposalsTab} from "./proposals-tab";
 import {SubDaosTab} from "./subdaos-tab";
 import {TreasuryTab} from "./treasury-tab";
 import type {DaoPageModel} from "./types";
@@ -28,7 +29,7 @@ interface TabsProps {
     /** The SubDAO on the page; undefined for the token's own DAO. */
     dao: string | undefined;
     current: DaoTab;
-    counts: Partial<Record<DaoTab, number>>;
+    counts: Partial<Record<DaoTab, number | string>>;
 }
 
 /** The page's tabs: links, so each one has its own address. */
@@ -154,8 +155,9 @@ function DaoContent({asset, root, id, tab}: DaoContentProps) {
     return (
         <>
             <DaoHero model={model} tab={tab}/>
-            <DaoTabs denom={asset.denom} dao={isRoot ? undefined : id} current={tab} counts={isRoot ? {subdaos: subDaos?.length} : {}}/>
+            <DaoTabs denom={asset.denom} dao={isRoot ? undefined : id} current={tab} counts={{proposals: count, ...(isRoot ? {subdaos: subDaos?.length} : {})}}/>
             {tab === "overview" && <Overview key={id} {...list}/>}
+            {tab === "proposals" && <ProposalsTab key={id} model={model}/>}
             {tab === "treasury" && <TreasuryTab model={model}/>}
             {tab === "subdaos" && <SubDaosTab {...list}/>}
         </>

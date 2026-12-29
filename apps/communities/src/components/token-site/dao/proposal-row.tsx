@@ -7,7 +7,7 @@ import {type DaoType, type ProposalRow, rowStatus} from "@bze/bze-ui-kit";
 import {type MyVoteOn, proposalLine} from "@/lib/token-site/dao";
 
 import {TsLink, ts} from "../kit";
-import {DaoPill, Muted} from "./bits";
+import {DaoPill, Muted, StatusPills} from "./bits";
 
 /** The wallet's vote on a proposal; nothing while it isn't known. */
 export function MyVotePill({vote}: { vote: MyVoteOn }) {
@@ -35,8 +35,7 @@ export function OpenProposal({row, type, nowMs, href, aside}: OpenProposalProps)
             <Flex direction="column" gap="6px" flex="1 1 260px" minW="0">
                 <Flex wrap="wrap" align="center" gap="8px">
                     <Muted>{`#${row.id}`}</Muted>
-                    <DaoPill tone={status.key === "settle" ? "warn" : undefined} live={status.key === "voting"}>{status.label}</DaoPill>
-                    {row.expedited && <DaoPill>Expedited</DaoPill>}
+                    <StatusPills status={status} expedited={row.expedited}/>
                 </Flex>
                 {href
                     ? <TsLink href={href} {...title} color={ts.fg} textDecoration="none" _hover={{opacity: 0.85}}>{row.title}</TsLink>

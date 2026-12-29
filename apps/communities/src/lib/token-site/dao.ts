@@ -29,11 +29,12 @@ import {programName} from "@/lib/token-activity/stake-exits";
 // The words and small models of the token site's DAO section and DAO page, on top of ui-kit's
 // shared DAO logic.
 
-export type DaoTab = "overview" | "treasury" | "subdaos";
+export type DaoTab = "overview" | "proposals" | "treasury" | "subdaos";
 
-/** The DAO page's tabs, in their order. Proposals belongs right after Overview. */
+/** The DAO page's tabs, in their order. */
 export const DAO_TABS: { id: DaoTab; label: string }[] = [
     {id: "overview", label: "Overview"},
+    {id: "proposals", label: "Proposals"},
     {id: "treasury", label: "Treasury"},
     {id: "subdaos", label: "SubDAOs"},
 ];
@@ -80,7 +81,7 @@ export const featuredRow = (rows: readonly ProposalRow[], nowMs: number): Propos
  * A share at one decimal, still rounded down ("83.33%" is "83.3%"), as the token site writes them. A share
  * under 0.1% keeps its second decimal, so it doesn't read as nothing.
  */
-const oneDecimal = (share: string): string => {
+export const oneDecimal = (share: string): string => {
     const digits = /^(\d+)\.(\d)\d%$/.exec(share);
     if (!digits || (digits[1] === "0" && digits[2] === "0")) return share;
     return digits[2] === "0" ? `${digits[1]}%` : `${digits[1]}.${digits[2]}%`;
@@ -100,6 +101,10 @@ export function proposalLine(row: ProposalRow, type: DaoType, nowMs: number): st
     const decided = BigInt(yes) + BigInt(no) > BigInt(0);
     return [when, ...(decided ? [`${oneDecimal(yesShare(row.tally))} yes`] : []), `${oneDecimal(turnoutShare(row.tally))} turnout`].join(" · ");
 }
+
+/** The list's "Yes · turnout" cell: "83.3% · 48%"; a dash for what there is nothing to say about. */
+export const shareLine = (tally: ProposalRow["tally"]): string =>
+    tally ? `${oneDecimal(yesShare(tally))} · ${oneDecimal(turnoutShare(tally))}` : "—";
 
 /** What the wallet did, or can do, on an open proposal. `unknown`: not read, so nothing is said. */
 export type MyVoteOn =
