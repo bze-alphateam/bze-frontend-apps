@@ -371,6 +371,14 @@ describe("the ways to a new proposal", () => {
         expect(screen.getByRole("link", {name: "Propose a new SubDAO"})).toHaveAttribute("href", path({propose: "sub-dao"}));
     });
 
+    it("offers no proposal that acts for a SubDAO where nobody votes", async () => {
+        renderPage({dao: GRANTS.id, tab: "subdaos"}, {daos: [ROOT, CREW, GRANTS, {...NESTED, admin: GRANTS.address}]});
+        const servers = await screen.findByRole("article", {name: "Alpha Servers"});
+        expect(within(servers).getByRole("link", {name: "Open Alpha Servers"})).toBeInTheDocument();
+        expect(within(servers).queryByRole("link", {name: /^Manage/})).not.toBeInTheDocument();
+        expect(screen.queryByRole("link", {name: "Propose a new SubDAO"})).not.toBeInTheDocument();
+    });
+
     it("leads to the DAO above when nobody votes", async () => {
         renderPage({dao: GRANTS.id});
         expect(await screen.findByRole("link", {name: "Propose for Alpha Grants"})).toHaveAttribute("href", path({propose: "manage-9"}));

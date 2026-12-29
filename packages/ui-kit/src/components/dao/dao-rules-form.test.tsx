@@ -109,7 +109,7 @@ describe('DaoRulesForm', () => {
         expect(long).toEqual([])
     })
 
-    it('the tips name the term ("Quorum: …", "Threshold: …", "Expedite quorum: …")', () => {
+    it('the tips explain a rule without another name for it', () => {
         renderForm({rules: {...SM, allowExpedite: true}})
         const tipOf = (button: HTMLElement) => {
             fireEvent.click(button)
@@ -119,10 +119,10 @@ describe('DaoRulesForm', () => {
         }
         const [turnout, expediteTurnout] = screen.getAllByRole('button', {name: 'About Turnout'})
         const [yes, expediteYes] = screen.getAllByRole('button', {name: 'About Yes'})
-        expect(tipOf(turnout)).toBe('Quorum: the share of all members that must vote.')
-        expect(tipOf(yes)).toMatch(/^Threshold: /)
-        expect(tipOf(expediteTurnout)).toMatch(/^Expedite quorum: /)
-        expect(tipOf(expediteYes)).toMatch(/^Expedite threshold: /)
+        expect(tipOf(turnout)).toBe('The share of all members that must vote.')
+        expect(tipOf(yes)).toBe('Yes must be more than this share of the yes and no votes.')
+        expect(tipOf(expediteTurnout)).toBe('The share of all members that must vote. At least the normal turnout.')
+        expect(tipOf(expediteYes)).toBe('Yes must be more than this share of all members. At least the normal yes share.')
         expect(tipOf(screen.getByRole('button', {name: 'About Small council'}))).toContain('3-day vote')
     })
 
@@ -195,7 +195,7 @@ describe('DaoRulesForm', () => {
         it('the expedited fields only with expedited proposals allowed', () => {
             renderForm()
             expect(screen.queryByLabelText('Expedited voting time')).toBeNull()
-            expect(screen.getByTestId('rules-expedite-off').textContent).toBe('Off: every proposal runs the full voting duration.')
+            expect(screen.getByTestId('rules-expedite-off').textContent).toBe('Off: every proposal runs the full voting time.')
             cleanup()
             renderForm({rules: {...SM, allowExpedite: true}})
             expect(screen.getByLabelText('Expedited voting time')).toBeTruthy()
@@ -238,9 +238,9 @@ describe('DaoRulesForm', () => {
             // expedite is off: its 30-day period is hidden and follows the voting duration
             expect(screen.queryAllByTestId('rules-field-error')).toHaveLength(0)
             cleanup()
-            renderForm({rules: {...SM, allowExpedite: true, expeditedDays: '30'}, error: 'The expedited period cannot be longer than the voting period.'})
+            renderForm({rules: {...SM, allowExpedite: true, expeditedDays: '30'}, error: 'Expedited voting time cannot be longer than the voting time.'})
             const errors = screen.getAllByTestId('rules-field-error')
-            expect(errors.map(e => e.textContent)).toEqual(['At most the voting duration (7 days).'])
+            expect(errors.map(e => e.textContent)).toEqual(['At most the voting time (7 days).'])
             expect(screen.getByTestId('rules-expeditedDays').contains(errors[0])).toBe(true)
             // the field explains it: no second notice
             expect(screen.queryByText('Check the rules')).toBeNull()

@@ -4,13 +4,14 @@ import {render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {WalletState} from "@interchain-kit/core";
 import BigNumber from "bignumber.js";
-import type {Asset, Dao} from "@bze/bze-ui-kit";
+import {type Asset, BRANDING_TEMPLATES, type Dao} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
 import {ALPHA, ALPHA_ASSET, CREW, daoReads, daoWrapper, type DaoWorld, proposal, ROOT, WALLET} from "@/test-support/dao";
 
 const BZE_ASSET: Asset = {...ALPHA_ASSET, type: "native", denom: "ubze", name: "BeeZee", ticker: "BZE"};
-const ASSETS = [ALPHA_ASSET, BZE_ASSET];
+const HONEY_ASSET: Asset = {...ALPHA_ASSET, denom: "factory/bze1honey/uhoney", name: "Honey", ticker: "HONEY", verified: true};
+const ASSETS = [ALPHA_ASSET, BZE_ASSET, HONEY_ASSET];
 const TO = "bze1qqqpkg3fxqmnu32v2ddxz6r0we7cfzuju395lw";
 
 interface Sent {
@@ -163,6 +164,18 @@ describe("a new proposal of a token's DAO", () => {
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
+    it("shows the short list of templates first, in its own order", async () => {
+        await open();
+        await pick("Edit brand kit");
+        const templates = within(screen.getByRole("group", {name: "Start from a template"}));
+        const names = () => templates.getAllByRole("button").map((item) => item.textContent);
+        expect(names()).toEqual(["Honey", "Ocean", "Mint", "Royal", `All ${BRANDING_TEMPLATES.length} templates`]);
+
+        await user.click(templates.getByRole("button", {name: /^All/}));
+        expect(names().slice(0, 4)).toEqual(["Honey", "Ocean", "Mint", "Royal"]);
+        expect(names()).toHaveLength(BRANDING_TEMPLATES.length);
+    });
+
     it("gives the brand kit a page and comes back to the proposal as it was", async () => {
         await open();
         await user.type(screen.getByRole("textbox", {name: "Title"}), "New colours");
@@ -172,6 +185,80 @@ describe("a new proposal of a token's DAO", () => {
         expect(screen.getByRole("region", {name: "Preview"})).toBeInTheDocument();
         await user.click(button("New proposal"));
         expect(screen.getByRole("textbox", {name: "Title"})).toHaveValue("New colours");
+    });
+});
+
+describe("the warnings of an action", () => {
+    it("says that a payment to the DAO's own account moves nothing", async () => {
+        root = {...ROOT, address: TO, admin: TO};
+        await open({}, {daos: [root], chain: {getBalances: async () => [{denom: ALPHA, amount: "15000000000"}]}});
+        await pick("Pay from the treasury");
+        await user.type(screen.getByRole("textbox", {name: "Amount"}), "5");
+        await user.type(screen.getByRole("textbox", {name: "To"}), TO);
+
+        const warning = "The recipient is the DAO's own account: the payment would move nothing.";
+        expect(within(await dialog("Pay from the treasury")).getByRole("note")).toHaveTextContent(warning);
+        await user.click(button("Add to proposal"));
+        expect(within(screen.getByRole("group", {name: "Action 1"})).getByRole("note")).toHaveTextContent(warning);
+    });
+
+    it("says that a new name is already another token's", async () => {
+        await open();
+        await pick("Edit name and description");
+        const name = screen.getByRole("textbox", {name: "Name"});
+        await user.clear(name);
+        await user.type(name, "Honey");
+
+        const warning = "Honey is already the name of HONEY (verified). Holders may confuse the two.";
+        expect(within(await dialog("Edit name and description")).getByRole("note")).toHaveTextContent(warning);
+        await user.click(button("Add to proposal"));
+        expect(within(screen.getByRole("group", {name: "Action 1"})).getByRole("note")).toHaveTextContent(warning);
+    });
+
+    it("says what an outside admin of a SubDAO can do", async () => {
+        await open({propose: `manage-${CREW.id}`});
+        const manage = within(await dialog("Manage Alpha Dev Crew"));
+        await user.click(manage.getByRole("tab", {name: "Change admin"}));
+        expect(manage.queryByTestId("action-warning")).not.toBeInTheDocument();
+        await user.type(manage.getByRole("textbox", {name: "New admin"}), TO);
+
+        const warning = "An external admin can run any message as Alpha Dev Crew, including spending its treasury.";
+        expect(manage.getByTestId("action-warning")).toHaveTextContent(warning);
+        await user.click(manage.getByRole("button", {name: "Add to proposal"}));
+        expect(within(screen.getByRole("group", {name: "Action 1"})).getByTestId("action-warning")).toHaveTextContent(warning);
+    });
+
+    it("says that nobody can vote without a source, in the form, in the SubDAO's list and on the proposal", async () => {
+        const stakers: Dao = {...CREW, type: "DAO_TYPE_STAKE", members: [], electorate: {sr_ids: [], dr_denom: ALPHA}};
+        await open({propose: `voters-${CREW.id}`}, {daos: [ROOT, stakers]});
+        const manage = within(await dialog("Manage Alpha Dev Crew"));
+        await user.click(manage.getByRole("checkbox", {name: /Compounded reward/}));
+
+        const warning = "No source is picked: nobody can vote";
+        expect(manage.getByText(warning, {exact: false})).toBeInTheDocument();
+        await user.click(manage.getByRole("button", {name: "Add to the list"}));
+        expect(within(manage.getByRole("group", {name: "Action 1"})).getByText(warning, {exact: false})).toBeInTheDocument();
+        await user.click(manage.getByRole("button", {name: "Add to proposal"}));
+        expect(within(screen.getByRole("group", {name: "Action 1"})).getByText(warning, {exact: false})).toBeInTheDocument();
+    });
+});
+
+describe("the voting rules", () => {
+    it("names a rule in an error as its field does", async () => {
+        await open();
+        await pick("Change the voting rules");
+        const form = within(await dialog("Change the voting rules"));
+        const turnout = form.getByRole("textbox", {name: "Turnout"});
+        await user.clear(turnout);
+        await user.type(turnout, "0");
+        expect(form.getByRole("alert")).toHaveTextContent("Turnout must be above 0% and at most 100%.");
+
+        await user.clear(turnout);
+        await user.type(turnout, "40");
+        const time = form.getByRole("textbox", {name: "Voting time"});
+        await user.clear(time);
+        await user.type(time, "x");
+        expect(form.getByRole("alert")).toHaveTextContent("Voting time must be a number of days.");
     });
 });
 
@@ -194,6 +281,34 @@ describe("what the address starts with", () => {
         expect(screen.getByRole("group", {name: "Action 1"})).toHaveTextContent("As Alpha Dev Crew");
     });
 
+    it("says whose treasury a SubDAO's payment comes from", async () => {
+        const {relations} = daoReads();
+        const chain = {...relations.chain, getBalances: async () => [{denom: "ubze", amount: "500000000"}]};
+        await open({propose: `manage-${CREW.id}`}, {reads: {relations: {...relations, chain}}});
+        const manage = within(await dialog("Manage Alpha Dev Crew"));
+        await user.click(manage.getByRole("button", {name: "Add an action"}));
+        await user.click(manage.getByRole("button", {name: "Pay from the treasury"}));
+        await user.type(manage.getByRole("textbox", {name: "Amount"}), "200");
+        await user.type(manage.getByRole("textbox", {name: "To"}), TO);
+        await user.click(manage.getByRole("button", {name: "Add to the list"}));
+
+        expect(manage.getByRole("group", {name: "Action 1"})).toHaveTextContent(/Pay 200 BZE\s*from Alpha Dev Crew to bze1/);
+        await user.click(manage.getByRole("button", {name: "Add to proposal"}));
+        expect(screen.getByRole("group", {name: "Action 1"})).toHaveTextContent(/As Alpha Dev Crew: pay 200 BZE\s*to bze1/);
+    });
+
+    it("opens the voters of a SubDAO once: coming back to its actions shows the list", async () => {
+        await open({propose: `voters-${CREW.id}`});
+        const manage = within(await dialog("Manage Alpha Dev Crew"));
+        const members = manage.getByRole("group", {name: "Change the members"});
+        await user.click(within(members).getByRole("button", {name: "Cancel"}));
+
+        await user.click(manage.getByRole("tab", {name: "Change admin"}));
+        await user.click(manage.getByRole("tab", {name: "Run actions"}));
+        expect(manage.queryByRole("group", {name: "Change the members"})).not.toBeInTheDocument();
+        expect(manage.getByRole("button", {name: "Add an action"})).toBeInTheDocument();
+    });
+
     it("starts the wizard of a new SubDAO", async () => {
         await open({propose: "sub-dao"});
         expect(await dialog("Create a SubDAO")).toBeInTheDocument();
@@ -203,11 +318,15 @@ describe("what the address starts with", () => {
         await open({dao: CREW.id});
         expect(screen.getByRole("link", {name: "Alpha Dev Crew · proposals"})).toHaveAttribute("href", path({dao: CREW.id, tab: "proposals"}));
         await user.click(button("Add an action"));
-        expect(within(await dialog("Add an action")).queryByRole("group", {name: /^Token/})).not.toBeInTheDocument();
+        const picker = within(await dialog("Add an action"));
+        expect(picker.getByRole("group", {name: "This DAO"})).toBeInTheDocument();
+        expect(picker.queryByRole("group", {name: /^Token/})).not.toBeInTheDocument();
     });
 });
 
 describe("before you submit", () => {
+    const WITH_DEPOSIT: Dao = {...ROOT, config: {...ROOT.config, proposal_deposit: {denom: ALPHA, amount: "50000000000"}}};
+
     it("asks for a wallet", async () => {
         wallet = undefined;
         await open();
@@ -222,6 +341,15 @@ describe("before you submit", () => {
         expect(screen.queryByRole("button", {name: "Submit proposal"})).not.toBeInTheDocument();
     });
 
+    it("says it all to a wallet without a stake: what it takes to propose and what the deposit still needs", async () => {
+        root = WITH_DEPOSIT;
+        held = "7500000000";
+        await open({}, {daos: [root], power: {}});
+        await waitFor(() => expect(aside()).toHaveTextContent("Only stakers can propose"));
+        expect(aside()).toHaveTextContent("Not enough for the deposit");
+        expect(aside()).toHaveTextContent("You hold 7,500 of 50,000 ALPHA.");
+    });
+
     it("says when every place for a proposal is taken", async () => {
         const open10 = Array.from({length: 10}, (_, i) => proposal({id: String(20 + i)}));
         await open({}, {proposals: {[ROOT.id]: open10}});
@@ -229,10 +357,11 @@ describe("before you submit", () => {
     });
 
     it("says what the deposit still needs", async () => {
-        root = {...ROOT, config: {...ROOT.config, proposal_deposit: {denom: ALPHA, amount: "50000000000"}}};
+        root = WITH_DEPOSIT;
         held = "7500000000";
         await open({}, {daos: [root]});
-        expect(aside()).toHaveTextContent("50,000 ALPHA");
+        expect(within(aside()).getByTestId("dao-row-deposit")).toHaveTextContent("50,000 ALPHA");
+        expect(aside()).toHaveTextContent("Not enough for the deposit");
         expect(aside()).toHaveTextContent("You hold 7,500 of 50,000 ALPHA.");
         expect(button("Submit proposal")).toBeDisabled();
     });

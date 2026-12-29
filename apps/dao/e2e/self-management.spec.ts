@@ -144,9 +144,9 @@ test.describe("rename and rules", () => {
         const tops = await Promise.all([0, 1, 2].map(async (i) => (await cards.nth(i).boundingBox())?.y));
         expect(new Set(tops).size).toBe(1);
         await page.getByRole("button", {name: "About Turnout", exact: true}).first().click();
-        await expect(page.getByTestId("rules-form").getByRole("status")).toHaveText("Quorum: the share of all members that must vote.");
+        await expect(page.getByTestId("rules-form").getByRole("status")).toHaveText("The share of all members that must vote.");
         await page.getByTestId("rules-quorumPct-input").fill("0");
-        await expect(page.getByTestId("action-error")).toContainText("quorum must be above 0%");
+        await expect(page.getByTestId("action-error")).toContainText("Turnout must be above 0%");
         await expect(page.getByTestId("rules-quorumPct").getByTestId("rules-field-error")).toHaveText("Above 0% and at most 100%.");
 
         await page.getByTestId("rules-quorumPct-input").fill("45");

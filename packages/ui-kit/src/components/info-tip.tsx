@@ -30,13 +30,16 @@ export const InfoTip = ({label, children, align = 'end', testId}: InfoTipProps) 
             if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
         };
         const escape = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setOpen(false);
+            if (e.key !== 'Escape') return;
+            // the key is used up: a dialog around the tip stays open
+            e.preventDefault();
+            setOpen(false);
         };
         document.addEventListener('pointerdown', away);
-        document.addEventListener('keydown', escape);
+        document.addEventListener('keydown', escape, true);
         return () => {
             document.removeEventListener('pointerdown', away);
-            document.removeEventListener('keydown', escape);
+            document.removeEventListener('keydown', escape, true);
         };
     }, [open]);
 

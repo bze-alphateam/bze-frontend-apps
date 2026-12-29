@@ -5,12 +5,14 @@ import {Box, chakra, Flex} from "@chakra-ui/react";
 import {LuArrowUp, LuCode, LuPencil, LuPlus, LuTrash2} from "react-icons/lu";
 import {type ActionDraft, findAction, joinsAtOnce, type StagedActions} from "@bze/bze-ui-kit";
 
+import type {ActionWords} from "@/lib/token-site/dao-proposal";
+
 import {TsButton, TsInset, ts} from "../../kit";
 import {Muted} from "../bits";
 import {AccountText} from "../proposal/parts";
 import {ACTION_ICONS, ActionDetails} from "../proposal/what-it-does";
-import {useBuiltActions, type WordsInput} from "./action-words";
-import {Problem} from "./fields";
+import {type BuiltAction, useBuiltActions, type WordsInput} from "./action-words";
+import {Problem, Warnings} from "./fields";
 
 const IconButton = ({label, onClick, children}: { label: string; onClick: () => void; children: React.ReactNode }) => (
     <chakra.button
@@ -34,8 +36,20 @@ const IconButton = ({label, onClick, children}: { label: string; onClick: () => 
     </chakra.button>
 );
 
+/** "to bze1…" as "from Alpha Dev Crew to bze1…"; a payment from any other account says so in a line of its own. */
+const paidBy = ({type, words}: BuiltAction, payer: string): ActionWords =>
+    (type === "send" && words.lines.length === 1 ? {...words, lines: [`from ${payer} ${words.lines[0]}`]} : words);
+
+interface ActionListProps {
+    drafts: readonly ActionDraft[];
+    staged: StagedActions;
+    words: WordsInput;
+    /** In a SubDAO's own list: whose treasury the payments come from. */
+    payer?: string;
+}
+
 /** The actions put in the list so far, in the order they run, and the way to add one. */
-export function ActionList({drafts, staged, words: input}: { drafts: readonly ActionDraft[]; staged: StagedActions; words: WordsInput }) {
+export function ActionList({drafts, staged, words: input, payer}: ActionListProps) {
     const {composed, contextOf, edit, moveUp, remove, full, setPicking} = staged;
     const built = useBuiltActions(composed, contextOf(0), contextOf, input);
 
@@ -51,8 +65,9 @@ export function ActionList({drafts, staged, words: input}: { drafts: readonly Ac
                         <Box as="span" aria-hidden="true" color={ts.pri} display="flex"><Icon size={18}/></Box>
                         <Box flex="1 1 170px" minW="0">
                             <chakra.strong display="block" overflowWrap="anywhere"><AccountText denom={input.denom} text={title}/></chakra.strong>
-                            {action && <ActionDetails denom={input.denom} words={action.words}/>}
+                            {action && <ActionDetails denom={input.denom} words={payer ? paidBy(action, payer) : action.words}/>}
                             <Problem>{composed[i].error}</Problem>
+                            <Warnings texts={composed[i].warnings} mt="8px"/>
                         </Box>
                         <Flex ml="auto">
                             {i > 0 && <IconButton label={`Move action ${i + 1} up`} onClick={() => moveUp(i)}><LuArrowUp size={18} aria-hidden="true"/></IconButton>}

@@ -1,6 +1,6 @@
 'use client';
 
-import React, {useEffect, useState} from "react";
+import React, {useCallback, useEffect, useState} from "react";
 import {Box, chakra, Flex} from "@chakra-ui/react";
 import {
     ACCEPT_ID, type ActionContext, type ActionDraft, CREATE_SUB_DAO_ID, CreateDaoFlow, CUSTOM_ID, ELECTORATE_ID, findAction, innerDraftsOf, innerToField, MEMBERS_ID,
@@ -20,19 +20,19 @@ import {BrandKitModeButton, BrandKitPreview} from "./brand-kit-form";
 import {
     AcceptForm, ChangeAdminForm, CustomForm, EditDaoForm, type FormProps, memberRowsHaveProblem, MembersForm, PayForm, RuleChanges, RulesForm, SubAdminForm, SubDaosUnread, VotersForm, WithdrawForm,
 } from "./dao-forms";
-import {Problem} from "./fields";
+import {Problem, Warnings} from "./fields";
 import {KitColors} from "./kit-colors";
 import {TokenForm} from "./token-forms";
 
 /** The heading of an action's form. */
-export function formHead({type, fields}: ActionDraft, ctx: ActionContext): { title: string; subtitle?: string } {
+export function formHead({type, fields}: ActionDraft, ctx: ActionContext): { title: string; subtitle?: React.ReactNode } {
     const entry = findAction(type);
     if (type === CREATE_SUB_DAO_ID) return {title: "Create a SubDAO", subtitle: "Added to this proposal. Created when it passes."};
     const sub = SUB_IDS.includes(type) ? ctx.subDaos?.find(({dao}) => dao.id === fields.daoId) : undefined;
     if (sub) return {title: `Manage ${sub.dao.name}`};
 
     const token = TOKEN_ACTION_IDS.includes(type) ? tokenOfFields(fields, ctx) : undefined;
-    if (entry && token) return {title: tokenFormTitle(entry, token, ctx, fields), subtitle: "Token"};
+    if (entry && token) return {title: tokenFormTitle(entry, token, ctx, fields), subtitle: <chakra.span hideFrom="md">Token</chakra.span>};
     return {title: entry?.label ?? "Action"};
 }
 
@@ -87,7 +87,7 @@ export function SubDaoWizard({staged, addLabel, onChanged}: Pick<OpenFormProps, 
     });
     useEffect(() => onChanged?.(changed), [changed, onChanged]);
 
-    return <KitColors><CreateDaoFlow {...flow}/></KitColors>;
+    return <KitColors><CreateDaoFlow {...flow} coinPresentation="popover"/></KitColors>;
 }
 
 interface RunAsProps extends FormProps {
@@ -142,7 +142,7 @@ function RunAsSubDao({fields, onChange, ctx, words, sub, first, onOpen, onChange
     return (
         <>
             {drafts.length === 0 && <Muted>{`What ${sub.dao.name} does if this passes.`}</Muted>}
-            <ActionList drafts={drafts} staged={staged} words={words}/>
+            <ActionList drafts={drafts} staged={staged} words={words} payer={sub.dao.name}/>
         </>
     );
 }
@@ -159,6 +159,12 @@ export function ActionEditor({staged, words, addLabel, inner = null, onChanged, 
     const editor = useActionEditor({draft, composed, ctx, entries, formatCoin: words.formatCoin, onChange: changeDraft, onCommit: () => add()});
     const {error, sub, adminSubtitle, ways, way, pickWay, readBack, ruleChanges, innerOpen, setInnerOpen, commit} = editor;
     const {type, fields} = draft;
+    // The form asked for opens once: after it is closed, leaving "Run actions" and coming back shows the list.
+    const [first, setFirst] = useState(inner);
+    const onInnerOpen = useCallback((open: boolean) => {
+        setInnerOpen(open);
+        if (!open) setFirst(null);
+    }, [setInnerOpen]);
     const props: FormProps = {fields, onChange: (next) => changeDraft({...draft, fields: next}), ctx};
     const Form = FORMS[type];
     // The member form says a row's problem at the row.
@@ -166,7 +172,7 @@ export function ActionEditor({staged, words, addLabel, inner = null, onChanged, 
 
     const body = () => {
         if (TOKEN_ACTION_IDS.includes(type)) return <TokenForm key={type} id={type} {...props}/>;
-        if (type === SUB_EXECUTE_ID) return sub ? <RunAsSubDao key={sub.dao.id} {...props} words={words} sub={sub} first={inner} onOpen={setInnerOpen} onChanged={onChanged}/> : <SubDaosUnread/>;
+        if (type === SUB_EXECUTE_ID) return sub ? <RunAsSubDao key={sub.dao.id} {...props} words={words} sub={sub} first={first} onOpen={onInnerOpen} onChanged={onChanged}/> : <SubDaosUnread/>;
         return Form ? <Form {...props}/> : null;
     };
 
@@ -178,6 +184,7 @@ export function ActionEditor({staged, words, addLabel, inner = null, onChanged, 
             {body()}
             {type === TOKEN_BRAND_KIT_ID && !onPage && <BrandKitPreview fields={fields} ctx={ctx}/>}
             <RuleChanges changes={ruleChanges}/>
+            <Warnings texts={composed.warnings}/>
             {readBack && (
                 <TsNotice tone={readBack.ok ? "success" : "danger"}>
                     <chakra.strong display="block">{readBack.ok ? "Looks right" : "This message could not be read back"}</chakra.strong>

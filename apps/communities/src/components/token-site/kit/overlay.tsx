@@ -14,7 +14,7 @@ interface OverlayProps {
     /** Accessible name and visible heading. */
     title: string;
     /** A quiet line under the heading: what the dialog is about. */
-    subtitle?: string;
+    subtitle?: React.ReactNode;
     /** Shown before the heading (e.g. the token's mark). */
     icon?: React.ReactNode;
     children: React.ReactNode;
@@ -71,7 +71,8 @@ function OverlayLayer({open, onClose, title, subtitle, icon, children, placement
         panel.current?.focus();
 
         const onKey = (event: KeyboardEvent) => {
-            if (event.key === "Escape") closeRef.current();
+            // A list or a tip open inside the layer takes the first Escape for itself.
+            if (event.key === "Escape" && !event.defaultPrevented) closeRef.current();
             if (event.key === "Tab" && panel.current) trapTab(event, panel.current);
         };
         document.addEventListener("keydown", onKey);

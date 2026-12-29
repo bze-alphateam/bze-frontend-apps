@@ -1,5 +1,6 @@
 import {describe, expect, it} from "vitest";
 import type {DaoConfig} from "../../types/dao";
+import {DAO_RULE_SENTENCE_NAMES} from "../../utils/dao/rule-names";
 import {describeRules, ruleNameOf, SETTLES_EARLY_WHEN} from "./dao-rules";
 
 const config = (over: Partial<DaoConfig> = {}): DaoConfig => ({
@@ -24,6 +25,10 @@ describe("ruleNameOf", () => {
             proposal_deposit: "Deposit", deposit_refund_policy: "Deposit refund", kept_deposit_destination: "Kept deposit",
         });
         expect(ruleNameOf("new_field")).toBeUndefined();
+    });
+
+    it("is the name the errors use", () => {
+        for (const [field, name] of Object.entries(DAO_RULE_SENTENCE_NAMES)) expect(ruleNameOf(field)).toBe(name);
     });
 });
 

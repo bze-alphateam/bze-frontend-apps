@@ -127,15 +127,15 @@ export function SubmitCard(props: SubmitCardProps) {
     return (
         <DaoCard title="Before you submit" featured>
             <DaoRows rows={rows}/>
-            {treasuryShort.length > 0 && <Said tone="warning" title="The treasury may be short">{treasuryShort.map((text) => <span key={text}>{text}</span>)}</Said>}
             {gate}
-            {wallet && !gate && short.length > 0 && (
+            {wallet && short.length > 0 && (
                 <Said tone="danger" title="Not enough for the deposit">
                     {short.map(({denom, balance, needed}) => (
                         <span key={denom}>{`You hold ${withoutTicker(formatCoin({denom, amount: balance ?? "0"}))} of ${formatCoin({denom, amount: needed})}.`}</span>
                     ))}
                 </Said>
             )}
+            {treasuryShort.length > 0 && <Said tone="warning" title="The treasury may be short">{treasuryShort.map((text) => <span key={text}>{text}</span>)}</Said>}
             {!wallet && (
                 <>
                     <Muted>Connect your wallet to submit this proposal.</Muted>

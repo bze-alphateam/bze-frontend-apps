@@ -96,18 +96,18 @@ describe("the voting-rules action", () => {
     it("checks the periods against the params' bounds, at the boundary", () => {
         const c = ctxWith({params: {...PARAMS, min_voting_period: "86400s", max_voting_period: "604800s"}});
         expect(rulesEntry.validate(edit(c, {votingDays: "7"}), c)).toBeUndefined();
-        expect(rulesEntry.validate(edit(c, {votingDays: "7.5"}), c)).toMatch(/voting period must be between 1 day and 7 days/);
+        expect(rulesEntry.validate(edit(c, {votingDays: "7.5"}), c)).toMatch(/^Voting time must be between 1 day and 7 days/);
         expect(rulesEntry.validate(edit(c, {votingDays: "1", expeditedDays: "1"}), c)).toBeUndefined();
-        expect(rulesEntry.validate(edit(c, {votingDays: "1", expeditedDays: "0.5"}), c)).toMatch(/expedited period must be between/);
+        expect(rulesEntry.validate(edit(c, {votingDays: "1", expeditedDays: "0.5"}), c)).toMatch(/^Expedited voting time must be between/);
     });
 
     it.each([
-        [{quorumPct: "0"}, /quorum must be above 0%/],
-        [{quorumPct: "101"}, /quorum must be above 0% and at most 100%/],
-        [{thresholdPct: "100"}, /threshold must be above 0% and below 100%/],
-        [{thresholdPct: "abc"}, /must be a percentage/],
-        [{expediteQuorumPct: "30"}, /expedite quorum cannot be lower than the quorum/],
-        [{expediteThresholdPct: "40"}, /expedite threshold cannot be lower than the threshold/],
+        [{quorumPct: "0"}, /^Turnout must be above 0%/],
+        [{quorumPct: "101"}, /^Turnout must be above 0% and at most 100%/],
+        [{thresholdPct: "100"}, /^Yes must be above 0% and below 100%/],
+        [{thresholdPct: "abc"}, /^Yes must be a percentage/],
+        [{expediteQuorumPct: "30"}, /^Expedited turnout cannot be lower than the regular turnout/],
+        [{expediteThresholdPct: "40"}, /^Expedited yes cannot be lower than the regular yes/],
         [{votingDays: "x"}, /number of days/],
         [{costAmount: "1.1234567"}, /at most 6 decimals/],
     ])("refuses %j", (over, message) => {
@@ -150,7 +150,7 @@ describe("the voting-rules action", () => {
     it("a stakers DAO refuses an expedited period shorter than the minimum expedite delay; a member list does not", () => {
         // the fixtures' min_expedite_delay is 12 hours
         const stake = ctxWith({dao: STAKE_DAO});
-        expect(rulesEntry.validate(edit(stake, {expeditedDays: "6", expeditedUnit: "hours"}), stake)).toMatch(/expedited period must be at least 12 hours: a stakers DAO settles an expedited vote early/);
+        expect(rulesEntry.validate(edit(stake, {expeditedDays: "6", expeditedUnit: "hours"}), stake)).toMatch(/^Expedited voting time must be at least 12 hours: a stakers DAO settles an expedited vote early/);
         expect(rulesEntry.validate(edit(stake, {expeditedDays: "12", expeditedUnit: "hours"}), stake)).toBeUndefined();
         const members = ctx();
         expect(rulesEntry.validate(edit(members, {expeditedDays: "6", expeditedUnit: "hours"}), members)).toBeUndefined();
@@ -163,7 +163,7 @@ describe("the voting-rules action", () => {
         expect(rulesConfig(edit(short, {quorumPct: "45"}), short)).toMatchObject({config: {min_quorum: "0.45", expedited_period: "21600s"}});
         // the same length in days is still unchanged
         expect(rulesEntry.validate(edit(short, {quorumPct: "45", expeditedDays: "0.25", expeditedUnit: "days"}), short)).toBeUndefined();
-        expect(rulesEntry.validate(edit(short, {expeditedDays: "3", expeditedUnit: "hours"}), short)).toMatch(/expedited period must be at least 12 hours/);
+        expect(rulesEntry.validate(edit(short, {expeditedDays: "3", expeditedUnit: "hours"}), short)).toMatch(/^Expedited voting time must be at least 12 hours/);
     });
 
     it("tells that open proposals keep their rules, once the rules are valid", () => {

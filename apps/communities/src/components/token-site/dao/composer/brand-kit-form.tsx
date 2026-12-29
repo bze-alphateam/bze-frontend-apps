@@ -15,8 +15,11 @@ import {Muted, TextButton} from "../bits";
 import {monoText, SelectField, TextField} from "./fields";
 import type {TokenBodyProps} from "./token-forms";
 
-/** The templates shown before "All templates". */
+/** The templates shown before "All templates", in this order; they keep their place when the others join them. */
 const FIRST_TEMPLATES = ["honey", "ocean", "mint", "royal"];
+const isFirst = ({id}: { id: string }) => FIRST_TEMPLATES.includes(id);
+const SHORT_LIST = BRANDING_TEMPLATES.filter(isFirst).sort((a, b) => FIRST_TEMPLATES.indexOf(a.id) - FIRST_TEMPLATES.indexOf(b.id));
+const FULL_LIST = [...SHORT_LIST, ...BRANDING_TEMPLATES.filter((template) => !isFirst(template))];
 
 const Swatch = ({color}: { color: string }) => (
     <Box as="span" aria-hidden="true" w="14px" h="14px" flex="none" borderRadius="4px" borderWidth="1px" borderStyle="solid" borderColor={ts.borderStrong} style={{backgroundColor: color}}/>
@@ -29,7 +32,7 @@ function Templates({fields, onChange}: Pick<TokenBodyProps, "fields" | "onChange
         <Flex direction="column" gap="10px" role="group" aria-label="Start from a template">
             <chakra.span fontSize="14px" fontWeight={600}>Start from a template</chakra.span>
             <Flex wrap="wrap" align="center" gap="8px">
-                {BRANDING_TEMPLATES.filter(({id}) => all || FIRST_TEMPLATES.includes(id)).map((template) => (
+                {(all ? FULL_LIST : SHORT_LIST).map((template) => (
                     <chakra.button
                         key={template.id}
                         type="button"

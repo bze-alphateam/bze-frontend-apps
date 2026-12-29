@@ -4,7 +4,7 @@ import React, {useId} from "react";
 import {Box, chakra, Flex, type HTMLChakraProps} from "@chakra-ui/react";
 import {LuChevronDown} from "react-icons/lu";
 
-import {TsInset, ts} from "../../kit";
+import {TsInset, TsNotice, ts} from "../../kit";
 import {Muted} from "../bits";
 import {Tip} from "./kit-colors";
 
@@ -150,6 +150,10 @@ export const Fact = ({label, children}: { label: string; children: React.ReactNo
 );
 
 /** The first problem of a form. */
+/** What to know before an action is sent; none of it stops the action. */
+export const Warnings = ({texts, ...props}: { texts: readonly string[] } & Omit<React.ComponentProps<typeof TsNotice>, "tone" | "children">) =>
+    texts.map((text) => <TsNotice key={text} tone="warning" data-testid="action-warning" overflowWrap="anywhere" {...props}>{text}</TsNotice>);
+
 export const Problem = ({children}: { children: string | undefined }) => (
     children ? <chakra.p role="alert" m="0" fontSize="14px" color={ts.danger} overflowWrap="anywhere">{children}</chakra.p> : null
 );

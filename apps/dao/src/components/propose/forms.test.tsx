@@ -277,11 +277,11 @@ describe("the change-the-rules form", () => {
         expect(screen.queryByTestId("rules-sentence")).toBeNull();
     });
 
-    it("its explanations open on click and name the term", () => {
+    it("its explanations open on click", () => {
         renderRules();
         const [tip] = screen.getAllByRole("button", {name: "About Turnout"});
         fireEvent.click(tip);
-        expect(screen.getByRole("status").textContent).toBe("Quorum: the share of all members that must vote.");
+        expect(screen.getByRole("status").textContent).toBe("The share of all members that must vote.");
     });
 
     it("starts on Current rules, the first preset, with nothing marked as edited", () => {

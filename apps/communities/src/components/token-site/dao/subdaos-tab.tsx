@@ -19,8 +19,8 @@ import {useTreasuryView} from "./treasury-card";
 interface SubDaoCardProps {
     sub: Dao;
     href: string;
-    /** The proposal of the DAO above that acts for this one. */
-    manageHref: string;
+    /** The proposal of the DAO above that acts for this one; none while nobody can vote there. */
+    manageHref?: string;
     words: ReturnType<ReturnType<typeof useSubDaoWords>>;
 }
 
@@ -42,7 +42,7 @@ function SubDaoCard({sub, href, manageHref, words}: SubDaoCardProps) {
             ]}/>
             <Flex align="center" gap="16px" mt="auto">
                 <TsLinkButton variant="ghost" href={href} aria-label={`Open ${sub.name}`} flex="1">Open</TsLinkButton>
-                <TextLink href={manageHref} aria-label={`Manage ${sub.name} by proposal`} minH="44px">Manage by proposal</TextLink>
+                {manageHref && <TextLink href={manageHref} aria-label={`Manage ${sub.name} by proposal`} minH="44px">Manage by proposal</TextLink>}
             </Flex>
         </TsCard>
     );
@@ -57,6 +57,7 @@ export function SubDaosTab({model, subDaos, isError, onRetry}: SubDaosProps) {
     if (!subDaos) return isError ? <Unread what="the SubDAOs" onRetry={onRetry}/> : <Shimmer h="220px" borderRadius="16px"/>;
 
     const none = subDaos.length === 0;
+    const proposes = !hasNoVoters(dao);
 
     return (
         <>
@@ -64,12 +65,20 @@ export function SubDaosTab({model, subDaos, isError, onRetry}: SubDaosProps) {
                 <chakra.p hideBelow={none ? undefined : "md"} m="0" color={ts.muted}>
                     {none ? `${dao.name} runs no SubDAOs.` : `${dao.name}'s proposals can act for these DAOs.`}
                 </chakra.p>
-                {!hasNoVoters(dao) && (
+                {proposes && (
                     <NewProposalButton denom={asset.denom} dao={own} start={SUB_DAO_START} w={{base: "100%", md: "auto"}}>Propose a new SubDAO</NewProposalButton>
                 )}
             </Flex>
             <Box display="grid" gridTemplateColumns="repeat(auto-fit, minmax(min(320px, 100%), 1fr))" gap={{base: "12px", md: "20px"}}>
-                {subDaos.map((sub) => <SubDaoCard key={sub.id} sub={sub} href={tokenDaoPath(asset.denom, {dao: sub.id})} manageHref={tokenDaoPath(asset.denom, {dao: own, propose: manageStart(sub.id)})} words={wordsOf(sub)}/>)}
+                {subDaos.map((sub) => (
+                    <SubDaoCard
+                        key={sub.id}
+                        sub={sub}
+                        href={tokenDaoPath(asset.denom, {dao: sub.id})}
+                        manageHref={proposes ? tokenDaoPath(asset.denom, {dao: own, propose: manageStart(sub.id)}) : undefined}
+                        words={wordsOf(sub)}
+                    />
+                ))}
             </Box>
         </>
     );

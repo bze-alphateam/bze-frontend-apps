@@ -3,7 +3,7 @@ import {type ReactNode, useState} from "react";
 import {act, render, screen, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import {createHiveGlowSystem, type DenomBranding} from "@bze/bze-ui-kit";
+import {createHiveGlowSystem, type DenomBranding, InfoTip} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 import {rulesFor} from "@/test-support/css-rules";
 
@@ -38,6 +38,21 @@ describe("TsDialog", () => {
         expect(screen.getByRole("dialog", {name: "Vote"})).toHaveTextContent("#20 · Sell some");
         await userEvent.keyboard("{Escape}");
         expect(screen.getByRole("button", {name: "Count -1"})).toBeInTheDocument();
+    });
+});
+
+describe("Escape with something open inside the layer", () => {
+    it("closes the tip first, then the dialog", async () => {
+        const onClose = vi.fn();
+        renderInTheme(<TsDialog open title="Rules" onClose={onClose}><InfoTip label="About Turnout">Who must vote.</InfoTip></TsDialog>);
+        await userEvent.click(screen.getByRole("button", {name: "About Turnout"}));
+        expect(screen.getByText("Who must vote.")).toBeInTheDocument();
+
+        await userEvent.keyboard("{Escape}");
+        expect(screen.queryByText("Who must vote.")).not.toBeInTheDocument();
+        expect(onClose).not.toHaveBeenCalled();
+        await userEvent.keyboard("{Escape}");
+        expect(onClose).toHaveBeenCalledTimes(1);
     });
 });
 

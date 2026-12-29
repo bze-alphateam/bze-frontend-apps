@@ -290,6 +290,14 @@ test("a proposal that acts for a SubDAO opens from the SubDAOs tab", async ({pag
     await page.goto(daoPage({tab: "subdaos"}));
     await page.getByRole("link", {name: "Manage NOAD Dev Crew by proposal"}).click();
 
-    await expect(page.getByRole("dialog", {name: "Manage NOAD Dev Crew"})).toBeVisible();
+    const manage = page.getByRole("dialog", {name: "Manage NOAD Dev Crew"});
+    await expect(manage).toBeVisible();
     await expect(page).toHaveURL(daoPage({propose: "new"}));
+
+    const warning = "An external admin can run any message as NOAD Dev Crew";
+    await manage.getByRole("tab", {name: "Change admin"}).click();
+    await manage.getByRole("textbox", {name: "New admin"}).fill(MEMBERS[1]);
+    await expect(manage).toContainText(warning);
+    await manage.getByRole("button", {name: "Add to proposal"}).click();
+    await expect(page.getByRole("group", {name: "Action 1"})).toContainText(warning);
 });
