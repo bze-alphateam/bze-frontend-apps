@@ -228,4 +228,9 @@ const SUMMARY: Record<MsgAction['type'], string> = {
     other: 'Other action',
 };
 
-const summaryOf = (action: MsgAction): string => (action.type === 'other' ? action.title : action.type === 'nominate_admin' && action.toVoters ? `${nominateEntry.label} to its own voters` : SUMMARY[action.type]);
+const summaryOf = (action: MsgAction): string => {
+    if (action.type === 'other') return action.title;
+    if (action.type === 'nominate_admin' && action.toVoters) return `${nominateEntry.label} to its own voters`;
+    if (action.type === 'token_set_branding' && !action.branding) return "Remove a token's brand kit";
+    return SUMMARY[action.type];
+};
