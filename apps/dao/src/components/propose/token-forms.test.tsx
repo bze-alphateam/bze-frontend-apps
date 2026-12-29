@@ -149,7 +149,7 @@ describe("the token forms", () => {
         type("token-amount", "5000");
         commit();
         await choose("token-burn");
-        expect(screen.getByTestId("token-held")).toHaveTextContent("The treasury will hold 20,000 ALPHA by then, with what this list mints");
+        expect(screen.getByTestId("token-held")).toHaveTextContent("The treasury holds 20,000 ALPHA, counting what this list mints before it");
         type("token-amount", "10000");
         commit();
         expect(screen.getAllByTestId("action-row")).toHaveLength(3);

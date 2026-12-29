@@ -49,9 +49,12 @@ describe("useProposalActionFlow", () => {
     });
 
     it("forgets what is remembered of the tokens after a transaction, only when the proposal can change one", async () => {
-        const tx = vi.fn<SignAndSend>(async () => true);
-        const mint = {"@type": "/bze.tokenfactory.MsgDisableMinting", creator: "bze1dao", denom: "factory/bze1x/uhoney"};
-        const nested = setup(tx, async () => "notfound", [{"@type": "/bze.dao.MsgAdminExecute", admin: "bze1dao", dao_id: "9", msgs: [mint]}]);
+        const tx = vi.fn<SignAndSend>(async (_msgs, options) => {
+            options?.onSuccess?.({height: 5, txhash: "AB", code: 0});
+            return true;
+        });
+        const stop = {"@type": "/bze.tokenfactory.MsgDisableMinting", creator: "bze1dao", denom: "factory/bze1x/uhoney"};
+        const nested = setup(tx, async () => "notfound", [{"@type": "/bze.dao.MsgAdminExecute", admin: "bze1dao", dao_id: "9", msgs: [stop]}]);
         await act(async () => nested.hook.result.current.settle());
         expect(nested.tokensChanged).toHaveBeenCalledTimes(1);
         const none = setup(tx, async () => "notfound");
