@@ -1,5 +1,6 @@
 import {useEffect, useState} from "react";
-import {getFactoryDenomAuthority} from "@bze/bze-ui-kit";
+
+import {readDenomAuthority} from "@/lib/token-site/denom-authority";
 
 export interface DenomAuthority {
     denom: string;
@@ -19,7 +20,7 @@ export function useDenomAuthority(denom: string): DenomAuthority | undefined {
     useEffect(() => {
         if (!denom) return;
         let cancelled = false;
-        getFactoryDenomAuthority(denom).then((authority) => {
+        readDenomAuthority(denom).then((authority) => {
             if (!cancelled) setState({denom, admin: authority?.admin, mintable: authority?.mintable});
         });
 
