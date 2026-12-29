@@ -1,5 +1,10 @@
 import {useCallback, useRef, useState} from 'react';
-import {loadRelations, reloadTokens, useAsync, useTabResume, type AdminToken, type Dao, type NominationChain, type RelationDeps, type Relations} from '@bze/bze-ui-kit';
+import {useTabResume} from '../../hooks/useTabResume';
+import type {Dao} from '../../types/dao';
+import type {NominationChain} from '../lib/admin/nomination';
+import type {AdminToken} from '../lib/dao-tokens';
+import {loadRelations, reloadTokens, type RelationDeps, type Relations} from '../lib/propose/relations';
+import {useAsync} from './useAsync';
 
 const UNREAD: Relations = {subDaos: null, incoming: null, sources: null};
 

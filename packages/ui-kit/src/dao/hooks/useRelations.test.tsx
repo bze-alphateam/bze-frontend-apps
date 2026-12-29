@@ -1,15 +1,17 @@
+// @vitest-environment jsdom
 import {beforeEach, describe, expect, it, vi} from "vitest";
 import {act, renderHook, waitFor} from "@testing-library/react";
 import BigNumber from "bignumber.js";
-import {loadTokenAuthorities, rememberAuthorities, DEFAULT_DENOM_BRANDING, type Dao, type DenomBranding, type RelationDeps} from "@bze/bze-ui-kit";
-import {THIRD, tokenWith} from "@/test/composer-fixtures";
-import {pageDao} from "@/test/dao-page-fixtures";
+import type {Dao} from "../../types/dao";
+import {DEFAULT_DENOM_BRANDING} from "../../constants/branding";
+import type {DenomBranding} from "../../types/branding";
+import {loadTokenAuthorities, rememberAuthorities} from "../lib/dao-tokens";
+import type {RelationDeps} from "../lib/propose/relations";
+import {THIRD, tokenWith} from "../test/composer-fixtures";
+import {pageDao} from "../test/dao-page-fixtures";
 
 const tab = vi.hoisted(() => ({resume: () => {}}));
-vi.mock("@bze/bze-ui-kit", async (importActual) => ({
-    ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
-    useTabResume: (onResume: () => void) => { tab.resume = onResume; },
-}));
+vi.mock("../../hooks/useTabResume", () => ({useTabResume: (onResume: () => void) => { tab.resume = onResume; }}));
 
 import {useRelations} from "./useRelations";
 

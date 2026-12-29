@@ -4,10 +4,10 @@ import type {ReactNode} from 'react';
 import {Button, chakra, Field, Flex, Input, NativeSelect, Textarea} from '@chakra-ui/react';
 import {LuCheck, LuX} from 'react-icons/lu';
 import {
-    adminTokenDecimals, adminTokenFees, adminTokenTicker, DEFAULT_FEE_SETTINGS, feeValueText, findAction, formFields, heldOf, InfoTip, MAX_GAS_SURCHARGE_PCT,
-    MAX_TOKEN_DESCRIPTION_LENGTH, MAX_TOKEN_NAME_LENGTH, MAX_TRANSFER_FEE_PCT, renounceTokenText, startingFields, stopMintingText, supplyPreview,
-    TOKEN_BRAND_KIT_ID, TOKEN_BURN_ID, TOKEN_FEES_ID, TOKEN_METADATA_ID, TOKEN_MINT_ID, TOKEN_RENOUNCE_ID, TOKEN_STOP_MINTING_ID, TOKEN_TRANSFER_ID, tokenAmountText,
-    tokenFeeChanges, tokenFeeTips, tokenOfFields, tokensOf, transferTokenText, truncateDenom, unknownDecimalsText, type AdminToken,
+    adminTokenDecimals, adminTokenFees, adminTokenTicker, DEFAULT_FEE_SETTINGS, feeValueText, formFields, heldOf, InfoTip, MAX_GAS_SURCHARGE_PCT,
+    MAX_TOKEN_DESCRIPTION_LENGTH, MAX_TOKEN_NAME_LENGTH, MAX_TRANSFER_FEE_PCT, renounceTokenText, stopMintingText, supplyPreview,
+    TOKEN_BRAND_KIT_ID, TOKEN_BURN_ID, TOKEN_FEES_ID, TOKEN_METADATA_ID, TOKEN_MINT_ID, TOKEN_RENOUNCE_ID, TOKEN_STOP_MINTING_ID, TOKEN_TRANSFER_ID, tokenAmountText, tokenChoices,
+    tokenFeeChanges, tokenFeeTips, tokenOfFields, transferTokenText, unknownDecimalsText, type AdminToken,
 } from '@bze/bze-ui-kit';
 import {BrandKitBody} from './brand-kit-form';
 import {inputProps, monoProps, textareaProps, type ActionFormProps} from './forms';
@@ -77,17 +77,12 @@ export interface TokenFormProps extends ActionFormProps {
 const tokenForm = (id: string, Body: (props: TokenFormProps) => ReactNode) => {
     const TokenForm = (props: ActionFormProps) => {
         const {fields, onChange, ctx, error} = props;
-        const entry = findAction(id);
         const token = tokenOfFields(fields, ctx);
         // only the tokens the action is offered for (no minting once it is off)
-        const choices = tokensOf(ctx).filter((t) => entry && startingFields(entry, ctx, t.denom).denom === t.denom);
-        const name = (t: AdminToken) => {
-            const ticker = adminTokenTicker(t, ctx);
-            return choices.filter((c) => adminTokenTicker(c, ctx) === ticker).length > 1 ? `${ticker} (${truncateDenom(t.denom)})` : ticker;
-        };
+        const choices = tokenChoices(id, ctx);
         return (
             <Flex direction="column" gap="16px">
-                {entry && (choices.length > 1 || (!token && choices.length > 0)) && (
+                {(choices.length > 1 || (!token && choices.length > 0)) && (
                     <Field.Root>
                         <Field.Label {...label}>Token</Field.Label>
                         <NativeSelect.Root>
@@ -96,7 +91,7 @@ const tokenForm = (id: string, Body: (props: TokenFormProps) => ReactNode) => {
                                 onChange={(e) => onChange({denom: e.target.value})}
                             >
                                 {!token && <option value="">Choose a token</option>}
-                                {choices.map((t) => <option key={t.denom} value={t.denom}>{name(t)}</option>)}
+                                {choices.map((t) => <option key={t.denom} value={t.denom}>{t.label}</option>)}
                             </NativeSelect.Field>
                             <NativeSelect.Indicator />
                         </NativeSelect.Root>

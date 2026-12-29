@@ -4,9 +4,9 @@ import {useState} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
 import {LuArrowDown, LuArrowUp, LuTrash2} from 'react-icons/lu';
 import {
-    composeActions, contextAfter, tokenMetadataIn, availableActions, findAction, ACCEPT_ID, CREATE_SUB_DAO_ID, innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, tryDescribe, staleNominationText,
-    groupOf, PICKER_GROUPS, pickerTestId, STALE_NOTE, formFields, newDraftFields, startingFields, SUB_IDS, TOKEN_GROUP, tokenActionGroups, type DaoCoin, type ComposedAction, type ActionContext, type ActionDraft, type ActionEntry,
-    type ActionFields, type StaleNomination,
+    actionPickerGroups, composeActions, contextAt, isDraftTouched, moveDraft, newDraftKey, nextInnerKey, tokenMetadataIn, availableActions, findAction, ACCEPT_ID,
+    CREATE_SUB_DAO_ID, SUB_ADMIN_ID, SUB_EXECUTE_ID, tryDescribe, staleNominationText, pickerTestId, STALE_NOTE, newDraftFields, type DaoCoin, type ComposedAction,
+    type ActionContext, type ActionDraft, type ActionEntry, type ActionFields, type StaleNomination,
 } from '@bze/bze-ui-kit';
 import {Described} from '@/components/proposal/actions-panel';
 import {Panel} from '@/components/dao/page/panel';
@@ -138,8 +138,6 @@ const iconButton = {
     _disabled: {opacity: 0.35, cursor: 'default'},
 } as const;
 
-const newKey = (): string => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-
 const ActionRow = ({index, count, draft, composed, ctx, formatCoin, onChange, onMove, onRemove}: {
     index: number;
     count: number;
@@ -156,7 +154,7 @@ const ActionRow = ({index, count, draft, composed, ctx, formatCoin, onChange, on
     if (!entry || !Form) return null;
 
     // an untouched form is not an error yet
-    const dirty = JSON.stringify(formFields(draft.type, draft.fields, ctx)) !== JSON.stringify(startingFields(entry, ctx, draft.fields.denom));
+    const dirty = isDraftTouched(draft, entry, ctx);
     const read = composed?.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker, tokenMetadataIn(ctx)) : null;
 
     return (
@@ -193,16 +191,6 @@ const ActionRow = ({index, count, draft, composed, ctx, formatCoin, onChange, on
     );
 };
 
-/** A group of the inline picker; `denom` is the token of a token group. */
-interface PickerGroup {
-    title: string;
-    denom?: string;
-    plain: ActionEntry[];
-    subs: ActionEntry[];
-    stale: StaleNomination[];
-    nominations: boolean;
-}
-
 /** The ordered list of actions: add from the registry, edit, move, remove. */
 export const ActionsList = (props: Props) => (props.staged ? <StagedList {...props} /> : <InlineList {...props} />);
 
@@ -212,7 +200,7 @@ const InlineList = ({drafts, composed: given, ctx, maxActions, formatCoin, onCha
     const composed = given ?? composeActions(drafts, ctx, findAction);
     const full = drafts.length >= maxActions;
     /** The context of the action at `index`: after the ones before it. */
-    const ctxAt = (index: number) => contextAfter(composed.slice(0, index).flatMap((c) => (c.msg ? [c.msg] : [])), ctx);
+    const ctxAt = (index: number) => contextAt(composed, index, ctx);
     const atEnd = ctxAt(drafts.length);
     // "Create a SubDAO" needs its wizard dialog, which only the staged list (composer, admin console) opens
     const entries = availableActions(ctx.dao, atEnd).filter((e) => e.id !== CREATE_SUB_DAO_ID);
@@ -220,28 +208,11 @@ const InlineList = ({drafts, composed: given, ctx, maxActions, formatCoin, onCha
     const add = (type: string, preset: ActionFields = {}) => {
         const entry = findAction(type);
         if (!entry) return;
-        onChange([...drafts, {key: nested ? innerKey(1 + Math.max(-1, ...drafts.map((d) => Number(d.key.replace('inner', '')) || 0))) : newKey(), type, fields: newDraftFields(entry, atEnd, preset)}]);
+        onChange([...drafts, {key: nested ? nextInnerKey(drafts) : newDraftKey(), type, fields: newDraftFields(entry, atEnd, preset)}]);
         setPicking(false);
     };
-    // the SubDAO actions are offered per SubDAO when the list is known; unreadable, the entries stay generic (their form says so)
-    const perSub = ctx.subDaos !== null && ctx.subDaos.length > 0;
-    const groups = PICKER_GROUPS.flatMap((group, i): PickerGroup[] => {
-        // one group per token the DAO is the admin of: the row also chooses the token
-        if (group.title === TOKEN_GROUP) {
-            return tokenActionGroups(atEnd).map((t) => ({title: t.title, denom: t.denom, plain: t.entries, subs: [], stale: [], nominations: false}));
-        }
-        const inGroup = entries.filter((e) => groupOf(e.id) === i);
-        const subs = perSub ? inGroup.filter((e) => SUB_IDS.includes(e.id)) : [];
-        const plain = inGroup.filter((e) => !subs.includes(e));
-        const stale = group.ids.includes(ACCEPT_ID) ? staleNominations : [];
-        const nominations = stale.length > 0 || plain.some((e) => e.id === ACCEPT_ID);
-        return [{title: group.title, plain, subs, stale, nominations}];
-    }).filter((g) => g.plain.length + g.subs.length + g.stale.length > 0);
-    const move = (index: number, by: -1 | 1) => {
-        const next = [...drafts];
-        [next[index], next[index + by]] = [next[index + by], next[index]];
-        onChange(next);
-    };
+    const groups = actionPickerGroups(atEnd, entries, staleNominations);
+    const move = (index: number, by: -1 | 1) => onChange(moveDraft(drafts, index, by));
 
     const body = (
         <>
@@ -278,14 +249,14 @@ const InlineList = ({drafts, composed: given, ctx, maxActions, formatCoin, onCha
             {!full && picking && (
                 <Flex direction="column" gap="14px" data-testid="action-picker">
                     {groups.map((group) => (
-                        <Flex key={group.denom ?? group.title} direction="column" gap="8px" data-testid={pickerTestId(group.denom === undefined ? group.title : TOKEN_GROUP)}>
+                        <Flex key={group.denom ?? group.title} direction="column" gap="8px" data-testid={pickerTestId(group.kind)}>
                             <chakra.span fontSize="12px" fontWeight="700" textTransform="uppercase" letterSpacing="0.04em" color="hg.text.faint">{group.title}</chakra.span>
                             {group.nominations && (
                                 <chakra.p m="0" fontSize="13px" color="fg.muted" data-testid="picker-stale-note">{STALE_NOTE}</chakra.p>
                             )}
-                            {group.plain.map((entry) => <EntryItems key={entry.id} entry={entry} ctx={ctx} onAdd={(type, preset) => add(type, preset ?? (group.denom === undefined ? undefined : {denom: group.denom}))} />)}
+                            {group.entries.map((entry) => <EntryItems key={entry.id} entry={entry} ctx={ctx} onAdd={(type, preset) => add(type, preset ?? (group.denom === undefined ? undefined : {denom: group.denom}))} />)}
                             {group.stale.map((stale) => <StaleItem key={stale.dao.id} stale={stale} />)}
-                            {group.subs.length > 0 && <SubDaoItems entries={group.subs} ctx={ctx} onAdd={add} />}
+                            {group.subEntries.length > 0 && <SubDaoItems entries={group.subEntries} ctx={ctx} onAdd={add} />}
                         </Flex>
                     ))}
                     <chakra.button type="button" alignSelf="flex-start" color="fg.muted" fontSize="14px" cursor="pointer" onClick={() => setPicking(false)}>Cancel</chakra.button>
