@@ -70,13 +70,11 @@ export const Console = ({view, relations, wallet, flowWallet, nominationChain, r
         setSentCreate(kind === 'admin-execute' && createsDao(msgs));
         void run(kind, msgs);
     };
-    // the user's word unlocks the forms, and it may be wrong: they start again from what the chain has now
-    const release = () => void refresh().then(flow.release);
     const panels = wallet ? {view, wallet, locked: flow.locked || foreignLock !== null, onSend} : null;
 
     return (
         <Flex direction="column" gap="24px" minW="0" data-testid="admin-console" data-role={role}>
-            <FlowMessage state={flow.state} progress={progressTrack} onRecheck={() => void flow.recheck()} sentTitle={(kind) => SENT[kind]} subject="DAO" onRelease={flow.state.phase === 'unconfirmed' && flow.state.kind === 'admin-execute' ? release : undefined} />
+            <FlowMessage state={flow.state} progress={progressTrack} onRecheck={() => void flow.recheck()} sentTitle={(kind) => SENT[kind]} subject="DAO" checking={flow.checking} onRelease={flow.state.phase === 'unconfirmed' && flow.state.kind === 'admin-execute' ? () => void flow.release() : undefined} />
 
             {created.data && created.data.length > 0 && (
                 <div data-testid="sub-dao-created-note">

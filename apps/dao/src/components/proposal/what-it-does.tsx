@@ -2,6 +2,7 @@
 
 import type {ReactNode} from 'react';
 import NextLink from 'next/link';
+import BigNumber from 'bignumber.js';
 import {chakra, Flex} from '@chakra-ui/react';
 import {LuCode, LuCoins, LuCrown, LuFlame, LuGitBranchPlus, LuKeyRound, LuLock, LuNetwork, LuPencil, LuPercent, LuSlidersHorizontal, LuTag, LuUndo2, LuUserCheck, LuUsers, LuVote, LuWallet} from 'react-icons/lu';
 import {
@@ -167,6 +168,22 @@ export function TokenBody({action, facts, nameOf}: {action: TokenAction; facts?:
     );
 }
 
+const flat = (action: MsgAction): MsgAction[] => (action.type === 'admin_execute' ? action.actions.flatMap(flat) : [action]);
+
+/** `ctx` for an action that runs after `before`: a supply line starts from the supply those leave, not from today's. */
+const ctxAfter = (before: MsgAction[], ctx: Ctx): Ctx => ({
+    ...ctx,
+    tokenFacts: (denom) => {
+        const facts = ctx.tokenFacts?.(denom);
+        if (!facts || facts.supply === null) return facts;
+        const supply = before.flatMap(flat).reduce((sum, a) => {
+            if ((a.type !== 'token_mint' && a.type !== 'token_burn') || a.coin.denom !== denom) return sum;
+            return a.type === 'token_mint' ? sum.plus(a.coin.amount) : sum.minus(a.coin.amount);
+        }, new BigNumber(facts.supply));
+        return {...facts, supply: supply.toFixed(0)};
+    },
+});
+
 /** What the action does, under its title. */
 function Body({action, ctx, after = null, outcome, created}: {
     action: MsgAction;
@@ -239,7 +256,7 @@ function Body({action, ctx, after = null, outcome, created}: {
                     {action.actions.map((inner, i) => (
                         <Flex key={i} direction="column" gap="2px">
                             <chakra.strong color="fg">{titleOf(inner, ctx)}</chakra.strong>
-                            <Body action={inner} ctx={ctx} />
+                            <Body action={inner} ctx={ctxAfter(action.actions.slice(0, i), ctx)} />
                         </Flex>
                     ))}
                 </Flex>
@@ -362,7 +379,7 @@ export const WhatItDoes = ({actions, raw, voting, status, executed = false, stal
                                 {action.type === 'create_sub_dao'
                                     ? <SubDaoTitle action={action} outcome={subDaos} created={subDaos?.created?.[createIndex[i]]} />
                                     : <chakra.strong fontSize="15px" color="fg" data-testid="action-title">{titleOf(action, ctx)}</chakra.strong>}
-                                <Body action={action} ctx={ctx} after={after[i]} outcome={subDaos} created={subDaos?.created?.[createIndex[i]]} />
+                                <Body action={action} ctx={ctxAfter(actions.slice(0, i), ctx)} after={after[i]} outcome={subDaos} created={subDaos?.created?.[createIndex[i]]} />
                             </>
                         )}
                 </Flex>

@@ -65,8 +65,13 @@ export interface ActionFlow {
     runCleanup: (msg: EncodeObject) => Promise<void>;
     /** Re-reads the proposal after an unconfirmed transaction (or a failed re-read) and opens the actions again once it was read. */
     recheck: () => Promise<void>;
-    /** The user checked the explorer and the transaction did not land: the actions open again. Only after an unconfirmed transaction. */
-    release: () => void;
+    /**
+     * The user checked the explorer and the transaction did not land. Their word may be wrong, so the page is read again
+     * first, and the actions open only once it was. Only after an unconfirmed transaction.
+     */
+    release: () => Promise<void>;
+    /** A `recheck` or a `release` is under way. */
+    checking: boolean;
 }
 
 const isLocked = (s: FlowState): boolean =>
@@ -79,6 +84,7 @@ const isLocked = (s: FlowState): boolean =>
 export function useActionFlow(deps: ActionFlowDeps, initial: FlowState = {phase: 'idle'}): ActionFlow {
     const [state, setState] = useState<FlowState>(initial);
     const busy = useRef(false);
+    const [checking, setChecking] = useState(false);
     const baselines = useRef('');
     const latest = useRef(deps);
     const stateRef = useRef(state);
@@ -198,21 +204,29 @@ export function useActionFlow(deps: ActionFlowDeps, initial: FlowState = {phase:
         setState({phase: 'rechecked', kind});
     }, []);
 
-    // one check at a time, so a second click never tells the same result twice
-    const recheck = useCallback(async () => {
+    // one check at a time, so a second click never tells the same result twice, or unlocks before the read is done
+    const alone = useCallback(async (work: () => Promise<void>) => {
         if (busy.current) return;
         busy.current = true;
+        setChecking(true);
         try {
-            await check();
+            await work();
         } finally {
             busy.current = false;
+            setChecking(false);
         }
-    }, [check]);
-
-    const release = useCallback(() => {
-        const current = stateRef.current;
-        if (current.phase === 'unconfirmed') setState({phase: 'rechecked', kind: current.kind, txHash: current.txHash});
     }, []);
 
-    return {state, locked: isLocked(state), run, runCleanup, recheck, release};
+    const recheck = useCallback(() => alone(check), [alone, check]);
+
+    const release = useCallback(() => alone(async () => {
+        const current = stateRef.current;
+        if (current.phase !== 'unconfirmed') return;
+        const result = await latest.current.refresh();
+        setState(result === 'failed'
+            ? {...current, note: 'The chain could not be read, so the actions stay locked. Try again in a moment.'}
+            : {phase: 'rechecked', kind: current.kind, txHash: current.txHash});
+    }), [alone]);
+
+    return {state, locked: isLocked(state), run, runCleanup, recheck, release, checking};
 }

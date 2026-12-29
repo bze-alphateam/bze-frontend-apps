@@ -190,8 +190,8 @@ export function composeAdminActions(drafts: readonly ActionDraft[], ctx: ActionC
     const maxBytes = Number(ctx.params.max_proposal_bytes);
     const actions = composeActions(drafts, ctx, find, (draft, at): ComposedAction => {
         const entry = find(draft.type);
-        // one that an earlier action of the outer list ended is let through: its own check says why
-        const offered = !!entry && (entry.available(ctx.dao, ctx) || (!!ctx.tokensBefore && entry.available(ctx.dao, {...ctx, tokens: ctx.tokensBefore})));
+        // offered at its place of the list, like in the picker; one that an earlier action ended is let through: its own check says why
+        const offered = !!entry && (entry.available(ctx.dao, at) || (!!at.tokensBefore && entry.available(ctx.dao, {...at, tokens: at.tokensBefore})));
         if (!offered) return {key: draft.key, error: `This action is not available for ${ctx.dao.name}.`, warnings: []};
         const composed = composeAction(draft, at, find);
         if (!composed.msg) return composed;

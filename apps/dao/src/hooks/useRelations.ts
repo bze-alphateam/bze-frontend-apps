@@ -1,7 +1,13 @@
 import {useCallback, useRef, useState} from 'react';
-import {loadRelations, reloadTokens, useAsync, useTabResume, type Dao, type NominationChain, type RelationDeps, type Relations} from '@bze/bze-ui-kit';
+import {loadRelations, reloadTokens, useAsync, useTabResume, type AdminToken, type Dao, type NominationChain, type RelationDeps, type Relations} from '@bze/bze-ui-kit';
 
 const UNREAD: Relations = {subDaos: null, incoming: null, sources: null};
+
+/** The tokens of a new read; what could not be read of one keeps the value known before. */
+const keepKnown = (tokens: AdminToken[], before: AdminToken[] | null | undefined): AdminToken[] => tokens.map((token) => {
+    const known = before?.find((t) => t.denom === token.denom);
+    return {...token, supply: token.supply ?? known?.supply ?? null, fees: token.fees ?? known?.fees ?? null};
+});
 
 export interface FreshRelations {
     relations: Relations;
@@ -20,6 +26,7 @@ export function useRelations(deps: RelationDeps, key: string, dao: Dao | null, n
     const current = again?.key === key ? again.relations : first.data;
     // a re-read after a transaction outdates every read that began before it
     const turn = useRef(0);
+    const tabTurn = useRef(0);
 
     const reread = useCallback(async () => {
         if (!dao) return;
@@ -30,11 +37,18 @@ export function useRelations(deps: RelationDeps, key: string, dao: Dao | null, n
     }, [deps, key, dao, nominations]);
 
     useTabResume(() => {
-        if (!dao || !current?.tokens) return;
+        if (!dao || !current) return;
         const mine = turn.current;
+        const tab = ++tabTurn.current;
+        // the remembered list also holds each token's admin, minting and metadata
+        deps.authorities?.invalidate();
         void reloadTokens(deps, dao, current.subDaos).then((tokens) => {
             // nothing is known to have changed: a failed read keeps what is shown
-            if (tokens && mine === turn.current) setAgain((prev) => ({key, relations: {...(prev?.key === key ? prev.relations : current), tokens}}));
+            if (!tokens || mine !== turn.current || tab !== tabTurn.current) return;
+            setAgain((prev) => {
+                const shown = prev?.key === key ? prev.relations : current;
+                return {key, relations: {...shown, tokens: keepKnown(tokens, shown.tokens)}};
+            });
         });
     });
 

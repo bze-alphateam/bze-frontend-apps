@@ -63,7 +63,7 @@ interface TokenAction {
 }
 
 const tokenEntry = ({id, label, description, offered = () => true, initial, problem, warnings, message}: TokenAction): ActionEntry => {
-    // a draft holds what was typed (`ownFields`): everything else is as the token has it when the action runs
+    // a draft holds what the user set (`newDraftFields`): everything else is as the token has it when the action runs
     const filled = (token: AdminToken, fields: ActionFields): ActionFields => ({...(initial ? initial(token) : {}), ...fields});
     const validate = (fields: ActionFields, ctx: ActionContext): string | undefined => {
         if (!ctx.tokens) return 'The tokens of this DAO could not be read. Try again in a moment.';
@@ -295,16 +295,16 @@ const startOf = (type: string, fields: ActionFields, ctx: ActionContext): Action
 };
 
 /**
- * What a draft keeps of a form's fields: the token, and only the values that differ from what the token has at this
- * place of the list. The rest is filled in again when the action is built or shown (`formFields`), so a value nobody
- * touched follows the token: an earlier action that is added, moved or removed, or a transaction that landed.
+ * The fields of a new draft. A token action's draft holds the token and the fields the user set, nothing else: a field
+ * that is there is sent as it is, whatever the token has by then, and one that is not follows the token at its place of
+ * the list (`formFields`, `filled`): an earlier action that is added, moved or removed, or a transaction that landed.
  */
-export function ownFields(type: string, fields: ActionFields, ctx: ActionContext): ActionFields {
-    const start = startOf(type, fields, ctx);
-    return start ? Object.fromEntries(Object.entries(fields).filter(([key, value]) => key === 'denom' || value !== start[key])) : fields;
-}
+export const newDraftFields = (entry: ActionEntry, ctx: ActionContext, preset: ActionFields = {}): ActionFields => {
+    const initial = entry.initialFields(ctx);
+    return TOKEN_ACTION_IDS.includes(entry.id) ? {denom: initial.denom, ...preset} : {...initial, ...preset};
+};
 
-/** A draft's fields as its form shows them: what was typed over what the token has at this place of the list. */
+/** A draft's fields as its form shows them: what the user set over what the token has at this place of the list. */
 export const formFields = (type: string, fields: ActionFields, ctx: ActionContext): ActionFields => ({...startOf(type, fields, ctx), ...fields});
 
 /** One of the DAO's tokens in the picker, with the actions offered for it. */

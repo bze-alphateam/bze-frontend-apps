@@ -70,7 +70,7 @@ function mintedBy(msgs: readonly EncodeObject[], owner: TreasuryOwner): DaoCoin[
 
 /**
  * The context of an action that runs after `earlier`: what those mint is in the treasury by then, and the tokens are
- * as those leave them (admin, minting, metadata, fees). What they spend is checked over the whole list.
+ * as those leave them (admin, minting, supply, metadata, fees). What they spend is checked over the whole list.
  */
 export const contextAfter = (earlier: readonly EncodeObject[], ctx: ActionContext): ActionContext => withTokens(earlier, withMinted(earlier, ctx));
 

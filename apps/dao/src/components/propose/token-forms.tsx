@@ -4,7 +4,7 @@ import type {ReactNode} from 'react';
 import {Button, chakra, Field, Flex, Input, NativeSelect, Textarea} from '@chakra-ui/react';
 import {LuCheck, LuX} from 'react-icons/lu';
 import {
-    adminTokenDecimals, adminTokenFees, adminTokenTicker, DEFAULT_FEE_SETTINGS, feeValueText, findAction, heldOf, InfoTip, MAX_GAS_SURCHARGE_PCT,
+    adminTokenDecimals, adminTokenFees, adminTokenTicker, DEFAULT_FEE_SETTINGS, feeValueText, findAction, formFields, heldOf, InfoTip, MAX_GAS_SURCHARGE_PCT,
     MAX_TOKEN_DESCRIPTION_LENGTH, MAX_TOKEN_NAME_LENGTH, MAX_TRANSFER_FEE_PCT, renounceTokenText, startingFields, stopMintingText, supplyPreview,
     TOKEN_BURN_ID, TOKEN_FEES_ID, TOKEN_METADATA_ID, TOKEN_MINT_ID, TOKEN_RENOUNCE_ID, TOKEN_STOP_MINTING_ID, TOKEN_TRANSFER_ID, tokenAmountText,
     tokenFeeChanges, tokenFeeTips, tokenOfFields, tokensOf, transferTokenText, truncateDenom, unknownDecimalsText, type AdminToken,
@@ -66,6 +66,7 @@ const Effects = ({title, lines, ends = false, testId}: {title: string; lines: st
 
 const Rule = () => <chakra.span h="1px" bg="hg.divider" my="8px" aria-hidden />;
 
+/** `fields` are every value the form shows; `onChange` takes the ones the user set, and only those join the draft. */
 interface TokenFormProps extends ActionFormProps {
     token: AdminToken;
     ticker: string;
@@ -91,7 +92,7 @@ const tokenForm = (id: string, Body: (props: TokenFormProps) => ReactNode) => {
                         <NativeSelect.Root>
                             <NativeSelect.Field
                                 {...inputProps} value={token?.denom ?? ''} aria-label="Token" data-testid="token-denom"
-                                onChange={(e) => onChange(startingFields(entry, ctx, e.target.value))}
+                                onChange={(e) => onChange({denom: e.target.value})}
                             >
                                 {!token && <option value="">Choose a token</option>}
                                 {choices.map((t) => <option key={t.denom} value={t.denom}>{name(t)}</option>)}
@@ -100,7 +101,7 @@ const tokenForm = (id: string, Body: (props: TokenFormProps) => ReactNode) => {
                         </NativeSelect.Root>
                     </Field.Root>
                 )}
-                {token && <Body key={token.denom} {...props} token={token} ticker={adminTokenTicker(token, ctx)} />}
+                {token && <Body key={token.denom} {...props} fields={formFields(id, fields, ctx)} onChange={(set) => onChange({...fields, ...set})} token={token} ticker={adminTokenTicker(token, ctx)} />}
                 {error && <chakra.p m="0" fontSize="13px" fontWeight="500" color="hg.danger.text" role="alert" data-testid="action-error">{error}</chakra.p>}
             </Flex>
         );
@@ -110,7 +111,7 @@ const tokenForm = (id: string, Body: (props: TokenFormProps) => ReactNode) => {
 
 const Amount = ({fields, onChange, ctx, token, ticker}: TokenFormProps) => (adminTokenDecimals(token, ctx) === null
     ? <chakra.p m="0" fontSize="13px" color="hg.text.secondary" data-testid="token-decimals-unknown">{unknownDecimalsText(ticker)}</chakra.p>
-    : <UnitField name="How many?" value={fields.amount ?? ''} unit={ticker} placeholder="0" testId="token-amount" onChange={(amount) => onChange({...fields, amount})} />
+    : <UnitField name="How many?" value={fields.amount ?? ''} unit={ticker} placeholder="0" testId="token-amount" onChange={(amount) => onChange({amount})} />
 );
 
 const MintBody = (props: TokenFormProps) => {
@@ -181,12 +182,12 @@ const TokenMetadataBody = ({fields, onChange, ticker}: TokenFormProps) => (
     <>
         <Field.Root>
             <Field.Label {...label}>Name</Field.Label>
-            <Input {...inputProps} value={fields.name ?? ''} onChange={(e) => onChange({...fields, name: e.target.value})} data-testid="token-name" />
+            <Input {...inputProps} value={fields.name ?? ''} onChange={(e) => onChange({name: e.target.value})} data-testid="token-name" />
             <Count used={(fields.name ?? '').trim().length} max={MAX_TOKEN_NAME_LENGTH} testId="token-name-count" />
         </Field.Root>
         <Field.Root>
             <Field.Label {...label}>Description</Field.Label>
-            <Textarea {...textareaProps} rows={4} value={fields.description ?? ''} onChange={(e) => onChange({...fields, description: e.target.value})} data-testid="token-description" />
+            <Textarea {...textareaProps} rows={4} value={fields.description ?? ''} onChange={(e) => onChange({description: e.target.value})} data-testid="token-description" />
             <Count used={(fields.description ?? '').length} max={MAX_TOKEN_DESCRIPTION_LENGTH} testId="token-description-count" />
         </Field.Root>
         <Box>
@@ -206,11 +207,11 @@ const FeesBody = ({fields, onChange, ctx, token, ticker}: TokenFormProps) => {
         <>
             <UnitField
                 name="Transfer fee" tip={tips.transferFeePct} value={fields.transferFeePct ?? ''} unit={`% · 0 to ${MAX_TRANSFER_FEE_PCT}`} testId="token-transfer-fee"
-                onChange={(transferFeePct) => onChange({...fields, transferFeePct})}
+                onChange={(transferFeePct) => onChange({transferFeePct})}
             />
             <UnitField
                 name="Gas surcharge" tip={tips.gasSurchargePct} value={fields.gasSurchargePct ?? ''} unit={`% · 0 to ${MAX_GAS_SURCHARGE_PCT}`} testId="token-gas-surcharge"
-                onChange={(gasSurchargePct) => onChange({...fields, gasSurchargePct})}
+                onChange={(gasSurchargePct) => onChange({gasSurchargePct})}
             />
             <Flex direction="column" gap="6px">
                 <Flex align="center" gap="2px" minH="24px">
@@ -219,10 +220,10 @@ const FeesBody = ({fields, onChange, ctx, token, ticker}: TokenFormProps) => {
                 </Flex>
                 <Input
                     {...inputProps} {...monoProps} placeholder="bze1…" aria-label="Community pool (optional)" value={fields.communityPool ?? ''}
-                    onChange={(e) => onChange({...fields, communityPool: e.target.value})} data-testid="token-community-pool"
+                    onChange={(e) => onChange({communityPool: e.target.value})} data-testid="token-community-pool"
                 />
             </Flex>
-            <Button type="button" variant="plain" size="sm" alignSelf="flex-start" px="0" color="hg.link" onClick={() => onChange({...fields, ...DEFAULT_FEE_SETTINGS})} data-testid="token-fees-reset">
+            <Button type="button" variant="plain" size="sm" alignSelf="flex-start" px="0" color="hg.link" onClick={() => onChange({...DEFAULT_FEE_SETTINGS})} data-testid="token-fees-reset">
                 Reset to defaults
             </Button>
             {changes.length > 0 && (
@@ -240,7 +241,7 @@ const TransferBody = ({fields, onChange, ctx, ticker}: TokenFormProps) => (
         <Field.Root>
             <Field.Label {...label}>New admin</Field.Label>
             <NomineeField
-                value={fields.newAdmin ?? ''} onChange={(newAdmin) => onChange({...fields, newAdmin})} inputStyle={inputProps} testId="token-new-admin"
+                value={fields.newAdmin ?? ''} onChange={(newAdmin) => onChange({newAdmin})} inputStyle={inputProps} testId="token-new-admin"
                 noLookup={[ctx.dao.address]} daoLine={null}
             />
             <Field.HelperText {...helper}>A wallet or another DAO</Field.HelperText>
