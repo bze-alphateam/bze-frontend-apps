@@ -131,7 +131,7 @@ const BurnBody = (props: TokenFormProps) => {
     const supply = supplyPreview('burn', fields, ctx);
     const held = heldOf(token.denom, ctx);
     const decimals = adminTokenDecimals(token, ctx);
-    // an earlier action of the list mints it: the balance is what there will be when this one runs
+    // an earlier action of the list mints it: that is counted, what the list spends is not (the error under the form is)
     const minted = ctx.minted?.some((c) => c.denom === token.denom);
     return (
         <>
@@ -142,7 +142,7 @@ const BurnBody = (props: TokenFormProps) => {
                         {held === null
                             ? 'The treasury could not be read right now.'
                             : minted
-                                ? `The treasury will hold ${tokenAmountText(held, decimals)} ${ticker} by then, with what this list mints`
+                                ? `The treasury holds ${tokenAmountText(held, decimals)} ${ticker}, counting what this list mints before it`
                                 : `The treasury holds ${tokenAmountText(held, decimals)} ${ticker}`}
                     </chakra.span>
                 )}
