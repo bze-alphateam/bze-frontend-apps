@@ -84,14 +84,14 @@ const PalettePreview = ({kit, palette, name, ticker}: {kit: DenomBranding; palet
     );
 };
 
-/** The switch between editing and removing, in the form card's header; only for a token that has a kit. */
+/** The switch between editing and removing, in the form card's header; only for a token that has a kit. `onChange` takes the field it sets. */
 export const BrandKitModeButton = ({fields, ctx, onChange}: Pick<ActionFormProps, 'fields' | 'ctx' | 'onChange'>) => {
     if (!tokenOfFields(fields, ctx)?.brandKit?.kit) return null;
     const removing = brandKitMode(fields) === 'remove';
     return (
         <Button
             type="button" variant="plain" size="sm" ms="auto" px="0" color={removing ? 'hg.link' : 'hg.danger.text'} data-testid="brand-kit-mode"
-            onClick={() => onChange({...fields, mode: removing ? 'edit' : 'remove'})}
+            onClick={() => onChange({mode: removing ? 'edit' : 'remove'})}
         >
             {removing ? 'Edit brand kit' : 'Remove brand kit'}
         </Button>
@@ -106,11 +106,11 @@ const BrandKitEditor = ({fields, onChange, token, ticker}: TokenFormProps) => {
     const kit = brandKitFromFields(fields);
     return (
         <>
-            <Templates applied={templateOfKit(kit)} onApply={(t) => onChange({...fields, ...brandKitToFields(brandingFromTemplate(t)), whole: 'yes'})} />
+            <Templates applied={templateOfKit(kit)} onApply={(t) => onChange(brandKitToFields(brandingFromTemplate(t)))} />
             <Field.Root>
                 <Field.Label {...label}>Font</Field.Label>
                 <NativeSelect.Root>
-                    <NativeSelect.Field {...inputProps} aria-label="Font" value={kit.font} onChange={(e) => onChange({...fields, font: e.target.value})} data-testid="brand-font">
+                    <NativeSelect.Field {...inputProps} aria-label="Font" value={kit.font} onChange={(e) => onChange({font: e.target.value})} data-testid="brand-font">
                         {!brandingFont(kit.font) && <option value={kit.font}>{kit.font || 'Pick a font'}</option>}
                         {BRANDING_FONTS.map((f) => <option key={f.slug} value={f.slug}>{f.label}</option>)}
                     </NativeSelect.Field>
@@ -122,7 +122,7 @@ const BrandKitEditor = ({fields, onChange, token, ticker}: TokenFormProps) => {
                     <Flex key={palette} direction="column" gap="14px" minW="0">
                         <strong>{`${BRANDING_PALETTE_LABELS[palette]} palette`}</strong>
                         {BRANDING_COLOR_KEYS.map((key) => (
-                            <ColorField key={key} palette={palette} name={key} value={kit[palette][key]} onChange={(value) => onChange({...fields, [`${palette}.${key}`]: value})} />
+                            <ColorField key={key} palette={palette} name={key} value={kit[palette][key]} onChange={(value) => onChange({[`${palette}.${key}`]: value})} />
                         ))}
                     </Flex>
                 ))}

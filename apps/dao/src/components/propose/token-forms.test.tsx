@@ -2,6 +2,7 @@ import {useState} from "react";
 import {describe, expect, it, vi} from "vitest";
 import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
+import BigNumber from "bignumber.js";
 import {composeActions, DEFAULT_DENOM_BRANDING, findAction, loadRelations, truncateAddress, type ActionContext, type ActionDraft, type RelationDeps} from "@bze/bze-ui-kit";
 import {ALPHA, ctxWith, DAO, OTHER, SUB_ADDRESS, SUB_DAO, tokenCtx, tokenWith} from "@/test/composer-fixtures";
 import {ActionsList} from "./actions-list";
@@ -309,6 +310,45 @@ describe("the token forms", () => {
         expect(screen.getByTestId("token-gas-surcharge")).toHaveValue("50");
         commit();
         expect(detail()).toBe("Gas surcharge 0% → 50%");
+    });
+
+    it("\"Reset to defaults\" sets all three fees: a fee that changes afterwards is still reset", async () => {
+        const at = (transferFee: number) => tokenCtx({tokens: [tokenWith({fees: {communityPool: "", transferFee: new BigNumber(transferFee), gasSurcharge: new BigNumber(0.1)}})]});
+        const {rerender} = render(<Harness ctx={at(0)} />);
+        await choose("token-fees");
+        fireEvent.click(screen.getByTestId("token-fees-reset"));
+        rerender(<Harness ctx={at(0.05)} />);
+        expect(screen.getByTestId("token-transfer-fee")).toHaveValue("0");
+        // touching another field does not undo that
+        type("token-gas-surcharge", "20");
+        expect(screen.getByTestId("token-transfer-fee")).toHaveValue("0");
+        commit();
+        expect(detail()).toBe("Transfer fee 5% → 0% · Gas surcharge 10% → 20%");
+    });
+
+    it("a name typed back to what it was stays the user's", async () => {
+        const {rerender} = render(<Harness ctx={tokenCtx()} />);
+        await choose("token-metadata");
+        type("token-name", "Alpha Crew");
+        type("token-name", "AlphaTeam");
+        const token = tokenWith();
+        rerender(<Harness ctx={tokenCtx({tokens: [{...token, metadata: {...token.metadata, name: "Renamed", description: "Rewritten"}}]})} />);
+        expect(screen.getByTestId("token-name")).toHaveValue("AlphaTeam");
+        expect(screen.getByTestId("token-description")).toHaveValue("Rewritten");
+    });
+
+    it("the supply counts what the list mints before the action", async () => {
+        render(<Harness ctx={tokenCtx()} />);
+        await choose("token-mint");
+        type("token-amount", "10000");
+        commit();
+        await choose("token-stop-minting");
+        expect(screen.getByTestId("token-supply")).toHaveTextContent("220,322 ALPHA");
+        fireEvent.click(screen.getByTestId("action-cancel"));
+        await choose("token-mint");
+        type("token-amount", "1");
+        commit();
+        expect(screen.getAllByTestId("action-preview").map((e) => e.textContent)).toEqual(["Supply 210,322 → 220,322", "Supply 220,322 → 220,323"]);
     });
 
     it("transfer and renounce the token's admin", async () => {

@@ -1,6 +1,7 @@
 import BigNumber from 'bignumber.js';
 import type {EncodeObject} from '@bze/bzejs/types';
 import {readDenomBranding} from '../../../utils/branding';
+import {oneCoinOf} from '../../../utils/coins';
 import {msgValueToJson} from '../../../utils/signing_client_setup';
 import type {AdminToken} from '../dao-tokens';
 import {metadataFrom} from '../proposal-describe';
@@ -20,6 +21,12 @@ const rate = (v: unknown): BigNumber => new BigNumber(text(v) || 0);
 /** What one tokenfactory message makes of the token it names; the token itself for a message that changes none of this. */
 function changed(token: AdminToken, type: string, msg: Record<string, unknown>): AdminToken {
     switch (type) {
+        case `${FACTORY}MsgMint`:
+        case `${FACTORY}MsgBurn`: {
+            const amount = oneCoinOf(msg.coins)?.amount;
+            if (token.supply === null || !amount) return token;
+            return {...token, supply: new BigNumber(token.supply).plus(type === `${FACTORY}MsgMint` ? amount : `-${amount}`).toFixed(0)};
+        }
         case `${FACTORY}MsgDisableMinting`:
             return {...token, mintable: false};
         case `${FACTORY}MsgChangeAdmin`: {
@@ -42,12 +49,19 @@ function changed(token: AdminToken, type: string, msg: Record<string, unknown>):
     }
 }
 
+/** The token a message is about; a mint or burn names it in its coin, the metadata in its base. */
+function denomOf(type: string, msg: Record<string, unknown>): unknown {
+    if (type === `${FACTORY}MsgMint` || type === `${FACTORY}MsgBurn`) return oneCoinOf(msg.coins)?.denom;
+    if (type === `${FACTORY}MsgSetDenomMetadata`) return isObject(msg.metadata) ? msg.metadata.base : undefined;
+    return msg.denom;
+}
+
 /** One message read back from its bytes, the ones an admin execute packs included. Only the token's admin can change it. */
 function run(tokens: readonly AdminToken[], json: Record<string, unknown>): readonly AdminToken[] {
     const type = text(json['@type']);
     const msg = snakeKeys(json);
     if (type === ADMIN_EXECUTE_TYPE) return (Array.isArray(msg.msgs) ? msg.msgs.filter(isObject) : []).reduce(run, tokens);
-    const denom = type === `${FACTORY}MsgSetDenomMetadata` ? isObject(msg.metadata) && msg.metadata.base : msg.denom;
+    const denom = denomOf(type, msg);
     return tokens.map((t) => (t.denom === denom && t.admin !== '' && t.admin === text(msg.creator).toLowerCase() ? changed(t, type, msg) : t));
 }
 

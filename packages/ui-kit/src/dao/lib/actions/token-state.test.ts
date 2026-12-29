@@ -1,4 +1,5 @@
 import {describe, expect, it} from "vitest";
+import BigNumber from "bignumber.js";
 import type {EncodeObject} from "@bze/bzejs/types";
 import {DEFAULT_DENOM_BRANDING} from "../../../constants/branding";
 import {ALPHA, DAO, DAO_ADDRESS, OTHER, SUB_ADDRESS, SUB_DAO, tokenCtx, tokenWith} from "../../test/composer-fixtures";
@@ -6,7 +7,8 @@ import {composeProposal} from "../propose/compose";
 import {composeActions} from "./compose-action";
 import {findAction} from "./registry";
 import {composeAdminActions, innerToField} from "./sub-dao";
-import {formFields, ownFields, TOKEN_ACTION_IDS} from "./token";
+import {brandKitToFields, formFields, newDraftFields, TOKEN_ACTION_IDS, tokenActionGroups} from "./token";
+import {supplyPreview, tokenFactsOf} from "./token-text";
 import {contextAfter} from "./treasury";
 import type {ActionContext, ActionDraft} from "./types";
 
@@ -66,6 +68,32 @@ describe("what an earlier action ends", () => {
     });
 });
 
+describe("what an earlier action hands to the DAO", () => {
+    it("is offered by the picker and accepted by the list, in a proposal and in the admin's run", () => {
+        const ctx = tokenCtx({subDaos: [SUB_DAO], tokens: [tokenWith({admin: SUB_ADDRESS})]});
+        const take = draft("sub-dao-execute", {daoId: SUB_DAO.dao.id, inner: innerToField([draft("token-transfer-admin", {newAdmin: DAO_ADDRESS})])});
+        const [first] = run([take], ctx);
+        expect(tokenActionGroups(ctx)).toEqual([]);
+        expect(tokenActionGroups(contextAfter([first.msg!], ctx))[0].entries.map((e) => e.id)).toContain("token-mint");
+        expect(errors([take, mint], ctx)).toEqual([undefined, undefined]);
+        expect(composeAdminActions([take, mint], {...ctx, runsNow: true}, findAction, 0)).toMatchObject({ready: true});
+        // not before it is handed over
+        expect(composeAdminActions([mint, take], {...ctx, runsNow: true}, findAction, 0).error).toContain("Action 1: This action is not available");
+    });
+});
+
+describe("the supply after earlier actions", () => {
+    it("is what a later mint, burn or \"Supply, fixed\" starts from", () => {
+        const ctx = tokenCtx();
+        const after = (...drafts: ActionDraft[]) => contextAfter(run(drafts).map((c) => c.msg!), ctx);
+        expect(tokenFactsOf(ALPHA, after(mint))?.supply).toBe("210327000000");
+        expect(tokenFactsOf(ALPHA, after(mint, draft("token-burn", {amount: "7"})))?.supply).toBe("210320000000");
+        expect(supplyPreview("mint", mint.fields, after(mint))).toBe("210,327 → 210,332");
+        const unread = tokenCtx({tokens: [tokenWith({supply: null})]});
+        expect(tokenFactsOf(ALPHA, contextAfter([run([mint])[0].msg!], unread))?.supply).toBeNull();
+    });
+});
+
 describe("settings an earlier action changed", () => {
     const transferFee = draft("token-fees", {transferFeePct: "1"});
     const surcharge = draft("token-fees", {gasSurchargePct: "50"});
@@ -116,26 +144,41 @@ describe("a brand kit an earlier action changed", () => {
         expect(errors([font, remove])).toEqual([undefined, undefined]);
     });
 
-    it("a template is kept whole, also the values the token already has", () => {
-        const fields = {...formFields("token-brand-kit", {denom: ALPHA}, branded), whole: "yes"};
-        expect(ownFields("token-brand-kit", fields, branded)).toEqual(fields);
+    it("a font or colour the user set stays set, also when the token had it already", () => {
+        const whole = draft("token-brand-kit", brandKitToFields(DEFAULT_DENOM_BRANDING));
+        expect(kitsOf([font, whole])[1]).toEqual(DEFAULT_DENOM_BRANDING);
+        const primary = draft("token-brand-kit", {"dark.primary": DEFAULT_DENOM_BRANDING.dark.primary, "dark.text": "#ABCDEF"});
+        expect(kitsOf([color, primary])[1]).toEqual({...DEFAULT_DENOM_BRANDING, dark: {...DEFAULT_DENOM_BRANDING.dark, text: "#ABCDEF"}});
     });
 });
 
 describe("a draft of a token form", () => {
     const ctx = tokenCtx();
 
-    it("keeps only what was typed, and is shown over what the token has", () => {
-        const own = ownFields("token-fees", {...formFields("token-fees", {denom: ALPHA}, ctx), gasSurchargePct: "50"}, ctx);
-        expect(own).toEqual({denom: ALPHA, gasSurchargePct: "50"});
+    it("starts with the token alone, and is shown over what the token has", () => {
+        const entry = findAction("token-fees")!;
+        expect(newDraftFields(entry, ctx)).toEqual({denom: ALPHA});
         const [first] = run([draft("token-fees", {transferFeePct: "1"})]);
-        expect(formFields("token-fees", own, contextAfter([first.msg!], ctx))).toEqual({denom: ALPHA, communityPool: "", transferFeePct: "1", gasSurchargePct: "50"});
+        expect(formFields("token-fees", {denom: ALPHA, gasSurchargePct: "50"}, contextAfter([first.msg!], ctx))).toEqual({denom: ALPHA, communityPool: "", transferFeePct: "1", gasSurchargePct: "50"});
     });
 
-    it("any other action is left as it is", () => {
-        const fields = {denom: "ubze", amount: "", to: ""};
-        expect(ownFields("pay", fields, ctx)).toBe(fields);
-        expect(formFields("pay", fields, ctx)).toEqual(fields);
+    it("any other action starts with all its fields", () => {
+        const entry = findAction("pay")!;
+        expect(newDraftFields(entry, ctx, {to: OTHER})).toEqual({...entry.initialFields(ctx), to: OTHER});
+        expect(formFields("pay", {denom: "ubze", amount: "", to: ""}, ctx)).toEqual({denom: "ubze", amount: "", to: ""});
+    });
+
+    it("a field the user set is sent as set, also when it was the token's own value at the time", () => {
+        // "Reset to defaults" while the transfer fee is 0 already; then it becomes 5 %, by an earlier action or on the chain
+        const reset = draft("token-fees", {communityPool: "", transferFeePct: "0", gasSurchargePct: "0"});
+        const raise = draft("token-fees", {transferFeePct: "5"});
+        expect(valueOf(run([raise, reset])[1].msg)).toMatchObject({communityPool: "", transferFee: "0", gasSurcharge: "0"});
+        const raised = tokenCtx({tokens: [tokenWith({fees: {communityPool: OTHER, transferFee: new BigNumber("0.05"), gasSurcharge: new BigNumber("0.1")}})]});
+        expect(valueOf(run([reset], raised)[0].msg)).toMatchObject({communityPool: "", transferFee: "0", gasSurcharge: "0"});
+        // the same for a text: both were set, one to what it was
+        const {name} = tokenWith().metadata;
+        const both = draft("token-metadata", {name, description: "New words"});
+        expect(valueOf(run([draft("token-metadata", {name: "Alpha Crew"}), both])[1].msg).metadata).toMatchObject({name, description: "New words"});
     });
 
     it("only the token's own admin changes it", () => {

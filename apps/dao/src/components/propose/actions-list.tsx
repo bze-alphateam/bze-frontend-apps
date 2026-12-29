@@ -5,7 +5,7 @@ import {chakra, Flex} from '@chakra-ui/react';
 import {LuArrowDown, LuArrowUp, LuTrash2} from 'react-icons/lu';
 import {
     composeActions, contextAfter, tokenMetadataIn, availableActions, findAction, ACCEPT_ID, CREATE_SUB_DAO_ID, innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, tryDescribe, staleNominationText,
-    groupOf, PICKER_GROUPS, pickerTestId, STALE_NOTE, formFields, ownFields, startingFields, SUB_IDS, TOKEN_GROUP, tokenActionGroups, type DaoCoin, type ComposedAction, type ActionContext, type ActionDraft, type ActionEntry,
+    groupOf, PICKER_GROUPS, pickerTestId, STALE_NOTE, formFields, newDraftFields, startingFields, SUB_IDS, TOKEN_GROUP, tokenActionGroups, type DaoCoin, type ComposedAction, type ActionContext, type ActionDraft, type ActionEntry,
     type ActionFields, type StaleNomination,
 } from '@bze/bze-ui-kit';
 import {Described} from '@/components/proposal/actions-panel';
@@ -156,8 +156,7 @@ const ActionRow = ({index, count, draft, composed, ctx, formatCoin, onChange, on
     if (!entry || !Form) return null;
 
     // an untouched form is not an error yet
-    const fields = formFields(draft.type, draft.fields, ctx);
-    const dirty = JSON.stringify(fields) !== JSON.stringify(startingFields(entry, ctx, draft.fields.denom));
+    const dirty = JSON.stringify(formFields(draft.type, draft.fields, ctx)) !== JSON.stringify(startingFields(entry, ctx, draft.fields.denom));
     const read = composed?.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker, tokenMetadataIn(ctx)) : null;
 
     return (
@@ -172,8 +171,8 @@ const ActionRow = ({index, count, draft, composed, ctx, formatCoin, onChange, on
                     </Flex>
                 </Flex>
                 <Form
-                    fields={fields}
-                    onChange={(next) => onChange({...draft, fields: ownFields(draft.type, next, ctx)})}
+                    fields={draft.fields}
+                    onChange={(fields) => onChange({...draft, fields})}
                     ctx={ctx}
                     error={dirty ? composed?.error : undefined}
                     renderActions={(nested) => (
@@ -210,18 +209,18 @@ export const ActionsList = (props: Props) => (props.staged ? <StagedList {...pro
 /** Every action's form open in the list (the admin console's). */
 const InlineList = ({drafts, composed: given, ctx, maxActions, formatCoin, onChange, nested = false, wording, staleNominations = []}: Props) => {
     const [picking, setPicking] = useState(false);
-    // "Create a SubDAO" needs its wizard dialog, which only the staged list (composer, admin console) opens
-    const entries = availableActions(ctx.dao, ctx).filter((e) => e.id !== CREATE_SUB_DAO_ID);
     const composed = given ?? composeActions(drafts, ctx, findAction);
     const full = drafts.length >= maxActions;
     /** The context of the action at `index`: after the ones before it. */
     const ctxAt = (index: number) => contextAfter(composed.slice(0, index).flatMap((c) => (c.msg ? [c.msg] : [])), ctx);
     const atEnd = ctxAt(drafts.length);
+    // "Create a SubDAO" needs its wizard dialog, which only the staged list (composer, admin console) opens
+    const entries = availableActions(ctx.dao, atEnd).filter((e) => e.id !== CREATE_SUB_DAO_ID);
 
     const add = (type: string, preset: ActionFields = {}) => {
         const entry = findAction(type);
         if (!entry) return;
-        onChange([...drafts, {key: nested ? innerKey(1 + Math.max(-1, ...drafts.map((d) => Number(d.key.replace('inner', '')) || 0))) : newKey(), type, fields: ownFields(type, {...entry.initialFields(atEnd), ...preset}, atEnd)}]);
+        onChange([...drafts, {key: nested ? innerKey(1 + Math.max(-1, ...drafts.map((d) => Number(d.key.replace('inner', '')) || 0))) : newKey(), type, fields: newDraftFields(entry, atEnd, preset)}]);
         setPicking(false);
     };
     // the SubDAO actions are offered per SubDAO when the list is known; unreadable, the entries stay generic (their form says so)
@@ -284,7 +283,7 @@ const InlineList = ({drafts, composed: given, ctx, maxActions, formatCoin, onCha
                             {group.nominations && (
                                 <chakra.p m="0" fontSize="13px" color="fg.muted" data-testid="picker-stale-note">{STALE_NOTE}</chakra.p>
                             )}
-                            {group.plain.map((entry) => <EntryItems key={entry.id} entry={entry} ctx={ctx} onAdd={(type, preset) => add(type, preset ?? (group.denom === undefined ? undefined : startingFields(entry, atEnd, group.denom)))} />)}
+                            {group.plain.map((entry) => <EntryItems key={entry.id} entry={entry} ctx={ctx} onAdd={(type, preset) => add(type, preset ?? (group.denom === undefined ? undefined : {denom: group.denom}))} />)}
                             {group.stale.map((stale) => <StaleItem key={stale.dao.id} stale={stale} />)}
                             {group.subs.length > 0 && <SubDaoItems entries={group.subs} ctx={ctx} onAdd={add} />}
                         </Flex>

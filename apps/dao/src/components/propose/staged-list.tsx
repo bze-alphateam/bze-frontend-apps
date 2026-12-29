@@ -8,7 +8,7 @@ import {
 import {
     hgVariant, Notice, truncateAddress, composeActions, contextAfter, tokenMetadataIn, availableActions, findAction, ACCEPT_ID, NOMINATE_ID, WITHDRAW_ID, CREATE_SUB_DAO_ID, creationFeeText,
     treasurySpend, CUSTOM_ID, ELECTORATE_ID, MEMBERS_ID, METADATA_ID, PAY_ID, RULES_ID, innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, cardDetail, isTokenAction, adminTokenTicker, daoAdminSubtitle,
-    formFields, ownFields, startingFields, TOKEN_ACTION_IDS, TOKEN_BRAND_KIT_ID, TOKEN_BURN_ID, TOKEN_FEES_ID, TOKEN_GROUP, TOKEN_METADATA_ID, TOKEN_MINT_ID, TOKEN_RENOUNCE_ID, TOKEN_STOP_MINTING_ID,
+    formFields, newDraftFields, startingFields, TOKEN_ACTION_IDS, TOKEN_BRAND_KIT_ID, TOKEN_BURN_ID, TOKEN_FEES_ID, TOKEN_GROUP, TOKEN_METADATA_ID, TOKEN_MINT_ID, TOKEN_RENOUNCE_ID, TOKEN_STOP_MINTING_ID,
     TOKEN_TRANSFER_ID, tokenActionGroups, tokenDenomOf, tokenDetail, tokenFactsOf, tokenFormTitle, tokenOfFields, tokensOf,
     pickerSubtitle, tokenTitle, tryDescribe, staleNominationText, groupOf, OTHER_DAOS_GROUP, PICKER_GROUPS, pickerTestId, STALE_NOTE, SUB_IDS, SUBDAOS_GROUP,
     type DaoCoin, type ComposedAction, type SubAdminMode, type ActionContext, type ActionDraft, type ActionEntry, type ActionFields, type MsgAction,
@@ -233,7 +233,7 @@ const ActionEditor = ({commitLabel, wording, draft, composed, ctx, nested, editi
     if (!entry || !Form) return null;
 
     // an untouched form is not an error yet; an attempt to add it is
-    const dirty = tried || JSON.stringify(draft.fields) !== JSON.stringify(startingFields(entry, ctx, draft.fields.denom));
+    const dirty = tried || JSON.stringify(formFields(draft.type, draft.fields, ctx)) !== JSON.stringify(startingFields(entry, ctx, draft.fields.denom));
     const sub = SUB_IDS.includes(draft.type) ? ctx.subDaos?.find((s) => s.dao.id === draft.fields.daoId) : undefined;
     const copy = COPY[draft.type];
     const token = TOKEN_ACTION_IDS.includes(draft.type) ? tokenOfFields(draft.fields, ctx) : undefined;
@@ -269,7 +269,7 @@ const ActionEditor = ({commitLabel, wording, draft, composed, ctx, nested, editi
                 {draft.type === CUSTOM_ID
                     ? <chakra.span fontSize="12px" fontWeight="600" px="9px" py="3px" borderRadius="999px" color="hg.warning.text" bg="hg.warning/12" borderWidth="1px" borderColor="hg.warning/40" data-testid="advanced-pill">Advanced</chakra.span>
                     : tag && <chakra.span fontSize="12px" lineHeight="1.5" color="hg.text.faint">{tag}</chakra.span>}
-                {draft.type === TOKEN_BRAND_KIT_ID && <BrandKitModeButton fields={draft.fields} ctx={ctx} onChange={(fields) => onChange({...draft, fields})} />}
+                {draft.type === TOKEN_BRAND_KIT_ID && <BrandKitModeButton fields={draft.fields} ctx={ctx} onChange={(set) => onChange({...draft, fields: {...draft.fields, ...set}})} />}
             </Flex>
             {subtitle && <chakra.span mt="-8px" fontSize="13px" color="hg.text.secondary" data-testid="action-subtitle">{subtitle}</chakra.span>}
             {ways.length > 1 && (
@@ -399,7 +399,7 @@ const Picker = ({open, onClose, ctx, entries, stale, onPick}: PickerProps) => {
                                     return tokenGroups.map((t) => (
                                         <Flex key={t.denom} direction="column" gap="8px" data-testid={pickerTestId(TOKEN_GROUP)}>
                                             <GroupTitle>{t.title}</GroupTitle>
-                                            {t.entries.map((e) => <PickerRow key={e.id} id={e.id} title={e.label} testId={`add-${e.id}`} onClick={() => onPick(e.id, startingFields(e, ctx, t.denom))} />)}
+                                            {t.entries.map((e) => <PickerRow key={e.id} id={e.id} title={e.label} testId={`add-${e.id}`} onClick={() => onPick(e.id, {denom: t.denom})} />)}
                                         </Flex>
                                     ));
                                 }
@@ -477,11 +477,11 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
         if ((next === null) !== (editor === null)) onEditing?.(next !== null);
         setEditorState(next);
     };
-    const entries = availableActions(ctx.dao, ctx);
     const composed = given ?? composeActions(drafts, ctx, findAction);
     /** The context of the action at `index`: after the ones before it. */
     const ctxAt = (index: number) => contextAfter(builtOf(composed.slice(0, index)), ctx);
     const atEnd = ctxAt(drafts.length);
+    const entries = availableActions(ctx.dao, atEnd);
     const full = drafts.length >= maxActions;
     const text: CardTextContext = {
         formatCoin,
@@ -500,7 +500,7 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
             onChange([...drafts, {key: nextKey(), type, fields: {...entry.initialFields(ctx), ...preset}}]);
             return;
         }
-        setEditor({draft: {key: nextKey(), type, fields: ownFields(type, {...entry.initialFields(atEnd), ...preset}, atEnd)}, index: null});
+        setEditor({draft: {key: nextKey(), type, fields: newDraftFields(entry, atEnd, preset)}, index: null});
     };
     const commitDraft = (draft: ActionDraft) => {
         if (!editor) return;
@@ -540,7 +540,7 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
     const editorCard = editor && place && (
         <ActionEditor
             key={editor.draft.key}
-            draft={{...editor.draft, fields: formFields(editor.draft.type, editor.draft.fields, place.ctx)}}
+            draft={editor.draft}
             {...place}
             nested={nested}
             commitLabel={nested ? wording?.nestedCommit ?? 'Add to the list' : wording?.commit ?? 'Add to proposal'}
@@ -549,7 +549,7 @@ export const StagedList = ({drafts, composed: given, ctx, maxActions, formatCoin
             formatCoin={formatCoin}
             wallet={wallet}
             entries={entries}
-            onChange={(draft) => setEditor({...editor, draft: {...draft, fields: ownFields(draft.type, draft.fields, place.ctx)}})}
+            onChange={(draft) => setEditor({...editor, draft})}
             onCancel={() => setEditor(null)}
             onCommit={commit}
         />

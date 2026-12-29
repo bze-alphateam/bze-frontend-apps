@@ -221,6 +221,29 @@ describe("useActionFlow", () => {
         expect(hook.result.current.state.phase).toBe("sent");
     });
 
+    it("the user's word that it did not land opens the actions only once the one re-read is done", async () => {
+        const reads: ((result: "ok" | "failed") => void)[] = [];
+        const refresh = vi.fn(() => new Promise<"ok" | "failed">((resolve) => { reads.push(resolve); }));
+        const {hook} = setup({refresh, send: async () => ({ok: false, unconfirmed: true, error: "slow", txHash: "H9", stage: "timeout"})});
+        await act(async () => { await hook.result.current.run("admin-execute", MSGS); });
+
+        // a second click (or a check) meanwhile starts nothing and unlocks nothing
+        await act(async () => {
+            void hook.result.current.release();
+            await hook.result.current.release();
+            await hook.result.current.recheck();
+        });
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(hook.result.current).toMatchObject({locked: true, checking: true, state: {phase: "unconfirmed"}});
+
+        // a page that could not be read stays locked, and it can be tried again
+        await act(async () => { reads[0]("failed"); });
+        expect(hook.result.current).toMatchObject({locked: true, checking: false, state: {phase: "unconfirmed", txHash: "H9", note: expect.stringMatching(/could not be read/)}});
+        await act(async () => { void hook.result.current.release(); });
+        await act(async () => { reads[1]("ok"); });
+        expect(hook.result.current).toMatchObject({locked: false, checking: false, state: {phase: "rechecked", txHash: "H9"}});
+    });
+
     it("cleans up in batches until the chain no longer has the proposal, then re-reads it", async () => {
         const gone = [false, true];
         const onCleaned = vi.fn();
