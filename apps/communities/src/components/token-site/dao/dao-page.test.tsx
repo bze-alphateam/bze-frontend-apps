@@ -4,7 +4,7 @@ import {render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {WalletState} from "@interchain-kit/core";
 import BigNumber from "bignumber.js";
-import type {Asset, TokenDao} from "@bze/bze-ui-kit";
+import {type Asset, ScanNotFoundError, type TokenDao} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
 import {type DaoReads, useDaoView} from "@/hooks/token-site/useDaoReads";
@@ -390,6 +390,42 @@ describe("a DAO that only names the token's DAO as its admin", () => {
         const gone = {...CLAIMS, admin: STRANGER.address, admin_seq: "5"};
         renderPage({tab: "subdaos"}, {daos: [ROOT, CREW, STRANGER, gone]});
         expect(await screen.findByRole("article", {name: CREW.name})).toBeInTheDocument();
+        expect(screen.queryByText(CLAIMS.name)).not.toBeInTheDocument();
+    });
+});
+
+describe("a DAO whose creation BZE Scan can't show", () => {
+    const daos = [ROOT, CREW, CLAIMS];
+    const creation = (id: string) => ({
+        height: 90, tx_index: 0, msg_index: 0, seq: 0, type: "EventDaoCreated", attrs: {id}, tx_hash: "C".repeat(64), time: "2026-10-26T00:00:00Z",
+        message: {sender: WALLET, proposal_id: `90${id}`}, proposal_id: null,
+    });
+    /** It has no messages of the proposal that created it. */
+    const withoutMessages: DaoWorld["creationScan"] = {
+        proposal: async (id) => ({msgs: id === `90${CLAIMS.id}` ? null : [{"@type": "/bze.dao.MsgCreateDao", creator: ROOT.address, admin: ROOT.address}]}),
+    };
+    /** It does not know the DAO yet. */
+    const notIndexed: DaoWorld["creationScan"] = {
+        history: async (id) => {
+            if (id === CLAIMS.id) throw new ScanNotFoundError("404");
+            return {items: [creation(id)], next_cursor: null, total: 1};
+        },
+    };
+
+    it.each<[string, DaoWorld["creationScan"]]>([["no messages", withoutMessages], ["not indexed", notIndexed]])("is left out of the list alone: %s", async (_, creationScan) => {
+        renderPage({tab: "subdaos"}, {daos, creationScan});
+        expect(await screen.findByRole("article", {name: CREW.name})).toBeInTheDocument();
+        expect(screen.queryByText(CLAIMS.name)).not.toBeInTheDocument();
+    });
+
+    it("has no page without the messages", async () => {
+        renderPage({dao: CLAIMS.id}, {daos, creationScan: withoutMessages});
+        expect(await title("This is not one of ALPHA's DAOs")).toBeInTheDocument();
+    });
+
+    it("can be checked again while it is not indexed", async () => {
+        renderPage({dao: CLAIMS.id}, {daos, creationScan: notIndexed});
+        expect(await screen.findByText("Couldn't check if this is one of ALPHA's DAOs.")).toBeInTheDocument();
         expect(screen.queryByText(CLAIMS.name)).not.toBeInTheDocument();
     });
 });

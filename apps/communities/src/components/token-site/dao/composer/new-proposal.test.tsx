@@ -105,6 +105,12 @@ async function pick(row: string | RegExp) {
     await user.click(within(await dialog("Add an action")).getByRole("button", {name: row}));
 }
 
+/** An address goes in as a wallet gives it, not key by key. */
+async function paste(box: HTMLElement, text: string) {
+    await user.click(box);
+    await user.paste(text);
+}
+
 async function mint(amount: string) {
     await pick("Mint");
     await user.type(screen.getByRole("textbox", {name: "How many?"}), amount);
@@ -120,7 +126,7 @@ beforeEach(() => {
 });
 
 describe("a new proposal of a token's DAO", () => {
-    it("lists each action with what it does, in the order they run", async () => {
+    it("says what an action does", async () => {
         await open();
         expect(screen.getByRole("heading", {level: 1, name: "New proposal"})).toBeInTheDocument();
         await mint("10000");
@@ -128,10 +134,16 @@ describe("a new proposal of a token's DAO", () => {
         const first = screen.getByRole("group", {name: "Action 1"});
         expect(first).toHaveTextContent("Mint 10,000 ALPHA");
         expect(first).toHaveTextContent("Supply 210,322 → 220,322");
+    });
+
+    it("lists the actions in the order they run", async () => {
+        await open();
+        await mint("10000");
+        expect(screen.getByRole("group", {name: "Action 1"})).toHaveTextContent("Mint 10,000 ALPHA");
 
         await pick("Pay from the treasury");
         await user.type(screen.getByRole("textbox", {name: "Amount"}), "500");
-        await user.type(screen.getByRole("textbox", {name: "To"}), TO);
+        await paste(screen.getByRole("textbox", {name: "To"}), TO);
         await user.click(button("Add to proposal"));
         expect(screen.getByRole("group", {name: "Action 2"})).toHaveTextContent("Pay 500 ALPHA");
 
@@ -211,7 +223,7 @@ describe("the warnings of an action", () => {
         await open({}, {daos: [root], chain: {getBalances: async () => [{denom: ALPHA, amount: "15000000000"}]}});
         await pick("Pay from the treasury");
         await user.type(screen.getByRole("textbox", {name: "Amount"}), "5");
-        await user.type(screen.getByRole("textbox", {name: "To"}), TO);
+        await paste(screen.getByRole("textbox", {name: "To"}), TO);
 
         const warning = "The recipient is the DAO's own account: the payment would move nothing.";
         expect(within(await dialog("Pay from the treasury")).getByRole("note")).toHaveTextContent(warning);
@@ -239,7 +251,7 @@ describe("the warnings of an action", () => {
         const notice = "Once they accept, they can do anything as the DAO, including spending the treasury.";
         expect(form.getByText(notice)).toBeInTheDocument();
 
-        await user.type(form.getByRole("textbox", {name: "Nominate as admin"}), TO);
+        await paste(form.getByRole("textbox", {name: "Nominate as admin"}), TO);
         expect(form.getByText(notice)).toBeInTheDocument();
         expect(form.queryByTestId("action-warning")).not.toBeInTheDocument();
         await user.click(form.getByRole("button", {name: "Add to proposal"}));
@@ -251,7 +263,7 @@ describe("the warnings of an action", () => {
         await open({}, {daos: [root]});
         await pick("Change admin");
         const form = within(await dialog("Change admin"));
-        await user.type(form.getByRole("textbox", {name: "Nominate as admin"}), TO);
+        await paste(form.getByRole("textbox", {name: "Nominate as admin"}), TO);
         expect(form.getByTestId("action-warning")).toHaveTextContent("A nomination is already pending");
     });
 
@@ -260,7 +272,7 @@ describe("the warnings of an action", () => {
         const manage = within(await dialog("Manage Alpha Dev Crew"));
         await user.click(manage.getByRole("tab", {name: "Change admin"}));
         expect(manage.queryByTestId("action-warning")).not.toBeInTheDocument();
-        await user.type(manage.getByRole("textbox", {name: "New admin"}), TO);
+        await paste(manage.getByRole("textbox", {name: "New admin"}), TO);
 
         const warning = "An external admin can run any message as Alpha Dev Crew, including spending its treasury.";
         expect(manage.getByTestId("action-warning")).toHaveTextContent(warning);
@@ -347,7 +359,7 @@ describe("what the address starts with", () => {
         await user.click(manage.getByRole("button", {name: "Add an action"}));
         await user.click(manage.getByRole("button", {name: "Pay from the treasury"}));
         await user.type(manage.getByRole("textbox", {name: "Amount"}), "200");
-        await user.type(manage.getByRole("textbox", {name: "To"}), TO);
+        await paste(manage.getByRole("textbox", {name: "To"}), TO);
         await user.click(manage.getByRole("button", {name: "Add to the list"}));
 
         expect(manage.getByRole("group", {name: "Action 1"})).toHaveTextContent(/Pay 200 BZE\s*from Alpha Dev Crew to bze1/);
@@ -414,7 +426,7 @@ describe("before you submit", () => {
         await open({}, {daos: [root], power: {}});
         await pick("Pay from the treasury");
         await user.type(screen.getByRole("textbox", {name: "Amount"}), "20000");
-        await user.type(screen.getByRole("textbox", {name: "To"}), TO);
+        await paste(screen.getByRole("textbox", {name: "To"}), TO);
         await user.click(button("Add to proposal"));
         await waitFor(() => expect(aside()).toHaveTextContent(/Only stakers can propose.*Not enough for the deposit.*The treasury may be short/));
     });
@@ -439,7 +451,7 @@ describe("before you submit", () => {
         await open();
         await pick("Pay from the treasury");
         await user.type(screen.getByRole("textbox", {name: "Amount"}), "20000");
-        await user.type(screen.getByRole("textbox", {name: "To"}), TO);
+        await paste(screen.getByRole("textbox", {name: "To"}), TO);
         await user.click(button("Add to proposal"));
         expect(aside()).toHaveTextContent("It holds 15,000 ALPHA. These actions need 20,000 ALPHA.");
     });

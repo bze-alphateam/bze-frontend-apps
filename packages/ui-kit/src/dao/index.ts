@@ -67,7 +67,7 @@ export {ScanRefusedError, createDaoProposalScan} from './lib/dao-proposal-scan';
 export type {ProposalListRequest, VoteListRequest, DaoProposalScan} from './lib/dao-proposal-scan';
 export {secondsOf, SETTLES_EARLY_WHEN, CANT_SETTLE_EARLY, canSettleEarly, describeRules, ruleNameOf} from './lib/dao-rules';
 export type {RuleRow, RulesSection, RulesView} from './lib/dao-rules';
-export {ScanUnavailableError, SOURCES_PER_REQUEST, browserScanGetter, createDaoScanClient} from './lib/dao-scan';
+export {ScanNotFoundError, ScanUnavailableError, SOURCES_PER_REQUEST, browserScanGetter, createDaoScanClient} from './lib/dao-scan';
 export type {Query, ScanGetter, FilterSupport, DaoListRequest, DaoScanClient} from './lib/dao-scan';
 export {MIN_SEARCH, SEARCH_LIMIT, governedText, looksLikeAddress, nomineeDaoLine, createDaoSearch} from './lib/dao-search';
 export type {FoundDao as DaoSearchMatch, DaoSearchAnswer, DaoSearchClient} from './lib/dao-search';

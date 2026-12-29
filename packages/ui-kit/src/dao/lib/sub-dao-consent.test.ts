@@ -1,6 +1,7 @@
 import {describe, expect, it, vi} from "vitest";
 import type {Dao} from "../../types/dao";
 import {loadConsentedSubDaos} from "./consented-sub-daos";
+import {ScanNotFoundError, ScanUnavailableError} from "./dao-scan";
 import type {ScanDaoEvent} from "./dao-types";
 import {consentedOnly, createSubDaoConsent, lineageConsented, type AdministeredDao, type SubDaoConsentScan} from "./sub-dao-consent";
 
@@ -76,12 +77,10 @@ describe("a DAO that changed its admin", () => {
 describe("what cannot be told", () => {
     it.each<[string, Partial<SubDaoConsentScan>]>([
         ["Scan is down", {history: async () => { throw new Error("down"); }}],
-        ["the DAO is not indexed yet", {history: async () => ({items: [], next_cursor: null, total: 0})}],
-        ["its creation is missing", {history: async () => ({items: [row({type: "EventAdminExecuted"})], next_cursor: null, total: 1})}],
         ["Scan has no totals", {history: async () => ({items: [row()], next_cursor: null, total: null})}],
         ["Scan does not give the messages", {history: async () => ({items: [row({message: undefined})].map(({message: _, ...rest}) => rest), next_cursor: null, total: 1})}],
-        ["the proposal is not indexed", {proposal: async () => null}],
-        ["the proposal's messages are missing", {proposal: async () => ({msgs: null})}],
+        ["Scan fails on the proposal", {proposal: async () => { throw new ScanUnavailableError("HTTP 502"); }}],
+        ["the proposal's messages are no list", {proposal: async () => ({msgs: "?"})}],
     ])("throws, never an answer: %s", async (_, over) => {
         await expect(createSubDaoConsent({...scanOf(settle("19")), ...over})(sub(), PARENT)).rejects.toThrow();
     });
@@ -95,6 +94,50 @@ describe("what cannot be told", () => {
         expect(await consent(sub(), PARENT)).toBe(true);
         expect(await consent(sub(), PARENT)).toBe(true);
         expect(scan.history).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("what Scan answers it does not have", () => {
+    const real = () => scanOf(settle("19"), {19: [create(PARENT)]});
+
+    it.each<[string, SubDaoConsentScan["history"]]>([
+        ["it does not know the DAO", async () => { throw new ScanNotFoundError("404"); }],
+        ["it has no event of the DAO", async () => ({items: [], next_cursor: null, total: 0})],
+        ["it has no creation of the DAO", async () => ({items: [row({type: "EventAdminExecuted", message: {}})], next_cursor: null, total: 1})],
+    ])("is not known yet, and is asked again: %s", async (_, history) => {
+        const scan = real();
+        scan.history.mockImplementationOnce(history);
+        const consent = createSubDaoConsent(scan);
+        expect(await consent(sub(), PARENT)).toBeNull();
+        expect(await consent(sub(), PARENT)).toBe(true);
+    });
+
+    it.each<[string, {msgs: unknown} | null]>([
+        ["null messages", {msgs: null}],
+        ["no messages field", {} as {msgs: unknown}],
+        ["an unknown proposal", null],
+    ])("is no proof, and is asked again: %s", async (_, answer) => {
+        const scan = real();
+        scan.proposal.mockResolvedValueOnce(answer);
+        const consent = createSubDaoConsent(scan);
+        expect(await consent(sub(), PARENT)).toBe(false);
+        expect(await consent(sub(), PARENT)).toBe(true);
+    });
+
+    it("hides that DAO only", async () => {
+        const daos = ["8", "9", "10"].map((id) => sub({id, address: `bze1sub${id}`}));
+        const scan = scanOf(null, {19: [create(PARENT)], 21: null});
+        let indexed = false;
+        scan.history.mockImplementation(async (id) => {
+            if (id === "10" && !indexed) throw new ScanNotFoundError("404");
+            return {items: [row({message: settle(id === "9" ? "21" : "19")})], next_cursor: null, total: 1};
+        });
+        const consent = createSubDaoConsent(scan);
+        const kept = async () => (await consentedOnly(daos, PARENT, consent)).map((dao) => dao.id);
+
+        expect(await kept()).toEqual(["8"]);
+        indexed = true;
+        expect(await kept()).toEqual(["8", "10"]);
     });
 });
 
@@ -130,7 +173,7 @@ describe("consentedOnly", () => {
         expect(most).toBe(5);
     });
 
-    it("throws when one cannot be told, never a partial list", async () => {
+    it("throws when a check fails, never a partial list", async () => {
         const consent = async (dao: AdministeredDao) => {
             if (dao.id === "7") throw new Error("down");
             return true;
@@ -163,5 +206,11 @@ describe("lineageConsented", () => {
         };
         await expect(lineageConsented(lineage, {getDaoByAddress, consent: failing(true)})).rejects.toThrow("down");
         expect(await lineageConsented(lineage, {getDaoByAddress, consent: failing(false)})).toBe(false);
+    });
+
+    it("throws while a creation is not indexed, unless another did not agree", async () => {
+        const waiting = (other: boolean) => async (dao: AdministeredDao) => (dao.id === "10" ? null : other);
+        await expect(lineageConsented(lineage, {getDaoByAddress, consent: waiting(true)})).rejects.toBeInstanceOf(ScanUnavailableError);
+        expect(await lineageConsented(lineage, {getDaoByAddress, consent: waiting(false)})).toBe(false);
     });
 });

@@ -1,8 +1,8 @@
 import type {Dao} from '../../types/dao';
 import {eventKind} from './dao-history';
 import type {DaoPageScan} from './dao-page-scan';
-import {ScanUnavailableError} from './dao-scan';
-import type {ScanDaoEvent} from './dao-types';
+import {ScanNotFoundError, ScanUnavailableError} from './dao-scan';
+import type {ScanDaoEvent, ScanDaoEventList} from './dao-types';
 import {snakeKeys} from './proposal-model';
 
 // Whether a DAO's admin agreed to be its admin. Anyone can create a DAO that names any address as its admin, so
@@ -12,10 +12,10 @@ import {snakeKeys} from './proposal-model';
 export type AdministeredDao = Pick<Dao, 'id' | 'address' | 'admin' | 'admin_seq'>;
 
 /**
- * Whether `parent` (a DAO's account) created `dao` or accepted to run it. False is an answer: nothing shows that it
- * did. Throws when it cannot be told (BZE Scan is down, or has not indexed the creation yet).
+ * Whether `parent` (a DAO's account) created `dao` or accepted to run it. False: nothing shows that it did. Null:
+ * BZE Scan has not indexed the creation yet, so the proof may still come. Throws when Scan does not answer.
  */
-export type SubDaoConsent = (dao: AdministeredDao, parent: string) => Promise<boolean>;
+export type SubDaoConsent = (dao: AdministeredDao, parent: string) => Promise<boolean | null>;
 
 /** BZE Scan's side. */
 export interface SubDaoConsentScan {
@@ -53,30 +53,43 @@ function topType(body: Body): string {
 /** The chain stores addresses in lower case; a message may write them in capitals. */
 const addressOf = (v: unknown): string => (typeof v === 'string' ? v.toLowerCase() : '');
 
-/** Remembers what `read` answers by key; a read that fails is asked again. */
-function remember<T>(read: (key: string) => Promise<T>): (key: string) => Promise<T> {
+/** Remembers what `read` answers by key; an answer that is not `final`, or a read that fails, is asked again. */
+function remember<T>(read: (key: string) => Promise<T>, final: (answer: T) => boolean): (key: string) => Promise<T> {
     const known = new Map<string, Promise<T>>();
     return (key) => {
         const before = known.get(key);
         if (before) return before;
         const answer = read(key);
         known.set(key, answer);
-        answer.catch(() => known.delete(key));
+        const forget = () => { known.delete(key); };
+        answer.then((value) => { if (!final(value)) forget(); }, forget);
         return answer;
     };
 }
 
-/** The first event of the DAO's history, its creation. Throws while Scan does not have it. */
-async function creationOf(scan: SubDaoConsentScan, id: string): Promise<ScanDaoEvent> {
+/** The first event of the DAO's history, its creation; null while Scan does not have it. */
+async function creationOf(scan: SubDaoConsentScan, id: string): Promise<ScanDaoEvent | null> {
     // newest first: the creation is the last row of the last page
-    let answer = await scan.history(id, {page: 1}, HISTORY_ROWS);
+    let answer: ScanDaoEventList;
+    try {
+        answer = await scan.history(id, {page: 1}, HISTORY_ROWS);
+    } catch (e) {
+        if (e instanceof ScanNotFoundError) return null;
+        throw e;
+    }
     if (typeof answer.total !== 'number') throw new ScanUnavailableError('BZE Scan does not number the pages of a history');
     if (answer.total > HISTORY_ROWS) answer = await scan.history(id, {page: Math.ceil(answer.total / HISTORY_ROWS)}, HISTORY_ROWS);
     const first = answer.items[answer.items.length - 1];
-    if (!first || eventKind(first.type) !== 'EventDaoCreated') throw new ScanUnavailableError(`BZE Scan has no creation of DAO ${id}`);
+    if (!first || eventKind(first.type) !== 'EventDaoCreated') return null;
     if (!('message' in first)) throw new ScanUnavailableError('BZE Scan does not say which message made a change');
     return first;
 }
+
+/**
+ * What a message shows of the creates it runs: all of them, not all (`hides`), or not yet, as Scan does not have the
+ * messages of a proposal it settles (`unread`).
+ */
+type Reading = 'whole' | 'hides' | 'unread';
 
 /**
  * The check over BZE Scan.
@@ -90,58 +103,71 @@ async function creationOf(scan: SubDaoConsentScan, id: string): Promise<ScanDaoE
  * for a create message sent directly, which a DAO never does. When one transaction message ran several create
  * messages that name `parent`, every one of them must be the parent's: which one made this DAO is not told.
  *
- * A creation never changes, so its answer is read once.
+ * Scan stores the messages of a proposal submitted inside another message only once it reads the proposal from the
+ * chain, which may never happen. Without them nothing shows who created the DAO. Anybody can cause that for a DAO of
+ * theirs, so it is an answer about that DAO, never an error: one failed check fails the whole list.
+ *
+ * A creation never changes, so what is proven or refuted is read once; what Scan does not have yet is asked again.
  */
 export function createSubDaoConsent(scan: SubDaoConsentScan): SubDaoConsent {
     const proposalMsgs = remember(async (id) => {
-        const msgs = (await scan.proposal(id))?.msgs;
-        if (!Array.isArray(msgs)) throw new ScanUnavailableError(`BZE Scan has no messages of proposal ${id}`);
-        return msgs as unknown[];
-    });
+        const msgs = (await scan.proposal(id))?.msgs ?? null;
+        if (msgs !== null && !Array.isArray(msgs)) throw new ScanUnavailableError(`BZE Scan answered proposal ${id} with an unexpected body`);
+        return msgs as unknown[] | null;
+    }, (msgs) => msgs !== null);
 
-    /** Adds the create messages `value` runs to `found`; false when it can hide one. */
-    const collect = async (value: unknown, found: Body[], depth = 0): Promise<boolean> => {
-        if (!isObject(value)) return true;
-        if (depth > MAX_DEPTH) return false;
+    /** Adds the create messages `value` runs to `found`. */
+    const collect = async (value: unknown, found: Body[], depth = 0): Promise<Reading> => {
+        if (!isObject(value)) return 'whole';
+        if (depth > MAX_DEPTH) return 'hides';
         const body = snakeKeys(value);
         const own = value['@type'];
         const type = typeof own === 'string' ? own : depth === 0 ? topType(body) : '';
-        if (type.startsWith(RELAYED)) return false;
+        if (type.startsWith(RELAYED)) return 'hides';
         if (type === CREATE) found.push(body);
         const inner = type === SETTLE ? await proposalMsgs(String(body.proposal_id))
             : (type === ADMIN_EXECUTE || type === EXEC) && Array.isArray(body.msgs) ? body.msgs : [];
+        if (inner === null) return 'unread';
         for (const msg of inner) {
-            if (!(await collect(msg, found, depth + 1))) return false;
+            const reading = await collect(msg, found, depth + 1);
+            if (reading !== 'whole') return reading;
         }
-        return true;
+        return 'whole';
     };
 
-    const creatorsNaming = remember(async (key) => {
+    const createdBy = remember(async (key): Promise<{created: boolean | null; final: boolean}> => {
         const [id, parent] = key.split('/');
+        const creation = await creationOf(scan, id);
+        if (!creation) return {created: null, final: false};
         const found: Body[] = [];
-        const complete = await collect((await creationOf(scan, id)).message, found);
-        return {complete, creators: found.filter((msg) => addressOf(msg.admin) === parent).map((msg) => addressOf(msg.creator))};
-    });
+        const reading = await collect(creation.message, found);
+        const creators = found.filter((msg) => addressOf(msg.admin) === parent).map((msg) => addressOf(msg.creator));
+        return {
+            created: reading === 'whole' && creators.length > 0 && creators.every((creator) => creator === parent),
+            final: reading !== 'unread',
+        };
+    }, (answer) => answer.final);
 
     return async (dao, parent) => {
         if (!parent || dao.admin !== parent || dao.address === parent) return false;
         if (/^\d*[1-9]\d*$/.test(String(dao.admin_seq))) return true;
-
-        const {complete, creators} = await creatorsNaming(`${dao.id}/${parent}`);
-        return complete && creators.length > 0 && creators.every((creator) => creator === parent);
+        return (await createdBy(`${dao.id}/${parent}`)).created;
     };
 }
 
 /** How many DAOs are checked at a time. */
 const AT_ONCE = 5;
 
-/** The DAOs of `daos` that `parent` created or accepted, in their order. Throws when one cannot be told, never a partial list. */
+/**
+ * The DAOs of `daos` that `parent` is known to have created or accepted, in their order. One without proof, or not
+ * indexed yet, is left out alone; throws when a check fails.
+ */
 export async function consentedOnly<T extends AdministeredDao>(daos: readonly T[], parent: string, consent: SubDaoConsent): Promise<T[]> {
     const kept: T[] = [];
     for (let i = 0; i < daos.length; i += AT_ONCE) {
         const batch = daos.slice(i, i + AT_ONCE);
         const answers = await Promise.all(batch.map((dao) => consent(dao, parent)));
-        kept.push(...batch.filter((_, n) => answers[n]));
+        kept.push(...batch.filter((_, n) => answers[n] === true));
     }
     return kept;
 }
@@ -154,15 +180,17 @@ export interface LineageServices {
 
 /**
  * Whether every DAO of `lineage` (the accounts from a DAO up to the one at the top, both included) was created or
- * accepted by the next one. One that was not settles it; otherwise throws when one cannot be told.
+ * accepted by the next one. One that was not settles it; otherwise throws when a check fails or a creation is not
+ * indexed yet.
  */
 export async function lineageConsented(lineage: readonly string[], {getDaoByAddress, consent}: LineageServices): Promise<boolean> {
     const links = await Promise.allSettled(lineage.slice(0, -1).map(async (address, i) => {
         const dao = await getDaoByAddress(address);
-        return !!dao && consent(dao, lineage[i + 1]);
+        return dao ? consent(dao, lineage[i + 1]) : false;
     }));
-    if (links.some((link) => link.status === 'fulfilled' && !link.value)) return false;
+    if (links.some((link) => link.status === 'fulfilled' && link.value === false)) return false;
     const failed = links.find((link) => link.status === 'rejected');
     if (failed) throw failed.reason;
+    if (links.some((link) => link.status === 'fulfilled' && link.value === null)) throw new ScanUnavailableError('BZE Scan has not indexed the creation yet');
     return true;
 }

@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from "vitest";
 import {createDaoPageScan} from "./dao-page-scan";
-import {ScanUnavailableError, type ScanGetter} from "./dao-scan";
+import {ScanNotFoundError, ScanUnavailableError, type ScanGetter} from "./dao-scan";
 
 const getter = (status: number, body: unknown): ScanGetter => vi.fn(async () => ({status, body}));
 
@@ -29,6 +29,11 @@ describe("createDaoPageScan", () => {
     it("history: an error answer or a body without items is unavailable", async () => {
         await expect(createDaoPageScan(getter(500, {})).history("2")).rejects.toBeInstanceOf(ScanUnavailableError);
         await expect(createDaoPageScan(getter(200, {oops: 1})).history("2")).rejects.toBeInstanceOf(ScanUnavailableError);
+    });
+
+    it("history: tells a DAO Scan does not know from a Scan that fails", async () => {
+        await expect(createDaoPageScan(getter(404, {})).history("2", {page: 1})).rejects.toBeInstanceOf(ScanNotFoundError);
+        await expect(createDaoPageScan(getter(502, {})).history("2", {page: 1})).rejects.not.toBeInstanceOf(ScanNotFoundError);
     });
 
     it("history: Scan merges the proposals in (rows with `message`); every page keeps asking for them", async () => {

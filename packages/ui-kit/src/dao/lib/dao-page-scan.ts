@@ -1,4 +1,4 @@
-import {ScanUnavailableError, type ScanGetter} from './dao-scan';
+import {ScanNotFoundError, ScanUnavailableError, type ScanGetter} from './dao-scan';
 import type {ScanDaoDetail, ScanDaoEventList, ScanVoterBallotList} from './dao-types';
 
 /** The reads of the DAO page that BZE Scan answers: creation info, history, a wallet's votes. */
@@ -10,6 +10,7 @@ export interface DaoPageScan {
      * Asks for the settles of the DAO's proposals too (`include=proposals`). A Scan without them answers that with a
      * 400 or ignores it (its rows have no `message`): this client then reads the plain history for good, so the pages
      * and cursors of one list never mix the two answers.
+     * Throws ScanNotFoundError for a DAO Scan does not know (yet).
      */
     history(id: string, at?: {page?: number; cursor?: string | null}, limit?: number): Promise<ScanDaoEventList>;
     votesByVoter(voter: string, cursor?: string | null, limit?: number): Promise<ScanVoterBallotList>;
@@ -68,6 +69,7 @@ export function createDaoPageScan(get: ScanGetter): DaoPageScan {
             const path = `daos/${encodeURIComponent(id)}/history`;
             const query: [string, string][] = at.page ? [['page', String(at.page)], ...paging(null, limit)] : paging(at.cursor, limit);
             const page = (answer: {status: number; body: unknown}): ScanDaoEventList => {
+                if (answer.status === 404) throw new ScanNotFoundError(`BZE Scan does not know DAO ${id}`);
                 if (answer.status !== 200 || !isObject(answer.body)) throw new ScanUnavailableError(`BZE Scan answered HTTP ${answer.status}`);
                 const body = answer.body;
                 const {items, next_cursor} = list<ScanDaoEventList['items'][number]>(body);

@@ -13,8 +13,8 @@ const PARENT = {address: "bze1parent"};
 const CHILD = {id: "8", address: "bze1child", admin: PARENT.address, type: "DAO_TYPE_STATIC_LIST"} as unknown as Dao;
 const consent = async () => true;
 
-const wrapper = () => {
-    const client = new QueryClient({defaultOptions: {queries: {retryDelay: 0}}});
+const newClient = () => new QueryClient({defaultOptions: {queries: {retryDelay: 0}}});
+const wrapper = (client = newClient()) => {
     return function Wrapper({children}: {children: ReactNode}) {
         return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     };
@@ -84,15 +84,24 @@ describe("useSubDaos", () => {
 describe("useLineageConsent", () => {
     const getDaoByAddress = async () => CHILD;
 
-    it("tells whether the DAOs above agreed, and asks nothing without a lineage", async () => {
+    it("tells whether the DAOs above agreed", async () => {
         const lineage = [CHILD.address, PARENT.address];
         const {result} = renderHook(() => useLineageConsent(lineage, {getDaoByAddress, consent: async () => false}), {wrapper: wrapper()});
         expect(result.current.consented).toBeUndefined();
         await waitFor(() => expect(result.current.consented).toBe(false));
+    });
 
-        const asked = vi.fn(consent);
-        renderHook(() => useLineageConsent(undefined, {getDaoByAddress, consent: asked}), {wrapper: wrapper()});
-        expect(asked).not.toHaveBeenCalled();
+    it("asks nothing without a lineage, and at once with one", async () => {
+        const client = newClient();
+        const {result, rerender} = renderHook(
+            ({lineage}: {lineage?: string[]}) => useLineageConsent(lineage, {getDaoByAddress, consent}),
+            {wrapper: wrapper(client), initialProps: {}},
+        );
+        expect(client.isFetching()).toBe(0);
+
+        rerender({lineage: [CHILD.address, PARENT.address]});
+        expect(client.isFetching()).toBe(1);
+        await waitFor(() => expect(result.current.consented).toBe(true));
     });
 
     it("a failed check is an error, never an answer, and reload checks again", async () => {

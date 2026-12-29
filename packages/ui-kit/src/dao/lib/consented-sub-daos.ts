@@ -8,7 +8,7 @@ export interface ConsentedSubDaosServices extends DirectSubDaosServices {
 
 /**
  * The direct sub-DAOs `dao` created or accepted: `loadDirectSubDaos` without the DAOs that only name it as their
- * admin. Throws when a read fails or a DAO cannot be told, never a partial list.
+ * admin and the ones BZE Scan has not indexed yet. Throws when a read fails, never a list cut short by it.
  */
 export const loadConsentedSubDaos = async (dao: Pick<Dao, 'address'>, services: ConsentedSubDaosServices): Promise<Dao[]> =>
     consentedOnly(await loadDirectSubDaos(dao, services), dao.address, services.consent);
