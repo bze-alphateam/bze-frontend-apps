@@ -31,7 +31,7 @@ export const InfoTip = ({label, children, align = 'end', testId}: InfoTipProps) 
         };
         const escape = (e: KeyboardEvent) => {
             if (e.key !== 'Escape') return;
-            // the key is used up: a dialog around the tip stays open
+            // marks the key as used: a dialog that looks at `defaultPrevented` stays open, any other closes with the tip
             e.preventDefault();
             setOpen(false);
         };

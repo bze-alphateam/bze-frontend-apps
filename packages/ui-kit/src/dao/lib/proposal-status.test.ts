@@ -15,7 +15,7 @@ describe("describeStatus", () => {
     });
 
     it("an expedited proposal that already meets its bars says it can be settled early", () => {
-        expect(read("VOTING", {expediteSettleable: true}).note).toContain("before the voting period ends");
+        expect(read("VOTING", {expediteSettleable: true}).note).toContain("before the voting time ends");
     });
 
     it("an execution failure names the retry deadline", () => {

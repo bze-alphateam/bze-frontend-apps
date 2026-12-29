@@ -1,6 +1,6 @@
 // The headless DAO code shared by the apps that show and operate a DAO: loaders, models, the action registry,
 // the composer and the transaction flows. No styled components here. Names that ui-kit already exports are aliased.
-export {NOMINATE_ID, WITHDRAW_ID, ACCEPT_ID, isSelfOwned, nomineeProblem, nominateEntry, withdrawEntry, acceptEntry} from './lib/actions/admin';
+export {NOMINATE_ID, WITHDRAW_ID, ACCEPT_ID, NOMINEE_POWER_WARNING, isSelfOwned, nomineeProblem, nominateEntry, withdrawEntry, acceptEntry} from './lib/actions/admin';
 export type {NomineeRules} from './lib/actions/admin';
 export {parseTokenAmount} from './lib/actions/amount';
 export type {ParsedAmount} from './lib/actions/amount';
@@ -43,7 +43,7 @@ export {signersOf} from './lib/actions/signers';
 export type {Signers} from './lib/actions/signers';
 export {
     SUB_ADMIN_ID, SUB_EXECUTE_ID, SUB_ADMIN_MODES, subContext, subAdminEntry, innerToField, innerKey, innerFromField, composeAdminActions,
-    createSubExecuteEntry,
+    isActionWarning, createSubExecuteEntry,
 } from './lib/actions/sub-dao';
 export type {SubAdminMode, AdminComposition} from './lib/actions/sub-dao';
 export type {ActionFields, ActionDraft, SubDao, ElectorateOption, IncomingNomination, ActionContext, ActionEntry} from './lib/actions/types';

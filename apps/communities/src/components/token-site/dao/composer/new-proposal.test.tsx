@@ -30,14 +30,19 @@ const denomTicker = (denom: string) => getAsset(denom)?.ticker ?? denom;
 let held = "0";
 const getBalanceByDenom = (denom: string) => ({denom, amount: new BigNumber(held)});
 const toast = {info: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn(), clickableSuccess: vi.fn()};
-vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
-    useAssets: () => ({assets: ASSETS, getAsset, denomTicker}),
-    useAssetsValue: () => ({denomUsdValue: () => new BigNumber(0)}),
-    useBalances: () => ({getBalanceByDenom, isLoading: false}),
-    useSDKTx: () => ({tx: sign}),
-    useToast: () => ({toast}),
-}));
+vi.mock("@bze/bze-ui-kit", async (importOriginal) => {
+    const kit = await importOriginal<typeof import("@bze/bze-ui-kit")>();
+    return {
+        ...kit,
+        // the other way round than the page shows them: its short list has an order of its own
+        BRANDING_TEMPLATES: [...kit.BRANDING_TEMPLATES].reverse(),
+        useAssets: () => ({assets: ASSETS, getAsset, denomTicker}),
+        useAssetsValue: () => ({denomUsdValue: () => new BigNumber(0)}),
+        useBalances: () => ({getBalanceByDenom, isLoading: false}),
+        useSDKTx: () => ({tx: sign}),
+        useToast: () => ({toast}),
+    };
+});
 
 const connect = vi.fn();
 let wallet: string | undefined;
@@ -215,6 +220,29 @@ describe("the warnings of an action", () => {
         expect(within(screen.getByRole("group", {name: "Action 1"})).getByRole("note")).toHaveTextContent(warning);
     });
 
+    it("says once what a new admin of the DAO can do, before and after somebody is named", async () => {
+        await open();
+        await pick("Change admin");
+        const form = within(await dialog("Change admin"));
+        const notice = "Once they accept, they can do anything as the DAO, including spending the treasury.";
+        expect(form.getByText(notice)).toBeInTheDocument();
+
+        await user.type(form.getByRole("textbox", {name: "Nominate as admin"}), TO);
+        expect(form.getByText(notice)).toBeInTheDocument();
+        expect(form.queryByTestId("action-warning")).not.toBeInTheDocument();
+        await user.click(form.getByRole("button", {name: "Add to proposal"}));
+        expect(within(screen.getByRole("group", {name: "Action 1"})).getByTestId("action-warning")).toHaveTextContent("An external admin can run any message as the DAO");
+    });
+
+    it("still says that another nomination of the DAO is pending", async () => {
+        root = {...ROOT, pending_admin: WALLET};
+        await open({}, {daos: [root]});
+        await pick("Change admin");
+        const form = within(await dialog("Change admin"));
+        await user.type(form.getByRole("textbox", {name: "Nominate as admin"}), TO);
+        expect(form.getByTestId("action-warning")).toHaveTextContent("A nomination is already pending");
+    });
+
     it("says what an outside admin of a SubDAO can do", async () => {
         await open({propose: `manage-${CREW.id}`});
         const manage = within(await dialog("Manage Alpha Dev Crew"));
@@ -228,7 +256,7 @@ describe("the warnings of an action", () => {
         expect(within(screen.getByRole("group", {name: "Action 1"})).getByTestId("action-warning")).toHaveTextContent(warning);
     });
 
-    it("says that nobody can vote without a source, in the form, in the SubDAO's list and on the proposal", async () => {
+    it("says that nobody can vote without a source, once in the form, once in the SubDAO's list and on the proposal", async () => {
         const stakers: Dao = {...CREW, type: "DAO_TYPE_STAKE", members: [], electorate: {sr_ids: [], dr_denom: ALPHA}};
         await open({propose: `voters-${CREW.id}`}, {daos: [ROOT, stakers]});
         const manage = within(await dialog("Manage Alpha Dev Crew"));
@@ -237,7 +265,15 @@ describe("the warnings of an action", () => {
         const warning = "No source is picked: nobody can vote";
         expect(manage.getByText(warning, {exact: false})).toBeInTheDocument();
         await user.click(manage.getByRole("button", {name: "Add to the list"}));
+        const signs = "Alpha Dev Crew signs these actions";
         expect(within(manage.getByRole("group", {name: "Action 1"})).getByText(warning, {exact: false})).toBeInTheDocument();
+        expect(manage.getAllByText(warning, {exact: false})).toHaveLength(1);
+        expect(manage.getByText(signs, {exact: false})).toBeInTheDocument();
+
+        await user.click(manage.getByRole("button", {name: "Edit action 1"}));
+        expect(manage.queryByRole("group", {name: "Action 1"})).not.toBeInTheDocument();
+        expect(manage.getAllByText(warning, {exact: false})).toHaveLength(1);
+        await user.click(manage.getByRole("button", {name: "Cancel"}));
         await user.click(manage.getByRole("button", {name: "Add to proposal"}));
         expect(within(screen.getByRole("group", {name: "Action 1"})).getByText(warning, {exact: false})).toBeInTheDocument();
     });
@@ -348,6 +384,17 @@ describe("before you submit", () => {
         await waitFor(() => expect(aside()).toHaveTextContent("Only stakers can propose"));
         expect(aside()).toHaveTextContent("Not enough for the deposit");
         expect(aside()).toHaveTextContent("You hold 7,500 of 50,000 ALPHA.");
+    });
+
+    it("says who can propose first, then the deposit, then the treasury", async () => {
+        root = WITH_DEPOSIT;
+        held = "7500000000";
+        await open({}, {daos: [root], power: {}});
+        await pick("Pay from the treasury");
+        await user.type(screen.getByRole("textbox", {name: "Amount"}), "20000");
+        await user.type(screen.getByRole("textbox", {name: "To"}), TO);
+        await user.click(button("Add to proposal"));
+        await waitFor(() => expect(aside()).toHaveTextContent(/Only stakers can propose.*Not enough for the deposit.*The treasury may be short/));
     });
 
     it("says when every place for a proposal is taken", async () => {

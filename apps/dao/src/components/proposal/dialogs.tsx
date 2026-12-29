@@ -51,7 +51,7 @@ const VoteForm = ({actions, model, initial, formatWeight}: {actions: ProposalAct
     const describe: Record<VoteChoice, string> = {
         YES: hasMsgs ? 'Run the actions.' : 'Pass it.',
         NO: hasMsgs ? "Don't run them." : "Don't pass it.",
-        ABSTAIN: 'Count my vote for the quorum only.',
+        ABSTAIN: 'Count my vote for the turnout only.',
     };
     const stake = model.daoType === 'DAO_TYPE_STAKE';
     const label = choice ? (current ? `Change to ${optionLabel(choice)}` : `Vote ${optionLabel(choice).toLowerCase()}`) : 'Pick an option';

@@ -3,8 +3,8 @@
 import React, {useCallback, useEffect, useState} from "react";
 import {Box, chakra, Flex} from "@chakra-ui/react";
 import {
-    ACCEPT_ID, type ActionContext, type ActionDraft, CREATE_SUB_DAO_ID, CreateDaoFlow, CUSTOM_ID, ELECTORATE_ID, findAction, innerDraftsOf, innerToField, MEMBERS_ID,
-    METADATA_ID, newDraftKey, NOMINATE_ID, openingDraft, PAY_ID, RULES_ID, type StagedActions, SUB_ADMIN_ID, SUB_EXECUTE_ID, SUB_IDS, subContext, type SubDao, type SubWay, TOKEN_ACTION_IDS,
+    ACCEPT_ID, type ActionContext, type ActionDraft, CREATE_SUB_DAO_ID, CreateDaoFlow, CUSTOM_ID, ELECTORATE_ID, findAction, innerDraftsOf, innerToField, isActionWarning, MEMBERS_ID,
+    METADATA_ID, newDraftKey, NOMINATE_ID, NOMINEE_POWER_WARNING, openingDraft, PAY_ID, RULES_ID, type StagedActions, SUB_ADMIN_ID, SUB_EXECUTE_ID, SUB_IDS, subContext, type SubDao, type SubWay, TOKEN_ACTION_IDS,
     TOKEN_BRAND_KIT_ID, tokenFormTitle, tokenOfFields, useActionEditor, useStagedActions, useSubDaoWizard, WITHDRAW_ID,
 } from "@bze/bze-ui-kit";
 
@@ -54,6 +54,12 @@ const FORMS: Record<string, ((props: FormProps) => React.ReactNode) | undefined>
     [WITHDRAW_ID]: WithdrawForm,
     [ACCEPT_ID]: AcceptForm,
     [SUB_ADMIN_ID]: SubAdminForm,
+};
+
+/** What a form already says: "Change admin" its own notice, "Run actions" a warning at each action of its list. */
+const SAID: Record<string, ((warning: string) => boolean) | undefined> = {
+    [NOMINATE_ID]: (warning) => warning === NOMINEE_POWER_WARNING,
+    [SUB_EXECUTE_ID]: isActionWarning,
 };
 
 const Buttons = ({commitLabel, onCancel, onCommit}: { commitLabel: string; onCancel: () => void; onCommit: () => void }) => (
@@ -184,7 +190,7 @@ export function ActionEditor({staged, words, addLabel, inner = null, onChanged, 
             {body()}
             {type === TOKEN_BRAND_KIT_ID && !onPage && <BrandKitPreview fields={fields} ctx={ctx}/>}
             <RuleChanges changes={ruleChanges}/>
-            <Warnings texts={composed.warnings}/>
+            <Warnings texts={composed.warnings.filter((warning) => !SAID[type]?.(warning))}/>
             {readBack && (
                 <TsNotice tone={readBack.ok ? "success" : "danger"}>
                     <chakra.strong display="block">{readBack.ok ? "Looks right" : "This message could not be read back"}</chakra.strong>

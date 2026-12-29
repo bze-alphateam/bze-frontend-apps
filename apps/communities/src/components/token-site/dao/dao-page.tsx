@@ -11,7 +11,7 @@ import {useSubDaos} from "@/hooks/token-site/useSubDaos";
 import {useTokenDao} from "@/hooks/token-site/useTokenDao";
 import {useLiveStaked} from "@/hooks/token-site/useTokenLiveUpdates";
 import {DAO_SECTION_ID, tokenDaoPath, tokenHolderPath} from "@/lib/token-activity/routes";
-import {DAO_TABS, type DaoTab, lineageTo, parseDaoTab} from "@/lib/token-site/dao";
+import {DAO_TABS, type DaoTab, hasNoVoters, lineageTo, parseDaoTab} from "@/lib/token-site/dao";
 
 import {InnerHero, InnerSite} from "../activity/inner-site";
 import {Shimmer} from "../activity/parts";
@@ -137,6 +137,9 @@ function DaoContent({asset, root, id, tab, proposal, propose, kept, rootLeft, on
     const {directSubDaos} = useDaoReads();
     const {view, isError, reload} = useDaoView(id);
     const {subDaos: found, isError: subDaosFailed, reload: reloadSubDaos} = useSubDaos(view?.dao, directSubDaos);
+    // The token's own DAO can always vote; any other admin is read, but only for a DAO that needs it to act.
+    const parentId = view && view.dao.admin !== root.address ? view.knownDaos.get(view.dao.admin)?.id : undefined;
+    const {view: parentView} = useDaoView(view && hasNoVoters(view.dao) ? parentId : undefined);
     useLiveStaked(asset.denom, useReloadDaos());
 
     const rootPage = {href: tokenDaoPath(asset.denom), label: root.name};
@@ -168,8 +171,8 @@ function DaoContent({asset, root, id, tab, proposal, propose, kept, rootLeft, on
     }
     if (rootLeft) left = {text: `${root.name} is no longer ${asset.ticker}'s DAO.`, back: {href: tokenPagePath(asset.denom), label: asset.name}};
 
-    const parentId = dao.admin === root.address ? undefined : knownDaos.get(dao.admin)?.id;
     const parentName = dao.admin === root.address ? root.name : knownDaos.get(dao.admin)?.name;
+    const parentVotes = dao.admin === root.address || (!!parentView && !hasNoVoters(parentView.dao));
     const model: DaoPageModel = {
         asset,
         view,
@@ -179,7 +182,7 @@ function DaoContent({asset, root, id, tab, proposal, propose, kept, rootLeft, on
             name: parentName ?? truncateAddress(dao.admin),
             // An admin that could not be looked up has its account's page.
             href: parentName ? tokenDaoPath(asset.denom, {dao: parentId}) : tokenHolderPath(asset.denom, dao.admin),
-            proposeHref: parentName ? (propose) => tokenDaoPath(asset.denom, {dao: parentId, propose}) : undefined,
+            proposeHref: parentName && parentVotes ? (propose) => tokenDaoPath(asset.denom, {dao: parentId, propose}) : undefined,
         },
     };
     if (propose !== null) return <NewProposal key={id} model={model} start={propose}/>;

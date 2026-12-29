@@ -673,7 +673,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                             {stake && subDao && (
                                 <Flex direction="column" gap="10px" role="radiogroup" aria-label="Voters">
                                     <WizardChoiceCard testId="voters-later" selected={noVoters} onSelect={() => patch({votersLater: true})} title={`None yet, ${parentName} runs it`} badge="Default" text="Add voters later by proposal."/>
-                                    <WizardChoiceCard testId="voters-now" selected={!noVoters} onSelect={() => { patch({votersLater: false}); loadSources(); }} title="Pick staking rewards now" text="Same picker as in the Factory."/>
+                                    <WizardChoiceCard testId="voters-now" selected={!noVoters} onSelect={() => { patch({votersLater: false}); loadSources(); }} title="Pick staking rewards now" text="Choose the rewards whose stakers vote."/>
                                 </Flex>
                             )}
                             {stake ? (

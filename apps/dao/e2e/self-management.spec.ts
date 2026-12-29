@@ -154,7 +154,7 @@ test.describe("rename and rules", () => {
         await expect(page.getByTestId("rules-quorumPct")).toContainText("Edited · was 40%");
         const change = page.getByTestId("rules-diff").getByTestId("config-change");
         await expect(change).toHaveCount(1);
-        await expect(change).toContainText(/quorum40%45%/i);
+        await expect(change).toContainText(/turnout40%45%/i);
         await commit(page);
         await expect(page.getByTestId("action-preview")).toContainText("1 setting change");
         await expect(page.getByTestId("submit-proposal")).toBeEnabled();

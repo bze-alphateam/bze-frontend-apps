@@ -42,7 +42,7 @@ export function describeStatus(p: Pick<ProposalModel, 'status' | 'votingEnded' |
             }
             return {
                 key: 'voting', label: 'Voting', tone: 'info', live: true,
-                note: p.expediteSettleable ? 'The expedited bars are already met: it can be settled before the voting period ends.' : '',
+                note: p.expediteSettleable ? 'The expedited bars are already met: it can be settled before the voting time ends.' : '',
             };
         case 'EXECUTION_FAILED': {
             const until = formatDateTime(p.retryDeadline, now);

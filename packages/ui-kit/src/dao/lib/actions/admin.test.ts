@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {tryDescribe} from "../propose/describe";
 import {ADMINISTERED_DAO, ctxWith, DAO, DAO_ADDRESS, OTHER, OTHER_DAO_ADDRESS, THIRD} from "../../test/composer-fixtures";
-import {acceptEntry, nominateEntry, withdrawEntry} from "./admin";
+import {acceptEntry, NOMINEE_POWER_WARNING, nominateEntry, withdrawEntry} from "./admin";
 
 const pending = {...DAO, pending_admin: OTHER};
 
@@ -29,7 +29,8 @@ describe("nominate an admin", () => {
 
     it("accepts another DAO's address, and warns what an external admin can do", () => {
         expect(nominateEntry.validate({nominee: OTHER_DAO_ADDRESS}, ctxWith())).toBeUndefined();
-        expect(nominateEntry.warnings?.({nominee: OTHER}, ctxWith()).join(" ")).toMatch(/spending the whole treasury/);
+        expect(nominateEntry.warnings?.({nominee: OTHER}, ctxWith())).toEqual([NOMINEE_POWER_WARNING]);
+        expect(NOMINEE_POWER_WARNING).toMatch(/spending the whole treasury/);
     });
 
     it("warns, but does not refuse, while a nomination is pending (a withdraw can come first)", () => {

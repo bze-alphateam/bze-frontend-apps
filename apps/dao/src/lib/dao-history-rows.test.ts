@@ -38,7 +38,7 @@ describe("describeHistoryRow: changes with their message", () => {
         const d = describeHistoryRow(row("EventDaoConfigUpdated", {fields: ["voting_period", "open_submission"]}, {
             message: {authority: "bze1named", dao_id: "2", config: {voting_period: "86400s", open_submission: true, min_quorum: "0.5"}}, proposal_id: null,
         }), ctx);
-        expect(d.details).toEqual(["Changed: voting period → 1 day, who can propose → Anyone"]);
+        expect(d.details).toEqual(["Changed: voting time → 1 day, who can propose → Anyone"]);
         expect(d.meta).toBe("voting_period, open_submission");
         expect(d.proposalId).toBeNull();
     });
@@ -72,8 +72,8 @@ describe("describeHistoryRow: changes with their message", () => {
     });
 
     it("an old answer (no message) and a block-level row (null) keep the plain words", () => {
-        expect(describeHistoryRow(row("EventDaoConfigUpdated", {fields: ["min_quorum"]}), ctx).details).toEqual(["Changed: quorum"]);
-        expect(describeHistoryRow(row("EventDaoConfigUpdated", {fields: ["min_quorum"]}, {message: null, proposal_id: null}), ctx).details).toEqual(["Changed: quorum"]);
+        expect(describeHistoryRow(row("EventDaoConfigUpdated", {fields: ["min_quorum"]}), ctx).details).toEqual(["Changed: turnout"]);
+        expect(describeHistoryRow(row("EventDaoConfigUpdated", {fields: ["min_quorum"]}, {message: null, proposal_id: null}), ctx).details).toEqual(["Changed: turnout"]);
     });
 });
 
@@ -85,12 +85,12 @@ describe("a change a proposal made", () => {
 
     it("reads the new values from the proposal's messages, for this DAO only", () => {
         const d = describeHistoryRow(row("EventDaoConfigUpdated", {fields: ["min_quorum"]}, {message: {sender: "bze1s", proposal_id: "9"}, proposal_id: 9}), ctx, msgs);
-        expect(d).toMatchObject({details: ["Changed: quorum → 25%"], proposalId: "9"});
+        expect(d).toMatchObject({details: ["Changed: turnout → 25%"], proposalId: "9"});
     });
 
     it("without the proposal's messages (not read yet, or unreadable) keeps the plain words", () => {
         for (const m of [undefined, null]) {
-            expect(describeHistoryRow(row("EventDaoConfigUpdated", {fields: ["min_quorum"]}, {message: {sender: "bze1s"}, proposal_id: 9}), ctx, m).details).toEqual(["Changed: quorum"]);
+            expect(describeHistoryRow(row("EventDaoConfigUpdated", {fields: ["min_quorum"]}, {message: {sender: "bze1s"}, proposal_id: 9}), ctx, m).details).toEqual(["Changed: turnout"]);
         }
     });
 

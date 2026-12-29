@@ -58,7 +58,7 @@ describe("describeDaoEvent", () => {
 
     it("EventDaoConfigUpdated lists the changed fields in words", () => {
         const e = describe1("EventDaoConfigUpdated", {id: "1", fields: ["min_quorum", "voting_period", "some_new_field"]});
-        expect(e).toMatchObject({title: "Rules changed", details: ["Changed: quorum, voting period, some new field"], icon: "rules"});
+        expect(e).toMatchObject({title: "Rules changed", details: ["Changed: turnout, voting time, some new field"], icon: "rules"});
     });
 
     it("EventDaoMetadataUpdated", () => {

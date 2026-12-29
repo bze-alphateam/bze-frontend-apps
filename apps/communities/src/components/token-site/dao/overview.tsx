@@ -82,7 +82,7 @@ function NoVotersCard({parent, view: {dao}}: Pick<DaoPageModel, "parent" | "view
     return (
         <DaoCard title="Proposals">
             <chakra.p m="0" color={ts.muted}>
-                {parent ? `Nobody votes here yet. ${parent.name} acts for it by proposal.` : "Nobody votes here yet."}
+                {parent?.proposeHref ? `Nobody votes here yet. ${parent.name} acts for it by proposal.` : "Nobody votes here yet."}
             </chakra.p>
             {parent?.proposeHref && (
                 <Flex wrap="wrap" gap="12px">

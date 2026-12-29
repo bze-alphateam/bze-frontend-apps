@@ -1,6 +1,6 @@
 import type {ReactNode} from "react";
 import {beforeEach, describe, expect, it, vi} from "vitest";
-import {render, screen, waitFor, within} from "@testing-library/react";
+import {act, render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {WalletState} from "@interchain-kit/core";
 import BigNumber from "bignumber.js";
@@ -384,6 +384,26 @@ describe("the ways to a new proposal", () => {
         expect(await screen.findByRole("link", {name: "Propose for Alpha Grants"})).toHaveAttribute("href", path({propose: "manage-9"}));
         expect(screen.getByRole("link", {name: "Propose its voters"})).toHaveAttribute("href", path({propose: "voters-9"}));
         expect(screen.queryByRole("link", {name: "New proposal"})).not.toBeInTheDocument();
+    });
+
+    it("leads to a SubDAO above that has voters", async () => {
+        renderPage({dao: NESTED.id}, {daos: [ROOT, CREW, {...NESTED, members: []}]});
+        expect(await screen.findByRole("link", {name: "Propose for Alpha Servers"})).toHaveAttribute("href", path({dao: CREW.id, propose: "manage-10"}));
+        expect(screen.getByRole("link", {name: "Propose its voters"})).toHaveAttribute("href", path({dao: CREW.id, propose: "voters-10"}));
+        expect(screen.getByText("Nobody votes here yet. Alpha Dev Crew acts for it by proposal.")).toBeInTheDocument();
+    });
+
+    it("leads nowhere when nobody votes in the DAO above either", async () => {
+        const daos = [ROOT, GRANTS, {...NESTED, admin: GRANTS.address, members: []}];
+        const getDao = vi.fn(async (id: string) => daos.find((dao) => dao.id === id) ?? null);
+        renderPage({dao: NESTED.id}, {daos, chain: {getDao}});
+
+        expect(await screen.findByText("Nobody votes here yet.")).toBeInTheDocument();
+        await waitFor(() => expect(getDao).toHaveBeenCalledWith(GRANTS.id));
+        // Time for that read to reach the page: links that depend on it would be there by then.
+        await act(async () => { await new Promise((done) => setTimeout(done, 50)); });
+        expect(screen.getByText("Nobody votes here yet.")).toBeInTheDocument();
+        expect(screen.queryByRole("link", {name: /^Propose/})).not.toBeInTheDocument();
     });
 });
 

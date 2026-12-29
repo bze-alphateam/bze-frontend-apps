@@ -1,5 +1,6 @@
 import {dateTimeText} from '../../utils/datetime';
 import {truncateAddress} from '../../utils/address';
+import {DAO_RULE_SENTENCE_NAMES} from '../../utils/dao/rule-names';
 import type {ScanDaoEvent} from './dao-types';
 import {sourceName} from './dao-voters';
 
@@ -25,15 +26,10 @@ export interface HistoryContext {
     creator?: string | null;
 }
 
-/** The proto names of a config's fields, as people say them. */
+/** The proto names of a config's fields, as people say them; the voting rules by their names, inside a sentence. */
 const CONFIG_FIELDS: Record<string, string> = {
-    min_quorum: 'quorum',
-    threshold: 'pass threshold',
-    voting_period: 'voting period',
+    ...Object.fromEntries(Object.entries(DAO_RULE_SENTENCE_NAMES).map(([field, name]) => [field, name.toLowerCase()])),
     allow_expedite: 'expedited voting',
-    expedited_period: 'expedited voting period',
-    expedite_quorum: 'expedited quorum',
-    expedite_threshold: 'expedited threshold',
     open_submission: 'who can propose',
     proposal_cost: 'proposal cost',
     proposal_deposit: 'proposal deposit',

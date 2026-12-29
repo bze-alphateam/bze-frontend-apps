@@ -122,7 +122,7 @@ test.describe("a static-list DAO", () => {
         await expect(items.nth(1).getByTestId("history-title")).toHaveText("Proposal #8 passed and its actions ran");
         await expect(items.nth(1).getByTestId("history-proposal").getByRole("link")).toHaveAttribute("href", "/proposal/8");
         await expect(items.nth(2).getByTestId("history-title")).toHaveText("Rules changed");
-        await expect(items.nth(2)).toContainText("Changed: quorum, voting period");
+        await expect(items.nth(2)).toContainText("Changed: turnout, voting time");
         await expect(items.nth(2).getByTestId("history-link").getByRole("link")).toHaveText("Explorer");
         await expect(items.nth(2).getByTestId("history-link").getByRole("link")).toHaveAttribute("href", /\/blocks\/\d+$/);
         // the faint third line keeps only the raw extras, never the event's name
