@@ -1,11 +1,13 @@
 // Server side: the DAO app's `/api/scan/*` route forwards the DAO routes of BZE
-// Scan's API (Scan sends no CORS headers for this app). Only the routes below
-// are forwarded, each with its own list of query parameters (repeatable ones
+// Scan's API (Scan sends no CORS headers for this app). Only ui-kit's
+// `DAO_SCAN_ROUTES` are forwarded, each with its own list of query parameters (repeatable ones
 // stay repeated). Every answer is read fresh, except a finished DAO proposal:
 // its page never changes again once the chain has cleaned it up (a settled one
 // still gains its cleanup, its votes and a retry), so only a cleaned-up one is
 // kept in memory for good and marked immutable for browsers. A block (read for
 // its time) never changes either and is kept the same way.
+
+import {DAO_SCAN_ROUTES, SCAN_BLOCK_ROUTE} from "@bze/bze-ui-kit/server";
 
 export type Fetcher = (url: string, init: {signal: AbortSignal}) => Promise<Response>;
 
@@ -18,34 +20,6 @@ export interface ScanProxyOptions {
     maxEntries?: number;
 }
 
-const PAGE = ["cursor", "limit"];
-
-/** One block by height (1 and up): its answer never changes, so it is kept like a cleaned-up proposal. */
-const BLOCK = /^blocks\/[1-9]\d{0,15}$/;
-
-interface Route {
-    pattern: RegExp;
-    /** Query parameters forwarded (all their values). */
-    params: string[];
-    /** Parameters whose values are limited to a list (anything else is dropped), in Scan's spelling. */
-    allowed?: Record<string, string[]>;
-}
-
-/** The DAO routes of Scan's /api/v1 the app reads, one block (its time), and the activity of an account (a DAO's treasury). */
-const ROUTES: Route[] = [
-    {pattern: /^daos$/, params: ["type", "q", "member", "source", "pending_admin", "admin", "page", ...PAGE]},
-    {pattern: /^daos\/\d+$/, params: []},
-    {pattern: /^daos\/\d+\/history$/, params: ["include", "page", ...PAGE], allowed: {include: ["proposals"]}},
-    {pattern: /^daos\/\d+\/proposals$/, params: ["status", "page", ...PAGE]},
-    {pattern: /^dao-proposals\/\d+$/, params: []},
-    {pattern: /^dao-proposals\/\d+\/votes$/, params: ["option", "page", ...PAGE], allowed: {option: ["yes", "no", "abstain"]}},
-    {pattern: /^dao-votes$/, params: ["voter", ...PAGE]},
-    // a block's time: when a proposal was really settled or cancelled
-    {pattern: BLOCK, params: []},
-    // a DAO's Treasury tab: the money moved in and out of its account
-    {pattern: /^accounts\/bze1[02-9ac-hj-np-z]{38,58}\/activity$/, params: ["category", "denom", "incoming", "page", ...PAGE], allowed: {incoming: ["true"]}},
-];
-
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const NO_STORE = "no-store";
 
@@ -57,7 +31,7 @@ const json = (body: string, status: number, cacheControl: string) =>
 
 /** Whether Scan's answer can be kept forever: a block, or a single DAO proposal that is finished and cleaned up. */
 function isImmutable(path: string, body: unknown): boolean {
-    if (BLOCK.test(path)) return typeof (body as {time?: unknown} | null)?.time === "string";
+    if (SCAN_BLOCK_ROUTE.test(path)) return typeof (body as {time?: unknown} | null)?.time === "string";
     if (!/^dao-proposals\/\d+$/.test(path)) return false;
     const {status, cleaned_height: cleaned} = (body ?? {}) as {status?: unknown; cleaned_height?: unknown};
     return typeof status === "string" && status !== "" && !OPEN_STATUSES.has(status) && typeof cleaned === "number" && cleaned > 0;
@@ -72,7 +46,7 @@ export function createScanProxyHandler(options: ScanProxyOptions) {
 
     const GET = async (req: Request, context: {params: Promise<{path: string[]}>}): Promise<Response> => {
         const path = (await context.params).path.join("/");
-        const route = ROUTES.find((r) => r.pattern.test(path));
+        const route = DAO_SCAN_ROUTES.find((r) => r.pattern.test(path));
         if (!route) return json('{"error":"not found"}', 404, NO_STORE);
 
         const incoming = new URL(req.url).searchParams;

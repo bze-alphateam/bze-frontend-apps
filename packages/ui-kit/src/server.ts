@@ -12,3 +12,5 @@ export { SHARE_IMAGE_PATH, SHARE_IMAGE_VERSION_ENV, shareImageVersion, versioned
 export { assertUsdTokenForBuild, PRODUCTION_BUILD_PHASE, USD_TOKEN_ENV } from './utils/build_guard';
 export { appRobots, isTestnetBuild, robotsFloor, TESTNET_ROBOTS, tightenRobots } from './utils/robots';
 export type { RobotsRules, RobotsValue } from './utils/robots';
+export { DAO_SCAN_ROUTES, SCAN_BLOCK_ROUTE } from './dao/lib/scan-routes';
+export type { DaoScanRoute } from './dao/lib/scan-routes';

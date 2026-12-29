@@ -1,0 +1,201 @@
+'use client';
+
+import React, {Suspense} from "react";
+import {useSearchParams} from "next/navigation";
+import {chakra, Flex} from "@chakra-ui/react";
+import {type Asset, type Dao, DEFAULT_DENOM_BRANDING, parseDaoId, truncateAddress} from "@bze/bze-ui-kit";
+
+import {tokenPagePath, useDenomParam} from "@/hooks/useNavigation";
+import {useDaoReads, useDaoView, useReloadDaos} from "@/hooks/token-site/useDaoReads";
+import {useSubDaos} from "@/hooks/token-site/useSubDaos";
+import {useTokenDao} from "@/hooks/token-site/useTokenDao";
+import {useLiveStaked} from "@/hooks/token-site/useTokenLiveUpdates";
+import {DAO_SECTION_ID, tokenDaoPath, tokenHolderPath} from "@/lib/token-activity/routes";
+import {DAO_TABS, type DaoTab, lineageTo, parseDaoTab} from "@/lib/token-site/dao";
+
+import {InnerHero, InnerSite} from "../activity/inner-site";
+import {Shimmer} from "../activity/parts";
+import {TokenSiteTheme, TsLink, ts} from "../kit";
+import {Muted, Unread} from "./bits";
+import {DaoHero} from "./dao-hero";
+import {Overview} from "./overview";
+import {SubDaosTab} from "./subdaos-tab";
+import {TreasuryTab} from "./treasury-tab";
+import type {DaoPageModel} from "./types";
+
+interface TabsProps {
+    denom: string;
+    /** The SubDAO on the page; undefined for the token's own DAO. */
+    dao: string | undefined;
+    current: DaoTab;
+    counts: Partial<Record<DaoTab, number>>;
+}
+
+/** The page's tabs: links, so each one has its own address. */
+function DaoTabs({denom, dao, current, counts}: TabsProps) {
+    return (
+        <Flex
+            as="nav"
+            aria-label="DAO"
+            gap={{base: "18px", md: "28px"}}
+            mb={{base: "16px", md: "24px"}}
+            borderBottomWidth="1px"
+            borderBottomStyle="solid"
+            borderBottomColor={ts.border}
+            overflowX="auto"
+            overflowY="hidden"
+        >
+            {DAO_TABS.map(({id, label}) => {
+                const selected = id === current;
+                return (
+                    <TsLink
+                        key={id}
+                        href={tokenDaoPath(denom, {dao, tab: id === "overview" ? undefined : id})}
+                        aria-current={selected ? "page" : undefined}
+                        display="inline-flex"
+                        alignItems="center"
+                        gap="6px"
+                        minH="48px"
+                        px={{base: "0", md: "4px"}}
+                        fontSize={{base: "14px", md: "15px"}}
+                        fontWeight={selected ? 700 : 500}
+                        color={selected ? ts.fg : ts.muted}
+                        boxShadow={selected ? `inset 0 -2px 0 ${ts.pri}` : undefined}
+                        textDecoration="none"
+                        whiteSpace="nowrap"
+                    >
+                        {label}
+                        {counts[id] !== undefined && <Muted fontWeight={600}>{counts[id]}</Muted>}
+                    </TsLink>
+                );
+            })}
+        </Flex>
+    );
+}
+
+/** A page without a DAO to show: the way back, a heading and what there is to say. */
+function DaoMessage({back, title, children}: { back: { href: string; label: string }; title: string; children?: React.ReactNode }) {
+    return (
+        <InnerHero
+            back={back}
+            eyebrow="DAO"
+            titleId="dao-title"
+            title={<chakra.h1 id="dao-title" m="0" fontSize={{base: "28px", md: "36px"}} lineHeight="1.1" fontWeight={800} overflowWrap="anywhere">{title}</chakra.h1>}
+        >
+            {children}
+        </InnerHero>
+    );
+}
+
+const PageSkeleton = () => (
+    <Flex direction="column" gap="16px" pt={{base: "16px", md: "32px"}} role="status" aria-label="Loading the DAO">
+        <Shimmer h="18px" w="160px"/>
+        <Shimmer h="44px" w="60%"/>
+        <Shimmer h="48px"/>
+        <Shimmer h="320px" borderRadius="16px"/>
+    </Flex>
+);
+
+interface DaoContentProps {
+    asset: Asset;
+    /** The token's own DAO. */
+    root: Dao;
+    /** The DAO on the page: `root` or one below it. */
+    id: string;
+    tab: DaoTab;
+}
+
+function DaoContent({asset, root, id, tab}: DaoContentProps) {
+    const isRoot = id === root.id;
+    const {directSubDaos} = useDaoReads();
+    const {view, isError, reload} = useDaoView(id);
+    const {subDaos: found, isError: subDaosFailed, reload: reloadSubDaos} = useSubDaos(view?.dao, directSubDaos);
+    useLiveStaked(asset.denom, useReloadDaos());
+
+    const rootPage = {href: tokenDaoPath(asset.denom), label: root.name};
+    const unread = (
+        <DaoMessage back={isRoot ? {href: tokenPagePath(asset.denom), label: asset.name} : rootPage} title={isRoot ? root.name : "SubDAO"}>
+            <Unread what={isRoot ? `${asset.ticker}'s DAO` : "this DAO"} onRetry={reload}/>
+        </DaoMessage>
+    );
+    const notFound = <DaoMessage back={rootPage} title={`This is not one of ${asset.ticker}'s DAOs`}/>;
+
+    // The token's own DAO was found a moment ago: not finding it now is a failed read.
+    if (isError || (isRoot && view === null)) return unread;
+    if (view === null) return notFound;
+    if (!view) return <PageSkeleton/>;
+
+    const {dao, controller, knownDaos} = view;
+    // Only the DAOs below the token's own belong to its site.
+    let above: string[] = [root.address];
+    if (!isRoot) {
+        if (!controller.ok || !controller.value) return unread;
+        const lineage = lineageTo(controller.value.path, root.address);
+        if (!lineage) return notFound;
+        above = lineage;
+    }
+
+    const parentId = dao.admin === root.address ? undefined : knownDaos.get(dao.admin)?.id;
+    const parentName = dao.admin === root.address ? root.name : knownDaos.get(dao.admin)?.name;
+    const model: DaoPageModel = {
+        asset,
+        view,
+        reload,
+        parent: isRoot ? undefined : {
+            name: parentName ?? truncateAddress(dao.admin),
+            // An admin that could not be looked up has its account's page.
+            href: parentName ? tokenDaoPath(asset.denom, {dao: parentId}) : tokenHolderPath(asset.denom, dao.admin),
+        },
+    };
+    // Two DAOs can administer each other: the ones above this one are not listed below it again.
+    const subDaos = found?.filter((sub) => !above.includes(sub.address));
+    const list = {model, subDaos, isError: subDaosFailed, onRetry: () => void reloadSubDaos()};
+
+    return (
+        <>
+            <DaoHero model={model} tab={tab}/>
+            <DaoTabs denom={asset.denom} dao={isRoot ? undefined : id} current={tab} counts={isRoot ? {subdaos: subDaos?.length} : {}}/>
+            {tab === "overview" && <Overview key={id} {...list}/>}
+            {tab === "treasury" && <TreasuryTab model={model}/>}
+            {tab === "subdaos" && <SubDaosTab {...list}/>}
+        </>
+    );
+}
+
+function DaoLoader({asset}: { asset: Asset }) {
+    const params = useSearchParams();
+    const {tokenDao, reload} = useTokenDao(asset.denom);
+    const back = {href: tokenPagePath(asset.denom), label: asset.name};
+
+    if (!tokenDao) return <PageSkeleton/>;
+    if (tokenDao.status === "unknown") {
+        return (
+            <DaoMessage back={back} title={`${asset.ticker}'s DAO`}>
+                <Unread what={`${asset.ticker}'s DAO`} onRetry={() => void reload()}/>
+            </DaoMessage>
+        );
+    }
+    if (tokenDao.status !== "qualifies") return <DaoMessage back={back} title={`${asset.ticker} has no DAO`}/>;
+
+    const asked = params.get("dao");
+    const id = asked ? parseDaoId(asked) : tokenDao.dao.id;
+    if (!id) {
+        return <DaoMessage back={{href: tokenDaoPath(asset.denom), label: tokenDao.dao.name}} title={`This is not one of ${asset.ticker}'s DAOs`}/>;
+    }
+    return <DaoContent key={id} asset={asset} root={tokenDao.dao} id={id} tab={parseDaoTab(params.get("tab"))}/>;
+}
+
+function DaoPageContent() {
+    const denom = useDenomParam() ?? "";
+
+    return <InnerSite denom={denom} current={DAO_SECTION_ID}>{(asset) => <DaoLoader asset={asset}/>}</InnerSite>;
+}
+
+/** `/token/dao?denom=&dao=&tab=`: the token's DAO, or one of the DAOs it runs, inside the token's site. */
+export function DaoPage() {
+    return (
+        <Suspense fallback={<TokenSiteTheme kit={DEFAULT_DENOM_BRANDING}><div/></TokenSiteTheme>}>
+            <DaoPageContent/>
+        </Suspense>
+    );
+}

@@ -1,8 +1,9 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
-import {type ReactNode, useEffect} from "react";
+import {type ReactNode, useEffect, useState} from "react";
 import {render, screen, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
+import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {WalletState} from "@interchain-kit/core";
 import BigNumber from "bignumber.js";
 import type {Asset, DenomBranding} from "@bze/bze-ui-kit";
@@ -19,26 +20,31 @@ let pools: { base: string; quote: string }[] = [];
 const preferredFeeDenom = "ubze";
 const updatePreferredFeeDenom = vi.fn();
 const setPageFeeDenom = vi.fn();
-vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
-    // the page's fee override: set while mounted, cleared on leaving (like the real hook)
-    usePageFeeDenom: (denom?: string) => {
-        useEffect(() => {
-            if (!denom) return;
-            setPageFeeDenom(denom);
-            return () => setPageFeeDenom(undefined);
-        }, [denom]);
-    },
-    useAsset: (denom: string) => useAsset(denom),
-    getDenomBranding: (denom: string) => getDenomBranding(denom),
-    getFactoryDenomAuthority: (denom: string) => getFactoryDenomAuthority(denom),
-    useDenomConfig: (denom: string) => useDenomConfig(denom),
-    useAssetPrice: (denom: string) => useAssetPrice(denom),
-    useBalance: (denom: string) => ({balance: {denom, amount: new BigNumber(0)}}),
-    useFeeTokens: () => ({isLoading: false, nativeDenom: "ubze", isValidFeeDenom: () => true}),
-    useSettings: () => ({feeDenom: preferredFeeDenom, updatePreferredFeeDenom}),
-    useLiquidityPools: () => ({pools, isLoading: true}),
-}));
+vi.mock("@bze/bze-ui-kit", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@bze/bze-ui-kit")>();
+    return {
+        ...actual,
+        // The admins of these tests are plain accounts, not DAOs.
+        defaultTokenDaoServices: {...actual.defaultTokenDaoServices, daoByAddress: async () => null},
+        // the page's fee override: set while mounted, cleared on leaving (like the real hook)
+        usePageFeeDenom: (denom?: string) => {
+            useEffect(() => {
+                if (!denom) return;
+                setPageFeeDenom(denom);
+                return () => setPageFeeDenom(undefined);
+            }, [denom]);
+        },
+        useAsset: (denom: string) => useAsset(denom),
+        getDenomBranding: (denom: string) => getDenomBranding(denom),
+        getFactoryDenomAuthority: (denom: string) => getFactoryDenomAuthority(denom),
+        useDenomConfig: (denom: string) => useDenomConfig(denom),
+        useAssetPrice: (denom: string) => useAssetPrice(denom),
+        useBalance: (denom: string) => ({balance: {denom, amount: new BigNumber(0)}}),
+        useFeeTokens: () => ({isLoading: false, nativeDenom: "ubze", isValidFeeDenom: () => true}),
+        useSettings: () => ({feeDenom: preferredFeeDenom, updatePreferredFeeDenom}),
+        useLiquidityPools: () => ({pools, isLoading: true}),
+    };
+});
 
 vi.mock("@interchain-kit/react", () => ({
     useChain: () => ({status: WalletState.Disconnected, connect: vi.fn()}),
@@ -97,13 +103,17 @@ function makeAsset(denom: string, extra: Partial<Asset> = {}): Asset {
     };
 }
 
+function Providers({children}: { children: ReactNode }) {
+    const [client] = useState(() => new QueryClient({defaultOptions: {queries: {retry: false}}}));
+
+    return <QueryClientProvider client={client}><ChakraProvider value={defaultSystem}>{children}</ChakraProvider></QueryClientProvider>;
+}
+
 function renderPage(denom: string, asset: Asset | null = makeAsset(denom)) {
     useDenomParam.mockReturnValue(denom);
     useAsset.mockReturnValue({asset: asset ?? undefined, isLoading: false});
 
-    return render(<TokenPage/>, {
-        wrapper: ({children}: { children: ReactNode }) => <ChakraProvider value={defaultSystem}>{children}</ChakraProvider>,
-    });
+    return render(<TokenPage/>, {wrapper: Providers});
 }
 
 const site = () => screen.getByTestId("token-site");
@@ -325,7 +335,7 @@ describe("Communities token page", () => {
         getDenomBranding.mockResolvedValue(KIT);
         useDenomParam.mockReturnValue("factory/bze1owner/ureload");
         useAsset.mockReturnValue({asset: makeAsset("factory/bze1owner/ureload"), isLoading: true});
-        render(<ChakraProvider value={defaultSystem}><TokenPage/></ChakraProvider>);
+        render(<TokenPage/>, {wrapper: Providers});
 
         expect(await screen.findByRole("heading", {level: 1, name: "Brand Token"})).toBeInTheDocument();
         expect(screen.queryByTestId("token-site-loading")).not.toBeInTheDocument();
@@ -335,7 +345,7 @@ describe("Communities token page", () => {
     it("shows the loading state while the assets load", () => {
         useDenomParam.mockReturnValue("factory/bze1owner/uslow");
         useAsset.mockReturnValue({asset: undefined, isLoading: true});
-        render(<ChakraProvider value={defaultSystem}><TokenPage/></ChakraProvider>);
+        render(<TokenPage/>, {wrapper: Providers});
 
         expect(screen.getByTestId("token-site-loading")).toBeInTheDocument();
         expect(screen.queryByTestId("not-found-card")).not.toBeInTheDocument();

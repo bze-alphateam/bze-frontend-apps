@@ -3,6 +3,8 @@
 // site reads pass, each with its own query parameters; Scan's own Cache-Control rides along on
 // a 200 (a found transaction and the module list are cached a minute), anything else is no-store.
 
+import {DAO_SCAN_ROUTES, type DaoScanRoute} from "@bze/bze-ui-kit/server";
+
 export type Fetcher = (url: string, init: {signal: AbortSignal}) => Promise<Response>;
 
 export interface ScanProxyOptions {
@@ -15,20 +17,18 @@ export interface ScanProxyOptions {
 const PAGE = ["cursor", "limit"];
 const ADDRESS = "bze1[02-9ac-hj-np-z]{38,58}";
 
-// Path pattern → the query parameters forwarded for it.
-const ROUTES: [RegExp, string[]][] = [
-    [/^token$/, ["denom"]],
-    [/^token\/(transfers|events|holders)$/, ["denom", ...PAGE]],
-    [new RegExp(`^accounts/${ADDRESS}$`), []],
-    [new RegExp(`^accounts/${ADDRESS}/activity$`), ["denom", "category", "page", ...PAGE]],
-    [/^txs\/[0-9A-Fa-f]{64}$/, []],
+const ROUTES: DaoScanRoute[] = [
+    {pattern: /^token$/, params: ["denom"]},
+    {pattern: /^token\/(transfers|events|holders)$/, params: ["denom", ...PAGE]},
+    {pattern: new RegExp(`^accounts/${ADDRESS}$`), params: []},
+    {pattern: /^txs\/[0-9A-Fa-f]{64}$/, params: []},
     // The token's unstakes: the transaction list by message type.
-    [/^txs$/, ["type", "status", ...PAGE]],
-    [/^modules$/, []],
-    // The staking dialogs ask which DAOs vote with a program's stake (`source` repeats; `member` is the
-    // probe for a Scan that has the filter) and which DAO proposals are open.
-    [/^daos$/, ["source", "member", ...PAGE]],
-    [/^dao-proposals$/, ["status", ...PAGE]],
+    {pattern: /^txs$/, params: ["type", "status", ...PAGE]},
+    {pattern: /^modules$/, params: []},
+    // Which DAO proposals are open: the staking dialogs ask.
+    {pattern: /^dao-proposals$/, params: ["status", ...PAGE]},
+    // The token's DAO, the DAOs that vote with a program's stake, and an account's activity (a holder's, a treasury's).
+    ...DAO_SCAN_ROUTES,
 ];
 
 const NO_STORE = "no-store";
@@ -45,14 +45,14 @@ export function createScanProxyHandler(options: ScanProxyOptions) {
 
     const GET = async (req: Request, context: {params: Promise<{path: string[]}>}): Promise<Response> => {
         const path = (await context.params).path.join("/");
-        const allowed = ROUTES.find(([pattern]) => pattern.test(path))?.[1];
-        if (!allowed) return json(errorBody("not_found", "not found"), 404, NO_STORE);
+        const route = ROUTES.find(({pattern}) => pattern.test(path));
+        if (!route) return json(errorBody("not_found", "not found"), 404, NO_STORE);
 
         const incoming = new URL(req.url).searchParams;
         const query = new URLSearchParams();
-        for (const key of allowed) {
+        for (const key of route.params) {
             for (const value of incoming.getAll(key)) {
-                if (value) query.append(key, value);
+                if (value && (!route.allowed?.[key] || route.allowed[key].includes(value))) query.append(key, value);
             }
         }
         const target = `${baseUrl}/api/v1/${path}${query.size ? `?${query}` : ""}`;

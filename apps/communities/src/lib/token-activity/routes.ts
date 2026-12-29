@@ -6,9 +6,13 @@ import {DENOM_PARAM, tokenPagePath} from "@/lib/token-directory";
 export const ACTIVITY_PATH = "/token/activity";
 export const HOLDER_PATH = "/token/holder";
 export const TX_PATH = "/token/tx";
+export const DAO_PATH = "/token/dao";
 
 /** The id of the "Activity · T right now" section on the token page. */
 export const ACTIVITY_SECTION_ID = "activity";
+
+/** The id of the DAO section on the token page, and of the DAO link in the header. */
+export const DAO_SECTION_ID = "dao";
 
 const withQuery = (path: string, query: Record<string, string>): string => `${path}?${new URLSearchParams(query)}`;
 
@@ -21,6 +25,17 @@ export const tokenHolderPath = (denom: string, address: string): string =>
 
 /** One transaction, seen from the token's site. */
 export const tokenTxPath = (denom: string, hash: string): string => withQuery(TX_PATH, {[DENOM_PARAM]: denom, hash});
+
+export interface TokenDaoTarget {
+    /** A SubDAO's id; the token's own DAO when absent. */
+    dao?: string;
+    /** A tab of the page; the first one when absent. */
+    tab?: string;
+}
+
+/** The page of the token's DAO, or of one of the DAOs it runs. */
+export const tokenDaoPath = (denom: string, {dao, tab}: TokenDaoTarget = {}): string =>
+    withQuery(DAO_PATH, {[DENOM_PARAM]: denom, ...(dao ? {dao} : {}), ...(tab ? {tab} : {})});
 
 /** A section of the token page from another page of the token site. */
 export const tokenSectionPath = (denom: string, sectionId: string): string => `${tokenPagePath(denom)}#${sectionId}`;

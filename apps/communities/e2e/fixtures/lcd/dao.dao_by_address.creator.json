@@ -1,0 +1,13 @@
+{
+  "source": "hand-written (the chain's answer for an account that is no DAO)",
+  "recorded": "2026-12-29",
+  "method": "GET",
+  "path": "/bze/dao/dao_by_address/bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l",
+  "query": {},
+  "status": 404,
+  "body": {
+    "code": 5,
+    "message": "dao not found: key not found",
+    "details": []
+  }
+}

@@ -1,0 +1,318 @@
+import type {ReactNode} from "react";
+import {beforeEach, describe, expect, it, vi} from "vitest";
+import {render, screen, waitFor, within} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {WalletState} from "@interchain-kit/core";
+import BigNumber from "bignumber.js";
+import type {Asset, TokenDao} from "@bze/bze-ui-kit";
+import {forbidNetwork} from "@bze/vitest-preset/no-network";
+
+import type {DaoReads} from "@/hooks/token-site/useDaoReads";
+import {activityRow, ALPHA, ALPHA_ASSET, CREW, daoReads, daoWrapper, type DaoWorld, GRANTS, NESTED, proposal, ROOT, STRANGER, WALLET} from "@/test-support/dao";
+
+vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
+    useAssets: () => ({
+        getAsset: (denom: string) => ({denom, decimals: 6, logo: ""}),
+        denomTicker: (denom: string) => (denom === "ubze" ? "BZE" : "ALPHA"),
+    }),
+    useAssetsValue: () => ({denomUsdValue: (denom: string) => new BigNumber(denom === "ubze" ? 15966 : 0)}),
+}));
+
+let wallet: string | undefined;
+vi.mock("@interchain-kit/react", () => ({
+    useChain: () => ({status: wallet ? WalletState.Connected : WalletState.Disconnected, address: wallet ?? "", connect: vi.fn()}),
+}));
+
+let query: Record<string, string> = {};
+vi.mock("next/navigation", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("next/navigation")>()),
+    useSearchParams: () => new URLSearchParams({denom: ALPHA, ...query}),
+}));
+
+// The frame has its own tests.
+vi.mock("../activity/inner-site", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../activity/inner-site")>()),
+    InnerSite: ({children}: { children: (asset: Asset) => ReactNode }) => <>{children(ALPHA_ASSET)}</>,
+}));
+
+let tokenDao: TokenDao | undefined;
+const reloadTokenDao = vi.fn();
+vi.mock("@/hooks/token-site/useTokenDao", () => ({useTokenDao: () => ({tokenDao, isLoading: false, reload: reloadTokenDao})}));
+
+import {DaoPage} from "./dao-page";
+
+forbidNetwork();
+
+const path = (extra: Record<string, string> = {}) => `/token/dao?${new URLSearchParams({denom: ALPHA, ...extra})}`;
+const renderPage = (search: Record<string, string> = {}, world: Partial<DaoWorld> = {}) => {
+    query = search;
+    return render(<DaoPage/>, {wrapper: daoWrapper(daoReads(world))});
+};
+const title = (name: string) => screen.findByRole("heading", {level: 1, name});
+const card = (name: string) => screen.getByRole("region", {name});
+const down = async (): Promise<never> => { throw new Error("down"); };
+
+beforeEach(() => {
+    wallet = undefined;
+    tokenDao = {status: "qualifies", dao: ROOT};
+    reloadTokenDao.mockReset();
+});
+
+describe("the DAO page of a token", () => {
+    it("says who controls the DAO, who votes and where its account is, inside the token's site", async () => {
+        renderPage();
+
+        expect(await title("AlphaTeam Council")).toBeInTheDocument();
+        const hero = card("AlphaTeam Council");
+        expect(hero).toHaveTextContent("AdminNobody");
+        expect(hero).toHaveTextContent("VotersALPHA stakers");
+        expect(within(hero).getByTitle(ROOT.address)).toHaveAttribute("href", `/token/holder?${new URLSearchParams({denom: ALPHA, address: ROOT.address})}`);
+        expect(within(hero).getByRole("button", {name: "Copy the DAO address"})).toBeInTheDocument();
+        expect(within(hero).getByRole("link", {name: "https://alpha.example"})).toHaveAttribute("rel", "noopener noreferrer nofollow");
+    });
+
+    it("has a link per tab, with the SubDAO count", async () => {
+        renderPage();
+        await title("AlphaTeam Council");
+        const tabs = within(screen.getByRole("navigation", {name: "DAO"}));
+
+        await waitFor(() => expect(tabs.getByRole("link", {name: /SubDAOs/})).toHaveTextContent("SubDAOs2"));
+        expect(tabs.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([path(), path({tab: "treasury"}), path({tab: "subdaos"})]);
+        expect(tabs.getByRole("link", {name: "Overview"})).toHaveAttribute("aria-current", "page");
+        expect(tabs.getByRole("link", {name: "Treasury"})).not.toHaveAttribute("aria-current");
+    });
+
+    it("overviews the proposals, the treasury, the voters and the SubDAOs", async () => {
+        renderPage();
+        await title("AlphaTeam Council");
+
+        const open = card("Open proposals");
+        expect(open).toHaveTextContent("Sell some ALPHA");
+        // The proposals have no page of their own here yet.
+        expect(within(open).queryByRole("link")).not.toBeInTheDocument();
+        expect(card("Treasury")).toHaveTextContent("≈ $15,966");
+        expect(card("Treasury")).toHaveTextContent("Tokens without a price are not in the total.");
+        expect(card("Who votes")).toHaveTextContent("Holders pool12,500 ALPHA7 days to unlock");
+
+        const rows = await screen.findAllByTestId("subdao-row");
+        expect(rows.map((row) => row.getAttribute("href"))).toEqual([path({dao: CREW.id}), path({dao: GRANTS.id})]);
+        await waitFor(() => expect(rows[0]).toHaveTextContent("Alpha Dev Crew3 members0 open"));
+        expect(rows[1]).toHaveTextContent("Alpha GrantsNo voters yetRun by proposal");
+    });
+
+    it("opens and closes the rest of the rules", async () => {
+        renderPage();
+        await title("AlphaTeam Council");
+        const rules = card("Rules");
+
+        expect(rules).toHaveTextContent("Turnout33.4%");
+        expect(rules).not.toHaveTextContent("Who can propose");
+        await userEvent.click(within(rules).getByRole("button", {name: "See all rules"}));
+        expect(rules).toHaveTextContent("Who can proposeOnly stakers");
+        await userEvent.click(within(rules).getByRole("button", {name: "Hide"}));
+        expect(rules).not.toHaveTextContent("Who can propose");
+    });
+
+    it("shows the wallet's power, share and vote", async () => {
+        wallet = WALLET;
+        renderPage({}, {power: {[ROOT.id]: "2500000000"}, ballots: {20: "NO"}});
+        await title("AlphaTeam Council");
+        const power = card("Your voting power");
+
+        await waitFor(() => expect(power).toHaveTextContent("On #202,500 · Voted no"));
+        expect(power).toHaveTextContent("Staker2,500 ALPHA");
+        expect(power).toHaveTextContent("Share20%");
+        expect(within(power).getByRole("link", {name: "Stake more"})).toHaveAttribute("href", expect.stringMatching(/^\/token\?.*#stake$/));
+    });
+
+    it("offers a wallet without a stake to stake", async () => {
+        wallet = WALLET;
+        renderPage();
+        await title("AlphaTeam Council");
+
+        const stake = await within(card("Your voting power")).findByRole("link", {name: "Stake ALPHA"});
+        expect(stake).toHaveAttribute("href", expect.stringMatching(/^\/token\?.*#stake$/));
+        expect(card("Your voting power")).toHaveTextContent("No stake0 ALPHA");
+    });
+
+    it("still writes the power in the token when the voting sources can't be read", async () => {
+        wallet = WALLET;
+        renderPage({}, {proposals: {}, power: {[ROOT.id]: "2500000000"}, chain: {getStakeSources: down}});
+        await title("AlphaTeam Council");
+
+        await waitFor(() => expect(card("Your voting power")).toHaveTextContent("Staker2,500 ALPHA"));
+        expect(card("Who votes")).toHaveTextContent("Couldn't load who votes.");
+    });
+
+    it("keeps the page when parts fail, each with its own retry", async () => {
+        renderPage({}, {chain: {getBalances: down, getOpenProposals: down}, reads: {directSubDaos: {daosByAdmin: down}}});
+        await title("AlphaTeam Council");
+
+        expect(card("Treasury")).toHaveTextContent("Couldn't load the treasury.");
+        expect(card("Open proposals")).toHaveTextContent("Couldn't load the open proposals.");
+        await waitFor(() => expect(card("SubDAOs")).toHaveTextContent("Couldn't load the SubDAOs."));
+        expect(card("Rules")).toHaveTextContent("Turnout33.4%");
+    });
+});
+
+describe("the Treasury tab", () => {
+    it("lists what moved, linked to the token site's own transaction page", async () => {
+        renderPage({tab: "treasury"});
+        const row = await screen.findByTestId("treasury-row");
+
+        expect(row).toHaveTextContent("Received from");
+        expect(row).toHaveTextContent("+15,000 ALPHA");
+        expect(row).toHaveAttribute("href", `/token/tx?${new URLSearchParams({denom: ALPHA, hash: "A".repeat(64)})}`);
+        expect(card("Activity")).toHaveTextContent("1 transaction");
+        expect(card("Balance")).toHaveTextContent("≈ $15,966");
+        expect(card("Treasury address")).toHaveTextContent(ROOT.address);
+    });
+
+    it("asks BZE Scan for what the filters say, from the first page", async () => {
+        const activity = vi.fn(async () => ({items: [activityRow()], next_cursor: null, total: 45}));
+        renderPage({tab: "treasury"}, {reads: {activity: {activity}}});
+        await screen.findByTestId("treasury-row");
+
+        await userEvent.click(screen.getByRole("button", {name: "Next"}));
+        await waitFor(() => expect(activity).toHaveBeenLastCalledWith(ROOT.address, {page: 2}, 20, expect.anything()));
+        await screen.findByTestId("treasury-row");
+        await userEvent.click(screen.getByRole("switch", {name: "Money in only"}));
+        await waitFor(() => expect(activity).toHaveBeenLastCalledWith(ROOT.address, {page: 1}, 20, {category: null, denom: null, incoming: true}));
+        await userEvent.selectOptions(screen.getByRole("combobox", {name: "Kind"}), "sent");
+        await waitFor(() => expect(activity).toHaveBeenLastCalledWith(ROOT.address, {page: 1}, 20, {category: "sent", denom: null, incoming: true}));
+    });
+
+    it.each([["numbered pages", 25], ["a BZE Scan without totals", null]])("goes to the next page and back with %s", async (_, total) => {
+        const activity = vi.fn<DaoReads["activity"]["activity"]>(async (_address, at) => {
+            const second = "page" in at ? at.page === 2 : at.cursor === "older";
+            return {
+                items: [activityRow({deltas: [{denom: ALPHA, amount: second ? "2000000" : "1000000"}]})],
+                next_cursor: second ? null : "older",
+                total,
+            };
+        });
+        renderPage({tab: "treasury"}, {reads: {activity: {activity}}});
+
+        expect(await screen.findByText("+1 ALPHA")).toBeInTheDocument();
+        expect(screen.getByRole("button", {name: "Previous"})).toBeDisabled();
+        await userEvent.click(screen.getByRole("button", {name: "Next"}));
+        expect(await screen.findByText("+2 ALPHA")).toBeInTheDocument();
+        expect(screen.getByRole("button", {name: "Next"})).toBeDisabled();
+        await userEvent.click(screen.getByRole("button", {name: "Previous"}));
+        expect(await screen.findByText("+1 ALPHA")).toBeInTheDocument();
+    });
+
+    it("offers a retry when BZE Scan does not answer", async () => {
+        renderPage({tab: "treasury"}, {reads: {activity: {activity: down}}});
+
+        expect(await screen.findByText("Couldn't load the treasury's activity.")).toBeInTheDocument();
+        expect(screen.queryByText("No money has moved in or out yet.")).not.toBeInTheDocument();
+    });
+});
+
+describe("the SubDAOs", () => {
+    it("has a card for each direct SubDAO", async () => {
+        renderPage({tab: "subdaos"});
+        const crew = await screen.findByRole("article", {name: "Alpha Dev Crew"});
+        const grants = screen.getByRole("article", {name: "Alpha Grants"});
+
+        await waitFor(() => expect(crew).toHaveTextContent("Voters3 membersProposals0 openTreasuryEmpty"));
+        expect(grants).toHaveTextContent("VotersNo voters yetProposalsNone");
+        expect(within(crew).getByRole("link", {name: "Open Alpha Dev Crew"})).toHaveAttribute("href", path({dao: CREW.id}));
+        expect(screen.queryByText("Alpha Servers")).not.toBeInTheDocument();
+    });
+
+    it("opens a SubDAO as a page of its own, run by its parent", async () => {
+        wallet = WALLET;
+        renderPage({dao: CREW.id}, {
+            power: {[CREW.id]: "1"},
+            proposals: {[CREW.id]: [proposal({id: "22", title: "Pay for the server", pinned_denominator: "3", yes: "1", no: "0"})]},
+        });
+
+        expect(await title("Alpha Dev Crew")).toBeInTheDocument();
+        expect(card("Alpha Dev Crew")).toHaveTextContent("Run byAlphaTeam CouncilVoters3 members");
+        for (const link of within(card("Alpha Dev Crew")).getAllByRole("link", {name: "AlphaTeam Council"})) expect(link).toHaveAttribute("href", path());
+        expect(card("Open proposals")).toHaveTextContent("1 of 3 voted");
+        await waitFor(() => expect(card("Your voting power")).toHaveTextContent("Member1 voteOn #22Not voted"));
+        expect(within(card("Who votes")).getByText("You")).toBeInTheDocument();
+        expect(await screen.findByTestId("subdao-row")).toHaveAttribute("href", path({dao: NESTED.id}));
+        expect(within(screen.getByRole("navigation", {name: "DAO"})).getByRole("link", {name: "Treasury"})).toHaveAttribute("href", path({dao: CREW.id, tab: "treasury"}));
+    });
+
+    it("leads back one level from a SubDAO's own SubDAO", async () => {
+        renderPage({dao: NESTED.id});
+
+        expect(await title("Alpha Servers")).toBeInTheDocument();
+        for (const link of within(card("Alpha Servers")).getAllByRole("link", {name: "Alpha Dev Crew"})) expect(link).toHaveAttribute("href", path({dao: CREW.id}));
+    });
+
+    it("says who acts for a SubDAO nobody votes in", async () => {
+        renderPage({dao: GRANTS.id});
+
+        expect(await screen.findByText("Nobody votes here yet. AlphaTeam Council acts for it by proposal.")).toBeInTheDocument();
+        expect(card("Alpha Grants")).toHaveTextContent("VotersNone yet");
+        expect(card("Treasury")).toHaveTextContent("Empty");
+        expect(screen.queryByRole("region", {name: "Your voting power"})).not.toBeInTheDocument();
+    });
+
+    it("does not list a DAO again below itself when two run each other", async () => {
+        const root = {...ROOT, admin: CREW.address};
+        tokenDao = {status: "qualifies", dao: root};
+        renderPage({dao: CREW.id}, {daos: [root, CREW, NESTED]});
+
+        await title("Alpha Dev Crew");
+        const rows = await screen.findAllByTestId("subdao-row");
+        expect(rows.map((row) => row.getAttribute("href"))).toEqual([path({dao: NESTED.id})]);
+    });
+
+    it("refuses a DAO outside the token's and shows nothing of it", async () => {
+        renderPage({dao: STRANGER.id});
+
+        expect(await title("This is not one of ALPHA's DAOs")).toBeInTheDocument();
+        expect(screen.queryByText(STRANGER.name)).not.toBeInTheDocument();
+        expect(screen.queryByRole("region", {name: "Who votes"})).not.toBeInTheDocument();
+        expect(screen.queryByRole("navigation", {name: "DAO"})).not.toBeInTheDocument();
+    });
+
+    it.each([["no DAO", "999"], ["no number", "abc"]])("refuses an id that is %s", async (_, id) => {
+        renderPage({dao: id});
+
+        expect(await title("This is not one of ALPHA's DAOs")).toBeInTheDocument();
+    });
+
+    it("never writes a stake it has no token for", async () => {
+        wallet = WALLET;
+        const stakers = {...CREW, type: "DAO_TYPE_STAKE" as const, members: [], electorate: {sr_ids: ["0007"], dr_denom: ""}};
+        renderPage({dao: CREW.id}, {daos: [ROOT, stakers], power: {[CREW.id]: "2500000000"}, chain: {getStakeSources: down}});
+        await title("Alpha Dev Crew");
+
+        await waitFor(() => expect(card("Your voting power")).toHaveTextContent("Couldn't load your voting power."));
+        expect(screen.queryByText(/2,?500/)).not.toBeInTheDocument();
+    });
+
+    it("offers a retry, not a refusal, when it can't tell whose DAO it is", async () => {
+        renderPage({dao: CREW.id}, {chain: {getController: down}});
+
+        expect(await screen.findByText("Couldn't load this DAO.")).toBeInTheDocument();
+    });
+});
+
+describe("a token without a DAO to show", () => {
+    it("says so", async () => {
+        tokenDao = {status: "none", reason: "not-a-dao"};
+        renderPage();
+
+        expect(await title("ALPHA has no DAO")).toBeInTheDocument();
+    });
+
+    it("never says so after a failed read", async () => {
+        tokenDao = {status: "unknown", reason: "admin-unread"};
+        renderPage();
+
+        await userEvent.click(await screen.findByRole("button", {name: "Retry"}));
+        expect(screen.getByText("Couldn't load ALPHA's DAO.")).toBeInTheDocument();
+        expect(screen.queryByText("ALPHA has no DAO")).not.toBeInTheDocument();
+        expect(reloadTokenDao).toHaveBeenCalledTimes(1);
+    });
+});

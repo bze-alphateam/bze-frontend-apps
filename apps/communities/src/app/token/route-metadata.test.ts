@@ -7,6 +7,7 @@ import type {TokenHeadSource} from "@/lib/token-site/metadata";
 vi.mock("@/components/token-site/activity/activity-page", () => ({ActivityPage: () => null}));
 vi.mock("@/components/token-site/activity/tx-page", () => ({TxPage: () => null}));
 vi.mock("@/components/token-site/activity/holder-page", () => ({HolderPage: () => null}));
+vi.mock("@/components/token-site/dao/dao-page", () => ({DaoPage: () => null}));
 
 let enabled = true;
 vi.mock("@/lib/app-gate", () => ({isCommunitiesEnabled: () => enabled}));
@@ -18,6 +19,7 @@ vi.mock("@/lib/token-site/metadata", async (importOriginal) => ({
 }));
 
 import {generateMetadata as activityMetadata} from "./activity/page";
+import {generateMetadata as daoMetadata} from "./dao/page";
 import {generateMetadata as txMetadata} from "./tx/page";
 import {generateMetadata as holderMetadata} from "./holder/page";
 
@@ -31,6 +33,8 @@ const routes: Array<{route: string; generate: GenerateMetadata; extra: Record<st
     {route: "/token/activity", generate: activityMetadata, extra: {}, title: "Activity · CoinTrunk (CTR) | BeeZee Communities", url: `/token/activity?denom=${ENCODED}`},
     {route: "/token/tx", generate: txMetadata, extra: {hash: "ABC123"}, title: "Transaction · CoinTrunk (CTR) | BeeZee Communities", url: `/token/tx?denom=${ENCODED}&hash=ABC123`},
     {route: "/token/holder", generate: holderMetadata, extra: {address: "bze1holder"}, title: "Holder · CoinTrunk (CTR) | BeeZee Communities", url: `/token/holder?denom=${ENCODED}&address=bze1holder`},
+    {route: "/token/dao", generate: daoMetadata, extra: {}, title: "DAO · CoinTrunk (CTR) | BeeZee Communities", url: `/token/dao?denom=${ENCODED}`},
+    {route: "/token/dao (a SubDAO)", generate: daoMetadata, extra: {dao: "8"}, title: "DAO · CoinTrunk (CTR) | BeeZee Communities", url: `/token/dao?denom=${ENCODED}&dao=8`},
 ];
 
 beforeEach(() => {
