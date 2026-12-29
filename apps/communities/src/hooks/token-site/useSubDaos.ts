@@ -1,7 +1,7 @@
 'use client';
 
 import {useCallback} from "react";
-import {useQuery} from "@tanstack/react-query";
+import {useQuery, useQueryClient} from "@tanstack/react-query";
 import {type Dao, defaultDirectSubDaosServices, type DirectSubDaosServices, loadDirectSubDaos} from "@bze/bze-ui-kit";
 
 export const subDaosKey = (address: string) => ["token-site", "sub-daos", address] as const;
@@ -24,6 +24,7 @@ export interface SubDaosState {
  */
 export function useSubDaos(dao: Pick<Dao, "address"> | undefined, services: DirectSubDaosServices = defaultDirectSubDaosServices): SubDaosState {
     const address = dao?.address ?? "";
+    const queryClient = useQueryClient();
     const {data, isLoading, isError, refetch} = useQuery({
         queryKey: subDaosKey(address),
         queryFn: () => loadDirectSubDaos({address}, services),
@@ -32,10 +33,13 @@ export function useSubDaos(dao: Pick<Dao, "address"> | undefined, services: Dire
         retry: RETRIES,
     });
 
-    // A disabled query still runs on refetch.
     const reload = useCallback(async () => {
-        if (address) await refetch();
-    }, [address, refetch]);
+        // A disabled query still runs on refetch.
+        if (!address) return;
+        // refetch alone would join a first read that may be older than the transaction this reload follows.
+        await queryClient.cancelQueries({queryKey: subDaosKey(address), exact: true});
+        await refetch();
+    }, [address, queryClient, refetch]);
 
     return {subDaos: data, isLoading, isError, reload};
 }

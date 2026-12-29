@@ -39,6 +39,23 @@ describe("useSubDaos", () => {
         expect(services.daosByAdmin).not.toHaveBeenCalled();
     });
 
+    it("reload starts a new read while the first is on its way, and the new answer wins", async () => {
+        let answerOld: (page: {items: Dao[]; nextKey: null}) => void = () => {};
+        const daosByAdmin = vi.fn<DirectSubDaosServices["daosByAdmin"]>()
+            .mockReturnValueOnce(new Promise((resolve) => { answerOld = resolve; }))
+            .mockResolvedValue({items: [CHILD], nextKey: null});
+        const services: DirectSubDaosServices = {daosByAdmin};
+        const {result} = renderHook(() => useSubDaos(PARENT, services), {wrapper: wrapper()});
+        await waitFor(() => expect(daosByAdmin).toHaveBeenCalledTimes(1));
+
+        await act(() => result.current.reload());
+        await waitFor(() => expect(result.current.subDaos).toEqual([CHILD]));
+        expect(daosByAdmin).toHaveBeenCalledTimes(2);
+
+        await act(async () => answerOld({items: [], nextKey: null}));
+        expect(result.current.subDaos).toEqual([CHILD]);
+    });
+
     it("a failed read is an error, never an empty list, and reload asks again", async () => {
         const daosByAdmin = vi.fn<DirectSubDaosServices["daosByAdmin"]>().mockRejectedValue(new Error("down"));
         const services: DirectSubDaosServices = {daosByAdmin};
