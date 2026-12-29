@@ -1,11 +1,7 @@
 import {describe, expect, it, vi} from "vitest";
 import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import type {DaoBallot} from "@bze/bze-ui-kit";
-import {ScanUnavailableError} from "@/lib/dao-scan";
-import type {DaoProposalScan} from "@/lib/dao-proposal-scan";
-import type {ProposalChain, ProposalDeps} from "@/lib/proposal-loader";
-import type {ScanVote, ScanVoteList} from "@/lib/proposal-types";
+import {ScanUnavailableError, type DaoBallot, type DaoProposalScan, type ProposalChain, type ProposalDeps, type ScanVote, type ScanVoteList} from "@bze/bze-ui-kit";
 import {VotesPanel} from "./votes-panel";
 
 const vote = (n: number, option = "yes"): ScanVote => ({

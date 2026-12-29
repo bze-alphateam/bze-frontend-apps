@@ -19,8 +19,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     useAssetsValue: () => ({denomUsdValue: () => new BigNumber(0)}),
 }));
 
-import {getExplorerBlockURL, getExplorerTxURL} from "@bze/bze-ui-kit";
-import type {ScanActivity, ScanActivityList, TreasuryScan} from "@/lib/treasury-activity";
+import {getExplorerBlockURL, getExplorerTxURL, type ScanActivity, type ScanActivityList, type TreasuryScan} from "@bze/bze-ui-kit";
 import {TreasuryTab} from "./treasury-tab";
 
 const DAO = "bze1qpnpkg3fxqmnu32v2ddxz6r0we7cfzuju9qjws";

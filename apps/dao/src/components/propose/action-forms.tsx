@@ -4,16 +4,10 @@ import type {ComponentType} from 'react';
 import {Button, Field, Input, Textarea} from '@chakra-ui/react';
 import {chakra, Flex} from '@chakra-ui/react';
 import BigNumber from 'bignumber.js';
-import {byCoinBalance, CoinPicker, isLpDenom, Notice, uAmountToBigNumberAmount, unknownCoinOption, type CoinOption} from '@bze/bze-ui-kit';
-import {ACCEPT_ID, NOMINATE_ID, WITHDRAW_ID} from '@/lib/actions/admin';
-import {CUSTOM_ID, customPlaceholder} from '@/lib/actions/custom';
-import {ELECTORATE_ID} from '@/lib/actions/electorate';
-import {MEMBERS_ID} from '@/lib/actions/members';
-import {METADATA_ID} from '@/lib/actions/metadata';
-import {PAY_ID} from '@/lib/actions/pay';
-import {RULES_ID} from '@/lib/actions/rules';
-import {SUB_ADMIN_ID, SUB_EXECUTE_ID} from '@/lib/actions/sub-dao';
-import type {ActionFields} from '@/lib/actions/types';
+import {
+    byCoinBalance, CoinPicker, isLpDenom, Notice, uAmountToBigNumberAmount, unknownCoinOption, ACCEPT_ID, NOMINATE_ID, WITHDRAW_ID, CUSTOM_ID,
+    customPlaceholder, ELECTORATE_ID, MEMBERS_ID, METADATA_ID, PAY_ID, RULES_ID, SUB_ADMIN_ID, SUB_EXECUTE_ID, type CoinOption, type ActionFields,
+} from '@bze/bze-ui-kit';
 import {
     AcceptForm, ElectorateForm, inputProps, monoProps, textareaProps, MembersForm, MetadataForm, NominateForm, RulesForm, SubAdminForm, SubExecuteForm, WithdrawForm,
     type ActionFormProps,

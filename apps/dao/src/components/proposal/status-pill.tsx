@@ -1,6 +1,4 @@
-import {StatusPill} from '@bze/bze-ui-kit';
-import {describeStatus, statusLabel, statusTone, type StatusView} from '@/lib/proposal-status';
-import type {DaoProposalStatus} from '@bze/bze-ui-kit';
+import {StatusPill, describeStatus, statusLabel, statusTone, type StatusView, type DaoProposalStatus} from '@bze/bze-ui-kit';
 
 /** A proposal's status in its colour; `view` is the full reading with the settle flags (the proposal page). */
 export const ProposalStatusPill = ({view}: {view: StatusView}) => (

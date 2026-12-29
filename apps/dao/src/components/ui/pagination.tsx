@@ -3,7 +3,7 @@
 import {chakra, Flex} from '@chakra-ui/react';
 import type {ReactNode} from 'react';
 import {LuChevronLeft, LuChevronRight} from 'react-icons/lu';
-import {pageItems} from '@/lib/pagination';
+import {pageItems} from '@bze/bze-ui-kit';
 
 const BUTTON = {
     type: 'button' as const,

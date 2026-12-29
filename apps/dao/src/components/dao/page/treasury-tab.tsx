@@ -3,18 +3,12 @@
 import {useEffect} from 'react';
 import {Box, chakra, Flex, NativeSelect} from '@chakra-ui/react';
 import {LuArrowDownLeft, LuArrowLeftRight, LuArrowUpRight} from 'react-icons/lu';
-import {AppLink, getExplorerBlockURL, getExplorerTxURL, Shimmer} from '@bze/bze-ui-kit';
-import {Pagination, PrevNext} from '@/components/ui/pagination';
-import {useNow} from '@/hooks/useNow';
-import {usePagedList} from '@/hooks/usePagedList';
-import {useTreasuryUrl} from '@/hooks/useTreasuryUrl';
-import {historyTime} from '@/lib/dao-history';
-import {formatDateTime} from '@/lib/format';
-import {clampPage, cursorCount, rangeCount} from '@/lib/pagination';
 import {
-    ACTIVITY_CATEGORIES, categoryWord, describeActivity, loadTreasuryPage, TREASURY_PAGE,
-    type ActivityCategory, type TreasuryPage, type TreasuryScan,
-} from '@/lib/treasury-activity';
+    AppLink, getExplorerBlockURL, getExplorerTxURL, Shimmer, useNow, usePagedList, historyTime, formatDateTime, clampPage, cursorCount, rangeCount,
+    ACTIVITY_CATEGORIES, categoryWord, describeActivity, loadTreasuryPage, TREASURY_PAGE, type ActivityCategory, type TreasuryPage, type TreasuryScan,
+} from '@bze/bze-ui-kit';
+import {Pagination, PrevNext} from '@/components/ui/pagination';
+import {useTreasuryUrl} from '@/hooks/useTreasuryUrl';
 import {FilterSwitch} from '../home-filters';
 import {Card} from './bits';
 import {ScanRetry} from './panel';

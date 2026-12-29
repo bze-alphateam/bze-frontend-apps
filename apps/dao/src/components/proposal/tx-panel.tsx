@@ -3,10 +3,7 @@
 import type {ReactNode} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
 import {LuClock, LuInfo, LuTriangleAlert, LuX} from 'react-icons/lu';
-import {AppLink, getExplorerTxURL, type DaoProposalStatus} from '@bze/bze-ui-kit';
-import type {ActionKind, FlowState} from '@/hooks/useActionFlow';
-import {describeExecutionError} from '@/lib/proposal-timeline';
-import {actionsFailed} from '@/lib/tx-result';
+import {AppLink, getExplorerTxURL, describeExecutionError, actionsFailed, type DaoProposalStatus, type ActionKind, type FlowState} from '@bze/bze-ui-kit';
 import {Note} from './ui';
 
 /** What a settle (alone, or with a vote) or a retry did when the actions it ran failed. */

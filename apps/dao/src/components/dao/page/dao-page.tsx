@@ -5,20 +5,14 @@ import NextLink from 'next/link';
 import {useSearchParams} from 'next/navigation';
 import {Box, chakra, Flex} from '@chakra-ui/react';
 import {useChain} from '@interchain-kit/react';
-import {getChainName, HeroGlow, NotFoundCard, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
-import {useAsync} from '@/hooks/useAsync';
-import {useDaoExtras} from '@/hooks/useDaoExtras';
-import {useLiveTreasury} from '@/hooks/useLiveTreasury';
+import {
+    getChainName, HeroGlow, NotFoundCard, PageContainer, PageState, Shimmer, useAsync, useDaoExtras, useLiveTreasury, loadDaoView, proposerStatus,
+    shortcutApplies, type NominationNoticeDeps, type SubDaoDeps, type DaoView, type DaoViewDeps, type ProposalDeps, type TreasuryScan,
+} from '@bze/bze-ui-kit';
 import {liveDaoViewDeps, liveNominationChain, liveProposalDeps, liveRelationDeps, liveSubDaoDeps, liveTreasuryScan} from '@/lib/dao-chain';
 import {actionsFor, DAO_FEATURES} from '@/lib/dao-actions';
-import type {NominationNoticeDeps} from '@/lib/dao-nominations';
-import type {SubDaoDeps} from '@/lib/dao-subdaos';
 import {parseDaoTab} from '@/lib/dao-tabs';
-import {loadDaoView, type DaoView, type DaoViewDeps} from '@/lib/dao-view-loader';
-import type {ProposalDeps} from '@/lib/proposal-loader';
-import type {TreasuryScan} from '@/lib/treasury-activity';
-import {proposerStatus} from '@/lib/propose/eligibility';
-import {shortcutApplies, shortcutHref} from '@/lib/propose/shortcuts';
+import {shortcutHref} from '@/lib/shortcut-links';
 import {Unsupported} from '../unsupported';
 import {ControlBox} from './control-box';
 import {DaoShell} from './dao-shell';

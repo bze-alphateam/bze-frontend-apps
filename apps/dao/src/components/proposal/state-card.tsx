@@ -3,13 +3,7 @@
 import type {ReactNode} from 'react';
 import {Button, chakra, Flex} from '@chakra-ui/react';
 import {LuTrash2} from 'react-icons/lu';
-import {hgVariant, Notice, type DaoCoin} from '@bze/bze-ui-kit';
-import {depositSentence} from '@/lib/proposal-money';
-import type {ProposalModel} from '@/lib/proposal-model';
-import {tallyView} from '@/lib/proposal-tally';
-import {stateCard} from '@/lib/proposal-view';
-import type {TreasuryWarnings} from '@/lib/treasury-check';
-import {plainSuccess} from '@/lib/tx-result';
+import {hgVariant, Notice, depositSentence, tallyView, stateCard, plainSuccess, type DaoCoin, type ProposalModel, type TreasuryWarnings} from '@bze/bze-ui-kit';
 import type {ProposalActions} from './actions-slot';
 import {TxPanel} from './tx-panel';
 import {Note, Small} from './ui';

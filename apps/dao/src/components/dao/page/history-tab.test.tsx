@@ -19,12 +19,10 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     useAssetsValue: () => ({denomUsdValue: () => new BigNumber(0)}),
 }));
 
-import type {DaoPageScan} from "@/lib/dao-page-scan";
-import type {DaoProposalScan} from "@/lib/dao-proposal-scan";
-import type {ScanProposalDetail} from "@/lib/proposal-types";
-import type {ScanDaoEvent, ScanDaoEventList} from "@/lib/dao-types";
-import type {DaoViewDeps} from "@/lib/dao-view-loader";
-import {getExplorerBlockURL, getExplorerTxURL} from "@bze/bze-ui-kit";
+import {
+    getExplorerBlockURL, getExplorerTxURL, type DaoPageScan, type DaoProposalScan, type ScanProposalDetail, type ScanDaoEvent, type ScanDaoEventList,
+    type DaoViewDeps,
+} from "@bze/bze-ui-kit";
 import {HistoryTab} from "./history-tab";
 
 const DAO = "bze1daoaddress";

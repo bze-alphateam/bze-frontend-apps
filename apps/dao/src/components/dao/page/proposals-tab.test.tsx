@@ -19,15 +19,13 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     useAssetsValue: () => ({denomUsdValue: () => new BigNumber(0)}),
 }));
 
-import {ScanUnavailableError} from "@/lib/dao-scan";
+import {
+    ScanUnavailableError, type DaoProposalScan, type ProposalListRequest, type ProposalChain, type ProposalDeps, type ScanProposalPage,
+    type ScanProposalSummary, type DaoViewDeps, type StakeSource,
+} from "@bze/bze-ui-kit";
 import {PROPOSAL} from "@/test/proposal-fixtures";
-import type {DaoProposalScan, ProposalListRequest} from "@/lib/dao-proposal-scan";
-import type {ProposalChain, ProposalDeps} from "@/lib/proposal-loader";
-import type {ScanProposalPage, ScanProposalSummary} from "@/lib/proposal-types";
 import {PARAMS, THIRD, WALLET} from "@/test/composer-fixtures";
 import {pageDao, pageView} from "@/test/dao-page-fixtures";
-import type {DaoViewDeps} from "@/lib/dao-view-loader";
-import type {StakeSource} from "@/lib/dao-voters";
 import {ProposalsTab, type ProposerEligibility} from "./proposals-tab";
 
 const item = (id: number, status: string, over: Partial<ScanProposalSummary> = {}): ScanProposalSummary => ({

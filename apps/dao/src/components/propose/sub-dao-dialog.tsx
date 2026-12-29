@@ -2,9 +2,10 @@
 
 import {useCallback, useMemo, useState} from 'react';
 import {Button, chakra, CloseButton, Dialog, Flex, Portal} from '@chakra-ui/react';
-import {CreateDaoFlow, hgVariant, type CreateDaoDraft, type CreateDaoServices, type DaoCoin} from '@bze/bze-ui-kit';
-import {draftFromField, subDaoFields, type CreateSubDaoFields} from '@/lib/actions/create-sub-dao';
-import type {ActionContext, ActionFields} from '@/lib/actions/types';
+import {
+    CreateDaoFlow, hgVariant, draftFromField, subDaoFields, type CreateDaoDraft, type CreateDaoServices, type DaoCoin, type CreateSubDaoFields,
+    type ActionContext, type ActionFields,
+} from '@bze/bze-ui-kit';
 
 interface Props {
     ctx: ActionContext;

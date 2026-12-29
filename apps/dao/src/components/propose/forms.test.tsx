@@ -3,9 +3,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {ctxWith, DAO_ADDRESS, FIFTH, FOURTH, OTHER, STAKE_DAO, THIRD, WALLET} from "@/test/composer-fixtures";
-import {membersEntry} from "@/lib/actions/members";
-import {rulesEntry} from "@/lib/actions/rules";
-import type {ActionContext, ActionFields} from "@/lib/actions/types";
+import {membersEntry, rulesEntry, type ActionContext, type ActionFields} from "@bze/bze-ui-kit";
 import {ElectorateForm, MembersForm, RulesForm} from "./forms";
 
 // DAO members: WALLET and OTHER

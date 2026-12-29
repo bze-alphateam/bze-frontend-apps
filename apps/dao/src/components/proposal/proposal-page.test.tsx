@@ -3,7 +3,7 @@ import {act, render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
-import type {Dao, DaoProposalMessage} from "@bze/bze-ui-kit";
+import type {Dao, DaoProposalMessage, DaoProposalScan, ProposalChain, ProposalDeps} from "@bze/bze-ui-kit";
 
 const wallet = vi.hoisted(() => ({address: undefined as string | undefined}));
 
@@ -11,6 +11,7 @@ vi.mock("@interchain-kit/react", () => ({useChain: () => ({address: wallet.addre
 vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
     getChainName: () => "beezee",
+    useNow: () => clock.now ?? Date.now(),
     useAssets: () => ({
         getAsset: (denom: string) => (denom === "ubze" ? {denom, decimals: 6} : undefined),
         denomTicker: (denom: string) => (denom === "ubze" ? "BZE" : denom),
@@ -22,10 +23,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
 }));
 vi.mock("@/lib/dao-chain", () => ({liveProposalDeps: {}}));
 const clock = vi.hoisted(() => ({now: null as number | null}));
-vi.mock("@/hooks/useNow", () => ({useNow: () => clock.now ?? Date.now()}));
 
-import type {DaoProposalScan} from "@/lib/dao-proposal-scan";
-import type {ProposalChain, ProposalDeps} from "@/lib/proposal-loader";
 import {PROPOSAL, RESPONSE, SCAN} from "@/test/proposal-fixtures";
 import {ProposalPage} from "./proposal-page";
 

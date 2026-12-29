@@ -3,10 +3,7 @@ import {describe, expect, it, vi} from "vitest";
 import {fireEvent, render, screen, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {ctxWith, OTHER, SUB_DAO, THIRD} from "@/test/composer-fixtures";
-import type {ActionContext, ActionDraft} from "@/lib/actions/types";
-import {composeAction} from "@/lib/actions/compose-action";
-import {findAction} from "@/lib/actions/registry";
-import type {StaleNomination} from "@/lib/propose/relations";
+import {composeAction, findAction, type ActionContext, type ActionDraft, type StaleNomination} from "@bze/bze-ui-kit";
 import {ActionsList} from "./actions-list";
 
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({

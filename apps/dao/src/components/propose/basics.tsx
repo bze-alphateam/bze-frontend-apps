@@ -2,9 +2,7 @@
 
 import {useId, useState} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
-import type {Dao, DaoParams} from '@bze/bze-ui-kit';
-import {InfoTip, textCount} from '@bze/bze-ui-kit';
-import {expeditedLines, expeditedText} from '@/lib/propose/expedite';
+import {InfoTip, textCount, expeditedLines, expeditedText, type Dao, type DaoParams} from '@bze/bze-ui-kit';
 import {PlainText} from '@/components/ui/plain-text';
 import {NeutralNote} from './neutral-note';
 import {Segmented} from './segmented';

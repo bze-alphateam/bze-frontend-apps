@@ -2,13 +2,12 @@
 
 import {useState} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
-import {Notice, Shimmer} from '@bze/bze-ui-kit';
+import {
+    Notice, Shimmer, usePagedList, clampPage, cursorCount, loadVotesPage, optionLabel, VOTES_PAGE, filterCounts, votesCount, type ProposalDeps, type VoteFilter,
+    type VotesPage, type VotesFilter,
+} from '@bze/bze-ui-kit';
 import {AddressLine} from '@/components/dao/page/panel';
 import {Pagination, PrevNext} from '@/components/ui/pagination';
-import {usePagedList} from '@/hooks/usePagedList';
-import {clampPage, cursorCount} from '@/lib/pagination';
-import {loadVotesPage, optionLabel, VOTES_PAGE, type ProposalDeps, type VoteFilter, type VotesPage} from '@/lib/proposal-loader';
-import {filterCounts, votesCount, type VotesFilter} from '@/lib/proposal-votes';
 import {Card, OPTION_TONE, Pill} from './ui';
 
 const COLUMNS = {base: '1fr auto', md: '1fr 90px 140px'};

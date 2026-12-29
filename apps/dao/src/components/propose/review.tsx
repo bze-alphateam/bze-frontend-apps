@@ -1,8 +1,7 @@
 'use client';
 
 import {chakra} from '@chakra-ui/react';
-import {Notice} from '@bze/bze-ui-kit';
-import {sizeLine} from '@/lib/propose/composer-text';
+import {Notice, sizeLine} from '@bze/bze-ui-kit';
 
 /**
  * The size of the actions (composer and admin console), shown only when it matters: nothing while they are

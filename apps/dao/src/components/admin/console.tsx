@@ -4,19 +4,13 @@ import {useEffect, useMemo, useState} from 'react';
 import NextLink from 'next/link';
 import {useRouter} from 'next/navigation';
 import {chakra, Flex} from '@chakra-ui/react';
-import {Notice, PageState, useSDKTx} from '@bze/bze-ui-kit';
-import type {TxLanding} from '@bze/bze-ui-kit';
+import {
+    Notice, PageState, useSDKTx, useAsync, LEDGER_NOTE, browserStorage, createdByTx, createsDao, type TxLanding, type ActionKind, type NominationChain,
+    type DaoView, type Relations, type SubDaoLookup,
+} from '@bze/bze-ui-kit';
 import {useAdminFlow} from '@/hooks/useAdminFlow';
-import {useAsync} from '@/hooks/useAsync';
 import {useLandedToast} from '@/hooks/useLandedToast';
-import type {ActionKind} from '@/hooks/useActionFlow';
 import {consoleRole} from '@/lib/admin/access';
-import {LEDGER_NOTE} from '@/lib/ledger-note';
-import type {NominationChain} from '@/lib/admin/nomination';
-import type {DaoView} from '@/lib/dao-view-loader';
-import {browserStorage} from '@/lib/browser-storage';
-import type {Relations} from '@/lib/propose/relations';
-import {createdByTx, createsDao, type SubDaoLookup} from '@/lib/sub-dao-created';
 import {FlowMessage, TxLink} from '@/components/flow-message';
 import {AcceptPanel, AdminHero, ExecutePanel, HandOverCard, HandOverPanel} from './panels';
 

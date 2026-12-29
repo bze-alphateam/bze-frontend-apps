@@ -3,7 +3,10 @@ import {render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
-import {getExplorerTxURL, type DaoBallot, type DaoParams} from "@bze/bze-ui-kit";
+import {
+    getExplorerTxURL, proposalFingerprint, modelFromChain, type DaoBallot, type DaoParams, type MyVote, type ProposalDeps, type ProposalPageData,
+    type TreasuryWarnings,
+} from "@bze/bze-ui-kit";
 
 const txMock = vi.hoisted(() => vi.fn());
 const toastMock = vi.hoisted(() => ({clickableSuccess: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn(), loading: vi.fn(), dismiss: vi.fn()}));
@@ -24,10 +27,6 @@ import {useProposalActions, type ProposalActionsInput} from "./actions-slot";
 import {ProposalDialogs} from "./dialogs";
 import {StateArea} from "./state-card";
 import {YourVoteCard} from "./your-vote";
-import {proposalFingerprint} from "@/lib/proposal-actions";
-import {modelFromChain} from "@/lib/proposal-model";
-import type {MyVote, ProposalDeps, ProposalPageData} from "@/lib/proposal-loader";
-import type {TreasuryWarnings} from "@/lib/treasury-check";
 import {PROPOSAL, RESPONSE, SCAN} from "@/test/proposal-fixtures";
 
 const ME = "bze1me";

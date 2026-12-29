@@ -2,7 +2,7 @@
 
 import {chakra, Flex, type HTMLChakraProps} from '@chakra-ui/react';
 import {LuSearch} from 'react-icons/lu';
-import type {DaoKind} from '@/lib/dao-types';
+import type {DaoKind} from '@bze/bze-ui-kit';
 import {kindLabel} from '@/lib/home-list';
 
 const KIND_OPTIONS: {value: DaoKind | ''; label: string}[] = [

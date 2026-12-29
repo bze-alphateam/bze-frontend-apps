@@ -2,7 +2,9 @@ import {beforeEach, describe, expect, it, vi} from "vitest";
 import {act, fireEvent, render, screen, within, waitFor} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
-import type {Dao, DaoControllerResponse, DaoParams} from "@bze/bze-ui-kit";
+import {
+    getTxLanding, truncateAddress, pendingKey, type Dao, type DaoControllerResponse, type DaoParams, type NominationChain, type DaoViewDeps, type RelationDeps,
+} from "@bze/bze-ui-kit";
 
 const nav = vi.hoisted(() => ({push: vi.fn(), replace: vi.fn(), address: undefined as string | undefined}));
 const toast = vi.hoisted(() => ({error: vi.fn(), info: vi.fn(), success: vi.fn(), clickableSuccess: vi.fn()}));
@@ -27,11 +29,6 @@ vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveRelationDeps: {}, li
 
 import {DAO_ADDRESS, FOURTH, OTHER, PARAMS, SUB_ADDRESS, WALLET} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
-import type {NominationChain} from "@/lib/admin/nomination";
-import {getTxLanding, truncateAddress} from "@bze/bze-ui-kit";
-import {pendingKey} from "@/lib/propose/pending";
-import type {DaoViewDeps} from "@/lib/dao-view-loader";
-import type {RelationDeps} from "@/lib/propose/relations";
 import {ProposePage} from "./propose-page";
 
 function deps(dao: Dao, params: DaoParams = PARAMS, open: unknown[] = [], chain: Record<string, unknown> = {}): DaoViewDeps {

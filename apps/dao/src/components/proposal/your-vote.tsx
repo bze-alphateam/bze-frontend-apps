@@ -3,16 +3,12 @@
 import type {ReactNode} from 'react';
 import {Button, chakra, Flex, SimpleGrid} from '@chakra-ui/react';
 import {LuCheck} from 'react-icons/lu';
-import {hgVariant, Shimmer} from '@bze/bze-ui-kit';
-import type {AsyncValue} from '@/hooks/useAsync';
-import {notCountedLine, noWeightView, optionLabel, type MyVote} from '@/lib/proposal-loader';
-import type {ProposalModel} from '@/lib/proposal-model';
-import type {VoteChoice} from '@/lib/proposal-actions';
-import {sourceLabel} from '@/lib/proposal-votes';
-import {LEDGER_NOTE} from '@/lib/ledger-note';
+import {
+    hgVariant, Shimmer, notCountedLine, noWeightView, optionLabel, sourceLabel, LEDGER_NOTE, tallyWithYes, type AsyncValue, type MyVote, type ProposalModel,
+    type VoteChoice, type PageTone,
+} from '@bze/bze-ui-kit';
 import type {ProposalActions} from './actions-slot';
 import {Pill, Rows, Small} from './ui';
-import {tallyWithYes, type PageTone} from '@/lib/proposal-view';
 
 interface Props {
     actions: ProposalActions;

@@ -3,8 +3,9 @@ import {fireEvent, render, screen, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
-import {nominateEntry, withdrawEntry} from "@/lib/actions/admin";
-import type {Dao, DaoControllerResponse, TxLanding} from "@bze/bze-ui-kit";
+import {
+    nominateEntry, withdrawEntry, type Dao, type DaoControllerResponse, type TxLanding, type NominationChain, type DaoView, type Relations, type SubDaoLookup,
+} from "@bze/bze-ui-kit";
 
 const txMock = vi.hoisted(() => vi.fn());
 const push = vi.hoisted(() => vi.fn());
@@ -36,10 +37,6 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
 vi.mock("next/navigation", () => ({useRouter: () => ({push})}));
 
 import {DAO, DAO_ADDRESS, OTHER, PARAMS, STAKE_DAO, THIRD, WALLET} from "@/test/composer-fixtures";
-import type {NominationChain} from "@/lib/admin/nomination";
-import type {DaoView} from "@/lib/dao-view-loader";
-import type {Relations} from "@/lib/propose/relations";
-import type {SubDaoLookup} from "@/lib/sub-dao-created";
 import {Console} from "./console";
 
 const full = (over: Partial<Dao> = {}): Dao => ({...DAO, created_at: "1790000000", admin_seq: "1", pending_admin_seq: "0", ...over}) as Dao;

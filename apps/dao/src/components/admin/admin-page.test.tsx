@@ -2,7 +2,7 @@ import {beforeEach, describe, expect, it, vi} from "vitest";
 import {render, screen} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
-import type {Dao} from "@bze/bze-ui-kit";
+import type {Dao, NominationChain, DaoViewDeps, RelationDeps} from "@bze/bze-ui-kit";
 
 const nav = vi.hoisted(() => ({push: vi.fn(), replace: vi.fn(), address: undefined as string | undefined}));
 
@@ -24,9 +24,6 @@ vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveRelationDeps: {}, li
 
 import {PARAMS, THIRD, WALLET} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
-import type {NominationChain} from "@/lib/admin/nomination";
-import type {DaoViewDeps} from "@/lib/dao-view-loader";
-import type {RelationDeps} from "@/lib/propose/relations";
 import {AdminPage} from "./admin-page";
 
 function deps(dao: Dao): DaoViewDeps {

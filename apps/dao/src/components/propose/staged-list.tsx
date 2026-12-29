@@ -5,29 +5,17 @@ import {Button, chakra, CloseButton, Dialog, Flex, Portal} from '@chakra-ui/reac
 import {
     LuArrowUp, LuCode, LuGitBranchPlus, LuNetwork, LuPencil, LuPlus, LuSend, LuSlidersHorizontal, LuTrash2, LuUndo2, LuUserCheck, LuUserPlus, LuUsers, LuVote,
 } from 'react-icons/lu';
-import {hgVariant, Notice, truncateAddress} from '@bze/bze-ui-kit';
-import type {DaoCoin} from '@bze/bze-ui-kit';
-import {composeAction, type ComposedAction} from '@/lib/actions/compose-action';
-import {availableActions, findAction} from '@/lib/actions/registry';
-import {ACCEPT_ID, NOMINATE_ID, WITHDRAW_ID} from '@/lib/actions/admin';
-import {CREATE_SUB_DAO_ID, creationFeeText, treasurySpend} from '@/lib/actions/create-sub-dao';
-import {CUSTOM_ID} from '@/lib/actions/custom';
-import {ELECTORATE_ID} from '@/lib/actions/electorate';
-import {MEMBERS_ID} from '@/lib/actions/members';
-import {METADATA_ID} from '@/lib/actions/metadata';
-import {PAY_ID} from '@/lib/actions/pay';
-import {RULES_ID} from '@/lib/actions/rules';
-import {innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, type SubAdminMode} from '@/lib/actions/sub-dao';
-import type {ActionContext, ActionDraft, ActionEntry, ActionFields} from '@/lib/actions/types';
-import type {MsgAction} from '@/lib/proposal-describe';
-import {cardDetail, isTokenAction, pickerSubtitle, tokenTitle, type CardTextContext, type Segment} from '@/lib/propose/composer-text';
-import {tryDescribe} from '@/lib/propose/describe';
-import {staleNominationText, type StaleNomination} from '@/lib/propose/relations';
+import {
+    hgVariant, Notice, truncateAddress, composeAction, availableActions, findAction, ACCEPT_ID, NOMINATE_ID, WITHDRAW_ID, CREATE_SUB_DAO_ID, creationFeeText,
+    treasurySpend, CUSTOM_ID, ELECTORATE_ID, MEMBERS_ID, METADATA_ID, PAY_ID, RULES_ID, innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, cardDetail, isTokenAction,
+    pickerSubtitle, tokenTitle, tryDescribe, staleNominationText, groupOf, OTHER_DAOS_GROUP, PICKER_GROUPS, pickerTestId, STALE_NOTE, SUB_IDS, SUBDAOS_GROUP,
+    type DaoCoin, type ComposedAction, type SubAdminMode, type ActionContext, type ActionDraft, type ActionEntry, type ActionFields, type MsgAction,
+    type CardTextContext, type Segment, type StaleNomination,
+} from '@bze/bze-ui-kit';
 import {Described} from '@/components/proposal/actions-panel';
 import {TOKEN_ICONS} from '@/components/proposal/what-it-does';
 import {ACTION_FORMS} from './action-forms';
 import type {ActionsListProps} from './actions-list';
-import {groupOf, OTHER_DAOS_GROUP, PICKER_GROUPS, pickerTestId, STALE_NOTE, SUB_IDS, SUBDAOS_GROUP} from './picker-groups';
 import {Segmented} from './segmented';
 import {SubDaoDialog} from './sub-dao-dialog';
 

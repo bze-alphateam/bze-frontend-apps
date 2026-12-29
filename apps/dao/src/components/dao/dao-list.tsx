@@ -2,9 +2,7 @@
 
 import NextLink from 'next/link';
 import {Box, chakra, Flex, Table} from '@chakra-ui/react';
-import {HgCard, Shimmer} from '@bze/bze-ui-kit';
-import type {DaoCard, Reason} from '@/lib/dao-types';
-import {formatDay} from '@/lib/format';
+import {HgCard, Shimmer, formatDay, type DaoCard, type Reason} from '@bze/bze-ui-kit';
 import {governedBy, governedByLine, roleTone} from '@/lib/home-list';
 
 export interface DaoRow {

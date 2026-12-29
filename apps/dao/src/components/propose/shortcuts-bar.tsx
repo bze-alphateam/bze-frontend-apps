@@ -1,10 +1,7 @@
 'use client';
 
 import {Button, chakra, Flex} from '@chakra-ui/react';
-import {hgVariant} from '@bze/bze-ui-kit';
-import type {Dao} from '@bze/bze-ui-kit';
-import type {ProposerStatus} from '@/lib/propose/eligibility';
-import {isLastMember, LAST_MEMBER_TEXT, shortcutApplies, shortcutLabel, type Shortcut} from '@/lib/propose/shortcuts';
+import {hgVariant, isLastMember, LAST_MEMBER_TEXT, shortcutApplies, shortcutLabel, type Dao, type ProposerStatus, type Shortcut} from '@bze/bze-ui-kit';
 import {NeutralNote} from './neutral-note';
 
 interface Props {

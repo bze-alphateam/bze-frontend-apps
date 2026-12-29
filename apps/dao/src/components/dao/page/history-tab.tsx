@@ -5,18 +5,13 @@ import NextLink from 'next/link';
 import {chakra, Flex} from '@chakra-ui/react';
 import type {IconType} from 'react-icons';
 import {LuCircleDot, LuCoins, LuCrown, LuFlag, LuPencil, LuPlus, LuScrollText, LuSlidersHorizontal, LuSparkles, LuUsers, LuX} from 'react-icons/lu';
-import {AppLink, getExplorerBlockURL, getExplorerTxURL, Shimmer} from '@bze/bze-ui-kit';
+import {
+    AppLink, getExplorerBlockURL, getExplorerTxURL, Shimmer, useAsync, useNow, usePagedList, historyTime, HISTORY_PAGE, loadHistoryPage, formatDateTime,
+    clampPage, cursorCount, rangeCount, type DaoProposalScan, type DaoViewDeps, type HistoryPage,
+} from '@bze/bze-ui-kit';
 import {Pagination, PrevNext} from '@/components/ui/pagination';
 import {useHistoryUrl} from '@/hooks/useDaoTabUrl';
-import {useAsync} from '@/hooks/useAsync';
-import {useNow} from '@/hooks/useNow';
-import {usePagedList} from '@/hooks/usePagedList';
-import {historyTime} from '@/lib/dao-history';
 import {describeHistoryRow, historyRowKey, proposalsToRead, type HistoryIcon} from '@/lib/dao-history-rows';
-import type {DaoProposalScan} from '@/lib/dao-proposal-scan';
-import {HISTORY_PAGE, loadHistoryPage, type DaoViewDeps, type HistoryPage} from '@/lib/dao-view-loader';
-import {formatDateTime} from '@/lib/format';
-import {clampPage, cursorCount, rangeCount} from '@/lib/pagination';
 import {Card} from './bits';
 import {ScanRetry} from './panel';
 import {useCoinFormat} from './use-coin-format';

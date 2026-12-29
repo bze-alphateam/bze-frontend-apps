@@ -2,9 +2,7 @@
 
 import type {ReactNode} from 'react';
 import {Box, chakra, Flex, SimpleGrid} from '@chakra-ui/react';
-import {tallyView, type TallyBar} from '@/lib/proposal-tally';
-import type {ProposalModel} from '@/lib/proposal-model';
-import {barLabel, barNeed, membersCount} from '@/lib/proposal-view';
+import {tallyView, barLabel, barNeed, membersCount, type TallyBar, type ProposalModel} from '@bze/bze-ui-kit';
 import {Caption, Card, Note, OPTION_COLOR, Pill, Swatch} from './ui';
 
 interface Props {

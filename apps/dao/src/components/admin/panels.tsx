@@ -5,27 +5,15 @@ import NextLink from 'next/link';
 import {Button, chakra, Flex, Input} from '@chakra-ui/react';
 import {LuCheck, LuKeyRound} from 'react-icons/lu';
 import {
-    truncateAddress,
-    buildAcceptAdminNominationMsg, buildAdminExecuteMsg, buildNominateAdminMsg, buildWithdrawAdminNominationMsg,
-    hgVariant, Notice, Shimmer,
+    truncateAddress, buildAcceptAdminNominationMsg, buildAdminExecuteMsg, buildNominateAdminMsg, buildWithdrawAdminNominationMsg, hgVariant, Notice, Shimmer,
+    useAsync, composeAdminActions, nominateEntry, withdrawEntry, findAction, isNominationStale, waitingForDaoText, describeAll, type Dao, type ActionKind,
+    type ActionDraft, type NominationChain, type DaoView, type Relations,
 } from '@bze/bze-ui-kit';
-import type {Dao} from '@bze/bze-ui-kit';
 import type {EncodeObject} from '@bze/bzejs/types';
-import {useAsync} from '@/hooks/useAsync';
-import type {ActionKind} from '@/hooks/useActionFlow';
-import {composeAdminActions} from '@/lib/actions/sub-dao';
-import {nominateEntry, withdrawEntry} from '@/lib/actions/admin';
-import {findAction} from '@/lib/actions/registry';
-import type {ActionDraft} from '@/lib/actions/types';
-import {isNominationStale, type NominationChain} from '@/lib/admin/nomination';
-import {waitingForDaoText} from '@/lib/dao-nominations';
 import {NomineeField} from '@/components/propose/nominee-field';
 import {handOverBlocked, handOverConfirmed, nominateBlocked, withdrawBlocked} from '@/lib/admin/operations';
 import {handOverLine, heroLine, reviewLine, runLabel, type Segment} from '@/lib/admin/review';
-import type {DaoView} from '@/lib/dao-view-loader';
 import {daoTabHref} from '@/lib/dao-tabs';
-import {describeAll} from '@/lib/propose/describe';
-import type {Relations} from '@/lib/propose/relations';
 import {useCoinFormat} from '@/components/dao/page/use-coin-format';
 import {ActionsList} from '@/components/propose/actions-list';
 import {SizeMeter} from '@/components/propose/review';
