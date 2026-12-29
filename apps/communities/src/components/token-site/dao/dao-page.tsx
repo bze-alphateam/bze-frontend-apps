@@ -7,7 +7,7 @@ import {type Asset, type Dao, DEFAULT_DENOM_BRANDING, parseDaoId, truncateAddres
 
 import {tokenPagePath, useDenomParam} from "@/hooks/useNavigation";
 import {useDaoReads, useDaoView, useProposalCount, useReloadDaos} from "@/hooks/token-site/useDaoReads";
-import {useSubDaos} from "@/hooks/token-site/useSubDaos";
+import {useLineageConsent, useSubDaos} from "@/hooks/token-site/useSubDaos";
 import {useTokenDao} from "@/hooks/token-site/useTokenDao";
 import {useLiveStaked} from "@/hooks/token-site/useTokenLiveUpdates";
 import {DAO_SECTION_ID, tokenDaoPath, tokenHolderPath} from "@/lib/token-activity/routes";
@@ -135,9 +135,17 @@ interface DaoContentProps {
 
 function DaoContent({asset, root, id, tab, proposal, propose, kept, rootLeft, onSend}: DaoContentProps) {
     const isRoot = id === root.id;
-    const {directSubDaos} = useDaoReads();
+    const {directSubDaos, view: {chain}} = useDaoReads();
     const {view, isError, reload} = useDaoView(id);
-    const {subDaos: found, isError: subDaosFailed, reload: reloadSubDaos} = useSubDaos(view?.dao, directSubDaos);
+    // Only the DAOs below the token's own belong to its site, and only while each one was created or accepted by
+    // the one above: anyone can name a DAO as the admin of theirs.
+    const chainRead = !isRoot && view?.controller.ok ? view.controller.value : null;
+    const lineage = chainRead && lineageTo(chainRead.path, root.address);
+    const {consented, isError: consentUnread, reload: checkAgain} = useLineageConsent(
+        lineage ?? undefined,
+        {getDaoByAddress: chain.getDaoByAddress, consent: directSubDaos.consent},
+    );
+    const {subDaos: found, isError: subDaosFailed, reload: reloadSubDaos} = useSubDaos(isRoot || consented ? view?.dao : undefined, directSubDaos);
     // The token's own DAO can always vote; any other admin is read, but only for a DAO that needs it to act.
     const parentId = view && view.dao.admin !== root.address ? view.knownDaos.get(view.dao.admin)?.id : undefined;
     const {view: parentView} = useDaoView(view && hasNoVoters(view.dao) ? parentId : undefined);
@@ -156,19 +164,22 @@ function DaoContent({asset, root, id, tab, proposal, propose, kept, rootLeft, on
     if (view === null) return notFound;
     if (!view) return <PageSkeleton/>;
 
-    const {dao, controller, knownDaos} = view;
-    // Only the DAOs below the token's own belong to its site.
-    let above: string[] = [root.address];
+    const {dao, knownDaos} = view;
+    const above = lineage ?? [root.address];
     let left: DaoPageModel["left"];
     if (!isRoot) {
-        const read = controller.ok ? controller.value : null;
-        if (!read && !kept) return unread;
-        const lineage = read && lineageTo(read.path, root.address);
-        if (read && !lineage) {
+        if (!chainRead && !kept) return unread;
+        if (chainRead && (!lineage || consented === false)) {
             if (!kept) return notFound;
             left = {text: `${dao.name} is no longer one of ${asset.ticker}'s DAOs.`, back: rootPage};
+        } else if (consented === undefined && !kept) {
+            if (!consentUnread) return <PageSkeleton/>;
+            return (
+                <DaoMessage back={rootPage} title="SubDAO">
+                    <Unread verb="check" what={`if this is one of ${asset.ticker}'s DAOs`} onRetry={checkAgain}/>
+                </DaoMessage>
+            );
         }
-        above = lineage ?? above;
     }
     if (rootLeft) left = {text: `${root.name} is no longer ${asset.ticker}'s DAO.`, back: {href: tokenPagePath(asset.denom), label: asset.name}};
 

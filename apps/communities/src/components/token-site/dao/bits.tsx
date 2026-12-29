@@ -177,11 +177,11 @@ export function ByWidth({phone, desktop}: { phone: string; desktop: string }) {
 }
 
 /** Something could not be read: what, and Retry. Never drawn as "nothing there". */
-export function Unread({what, onRetry}: { what: string; onRetry: () => void }) {
+export function Unread({what, verb = "load", onRetry}: { what: string; verb?: "load" | "check"; onRetry: () => void }) {
     return (
         <TsNotice tone="warning">
             <Flex wrap="wrap" align="center" justify="space-between" gap="12px">
-                <span>{`Couldn't load ${what}.`}</span>
+                <span>{`Couldn't ${verb} ${what}.`}</span>
                 <TsButton variant="ghost" onClick={onRetry} borderRadius="12px">
                     <LuRotateCw size={16} aria-hidden="true"/>
                     Retry

@@ -67,12 +67,16 @@ export {ScanRefusedError, createDaoProposalScan} from './lib/dao-proposal-scan';
 export type {ProposalListRequest, VoteListRequest, DaoProposalScan} from './lib/dao-proposal-scan';
 export {secondsOf, SETTLES_EARLY_WHEN, CANT_SETTLE_EARLY, canSettleEarly, describeRules, ruleNameOf} from './lib/dao-rules';
 export type {RuleRow, RulesSection, RulesView} from './lib/dao-rules';
-export {ScanUnavailableError, SOURCES_PER_REQUEST, browserScanGetter, createDaoScanClient} from './lib/dao-scan';
+export {ScanNotFoundError, ScanUnavailableError, SOURCES_PER_REQUEST, browserScanGetter, createDaoScanClient} from './lib/dao-scan';
 export type {Query, ScanGetter, FilterSupport, DaoListRequest, DaoScanClient} from './lib/dao-scan';
 export {MIN_SEARCH, SEARCH_LIMIT, governedText, looksLikeAddress, nomineeDaoLine, createDaoSearch} from './lib/dao-search';
 export type {FoundDao as DaoSearchMatch, DaoSearchAnswer, DaoSearchClient} from './lib/dao-search';
 export {proposalCounter, createdOnLine, descriptionOverflows} from './lib/dao-shell';
 export type {ProposalCounter} from './lib/dao-shell';
+export {createSubDaoConsent, consentedOnly, lineageConsented} from './lib/sub-dao-consent';
+export type {AdministeredDao, SubDaoConsent, SubDaoConsentScan, LineageServices} from './lib/sub-dao-consent';
+export {loadConsentedSubDaos} from './lib/consented-sub-daos';
+export type {ConsentedSubDaosServices} from './lib/consented-sub-daos';
 export {SUBDAO_PREVIEW, loadSubDaos, loadSubDaoCounts, subDaoOpenText} from './lib/dao-subdaos';
 export type {SubDaoDeps, SubDaoRow} from './lib/dao-subdaos';
 export {safeHttpUrl, linkify} from './lib/dao-text';
@@ -234,7 +238,7 @@ export {showLandedToast} from './lib/landed-toast';
 export type {LandedToaster} from './lib/landed-toast';
 export {
     liveDaoScan, liveDaoViewChain, liveDaoViewDeps, liveTreasuryScan, liveProposalChain, liveSubDaoLookup, liveProposalDeps, liveRelationChain,
-    liveSubDaoDeps, liveRelationDeps, liveTokenAdminChain, liveTokenAuthorities, liveNominationChain, liveDaoSearch, liveTokenDaoSetupDeps,
+    liveSubDaoDeps, liveSubDaoConsent, liveConsentedSubDaos, liveRelationDeps, liveTokenAdminChain, liveTokenAuthorities, liveNominationChain, liveDaoSearch, liveTokenDaoSetupDeps,
 } from './lib/dao-chain';
 export {useDaoCoinFormat} from './hooks/useDaoCoinFormat';
 export type {CoinKnowledge} from './hooks/useDaoCoinFormat';

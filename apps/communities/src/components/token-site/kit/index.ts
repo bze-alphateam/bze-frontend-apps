@@ -7,5 +7,5 @@ export {TsCard, TsFeaturedCard, TsInset, TsNotice, TsSection, TsStat, TsTag} fro
 export {TsChip, TsField, TsSegmented, TsTable} from "./controls";
 export {TsDialog, TsDrawer} from "./overlay";
 export {TsTokenSelect, type TsTokenOption} from "./token-select";
-export {ts, tsChangeColor, tsContainer, tsEyebrow, tsLabel, tsMix} from "./tokens";
+export {ts, tsChangeColor, tsContainer, tsEyebrow, tsFullHeight, tsLabel, tsMix} from "./tokens";
 export {darken, GLOW_PRIMARY, GLOW_SECONDARY, tokenSiteGlow, tokenSiteGlowVars, tokenSiteToasterTheme, type TokenSiteGlow} from "./hive-glow";

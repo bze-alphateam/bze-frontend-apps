@@ -2,7 +2,7 @@
 
 import {useCallback} from "react";
 import {useQuery, useQueryClient} from "@tanstack/react-query";
-import {type Dao, defaultDirectSubDaosServices, type DirectSubDaosServices, loadDirectSubDaos} from "@bze/bze-ui-kit";
+import {type ConsentedSubDaosServices, type Dao, type LineageServices, lineageConsented, liveConsentedSubDaos, loadConsentedSubDaos} from "@bze/bze-ui-kit";
 
 /** The start of every DAO's key. */
 export const SUB_DAOS_KEY = ["token-site", "sub-daos"] as const;
@@ -22,15 +22,16 @@ export interface SubDaosState {
 }
 
 /**
- * The direct sub-DAOs of `dao`, whatever their voters (ui-kit's `loadDirectSubDaos`). One level: use it
- * again on a sub-DAO when it is opened. Without a DAO it asks nothing.
+ * The direct sub-DAOs `dao` created or accepted, whatever their voters (ui-kit's `loadConsentedSubDaos`): a DAO
+ * that only names it as its admin is not one. One level: use it again on a sub-DAO when it is opened. Without a
+ * DAO it asks nothing.
  */
-export function useSubDaos(dao: Pick<Dao, "address"> | undefined, services: DirectSubDaosServices = defaultDirectSubDaosServices): SubDaosState {
+export function useSubDaos(dao: Pick<Dao, "address"> | undefined, services: ConsentedSubDaosServices = liveConsentedSubDaos): SubDaosState {
     const address = dao?.address ?? "";
     const queryClient = useQueryClient();
     const {data, isLoading, isError, refetch} = useQuery({
         queryKey: subDaosKey(address),
-        queryFn: () => loadDirectSubDaos({address}, services),
+        queryFn: () => loadConsentedSubDaos({address}, services),
         enabled: Boolean(address),
         staleTime: STALE_TIME,
         retry: RETRIES,
@@ -45,4 +46,28 @@ export function useSubDaos(dao: Pick<Dao, "address"> | undefined, services: Dire
     }, [address, queryClient, refetch]);
 
     return {subDaos: data, isLoading, isError, reload};
+}
+
+export interface LineageState {
+    /** Undefined until it is known. */
+    consented: boolean | undefined;
+    /** It could not be told. */
+    isError: boolean;
+    reload: () => void;
+}
+
+/**
+ * Whether each DAO of `lineage` (the accounts from a DAO up to the token's own) was created or accepted by the one
+ * above it. Without a lineage it asks nothing.
+ */
+export function useLineageConsent(lineage: readonly string[] | undefined, services: LineageServices): LineageState {
+    const {data, isError, refetch} = useQuery({
+        queryKey: [...SUB_DAOS_KEY, "lineage", ...(lineage ?? [])],
+        queryFn: () => lineageConsented(lineage!, services),
+        enabled: Boolean(lineage),
+        staleTime: STALE_TIME,
+        retry: RETRIES,
+    });
+
+    return {consented: data, isError: isError && data === undefined, reload: useCallback(() => void refetch(), [refetch])};
 }

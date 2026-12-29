@@ -13,6 +13,14 @@ export class ScanUnavailableError extends Error {
     }
 }
 
+/** BZE Scan answered that it does not have what was asked for (a 404): not indexed, or not yet. */
+export class ScanNotFoundError extends ScanUnavailableError {
+    constructor(message: string) {
+        super(message);
+        this.name = 'ScanNotFoundError';
+    }
+}
+
 /** Scan allows up to 20 `source` values per request. */
 export const SOURCES_PER_REQUEST = 20;
 

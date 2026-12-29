@@ -17,6 +17,7 @@ import {isTradable} from "@/lib/token-site/swap";
 
 import {TokenSiteTheme, TsLink, ts, tsContainer, tsEyebrow} from "../kit";
 import {SiteFooter} from "../site-footer";
+import {SiteFrame} from "../site-frame";
 import {SiteHeader} from "../site-header";
 import {TokenNotFound} from "../token-not-found";
 import {WalletDrawer} from "../wallet";
@@ -104,7 +105,7 @@ export function InnerSite({denom, current = ACTIVITY_SECTION_ID, children}: { de
         <TokenSiteTheme kit={kit}>
             <TokenFeeModeProvider denom={resolved.denom}>
                 <TokenWalletProvider>
-                    <Box position="relative">
+                    <SiteFrame footer={<SiteFooter asset={resolved}/>}>
                         <Box
                             aria-hidden="true"
                             data-testid="token-site-glow"
@@ -120,8 +121,7 @@ export function InnerSite({denom, current = ACTIVITY_SECTION_ID, children}: { de
                         <chakra.main position="relative" {...tsContainer}>
                             {children(resolved)}
                         </chakra.main>
-                        <SiteFooter asset={resolved}/>
-                    </Box>
+                    </SiteFrame>
                     <WalletDrawer asset={resolved}/>
                 </TokenWalletProvider>
             </TokenFeeModeProvider>

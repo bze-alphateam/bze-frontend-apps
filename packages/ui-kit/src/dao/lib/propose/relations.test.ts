@@ -51,6 +51,22 @@ describe("the sub-DAOs", () => {
         expect(result.subDaos).toBeNull();
     });
 
+    it("with a consent check, keeps only the DAOs this one created or accepted, and reads nothing of the others", async () => {
+        const claims = dao({id: "8", address: THIRD});
+        const getBalances = vi.fn(async () => []);
+        const base = deps({getDaosByAdmin: async () => ({items: [dao(), claims], nextKey: null}), getBalances});
+        const result = await loadRelations({...base, consent: async (d) => d.id === "7"}, me);
+        expect(result.subDaos?.map((s) => s.dao.id)).toEqual(["7"]);
+        expect(getBalances).not.toHaveBeenCalledWith(THIRD);
+        expect((await loadRelations(base, me)).subDaos?.map((s) => s.dao.id)).toEqual(["7", "8"]);
+    });
+
+    it("a consent that cannot be told is unreadable, never every DAO", async () => {
+        const base = deps({getDaosByAdmin: async () => ({items: [dao()], nextKey: null})});
+        const result = await loadRelations({...base, consent: async () => { throw new ScanUnavailableError("down"); }}, me);
+        expect(result.subDaos).toBeNull();
+    });
+
     it("a treasury that cannot be read is null for that sub-DAO only", async () => {
         const getBalances = vi.fn(async (): Promise<{denom: string; amount: string}[]> => { throw new Error("down"); });
         const result = await loadRelations(deps({getDaosByAdmin: async () => ({items: [dao()], nextKey: null}), getBalances}), me);

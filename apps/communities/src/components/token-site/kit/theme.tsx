@@ -10,7 +10,7 @@ import {brandFontStylesheetUrl, resolveBrandFont} from "@/lib/brand-kit";
 import {tokenSiteVars} from "@/lib/token-site/theme";
 
 import {tokenSiteGlowVars, tokenSiteToasterTheme} from "./hive-glow";
-import {ts} from "./tokens";
+import {ts, tsFullHeight} from "./tokens";
 
 interface TokenSiteThemeValue {
     kit: DenomBranding;
@@ -75,11 +75,10 @@ export function TokenSiteTheme({kit, children}: { kit: DenomBranding; children: 
             <Box
                 data-testid="token-site"
                 style={vars as React.CSSProperties}
-                css={tokenSiteModeCss}
+                css={{...tokenSiteModeCss, ...tsFullHeight}}
                 bg={ts.bg}
                 color={ts.fg}
                 fontFamily={ts.font}
-                minH="100vh"
             >
                 {children}
             </Box>

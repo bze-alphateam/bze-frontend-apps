@@ -8,6 +8,7 @@ const NOAD = "factory/bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l/noadmin";
 const COUNCIL = "bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l";
 const CREW = "bze1qpnpkg3fxqmnu32v2ddxz6r0we7cfzuju9qjws";
 const GRANTS = "bze1qp5pkg3fxqmnu32v2ddxz6r0we7cfzuje6lt2s";
+const CLAIMS = "bze1qp3pkg3fxqmnu32v2ddxz6r0we7cfzuj335hss";
 const MEMBERS = ["bze1qqqpkg3fxqmnu32v2ddxz6r0we7cfzuju395lw", "bze1qqq3kg3fxqmnu32v2ddxz6r0we7cfzujuzps7g"];
 const TX = "EDA31BBD24F96E51707CCC623670317FDE5AE23DC5F9EEB46E8B224AB159B3C0";
 
@@ -34,6 +35,9 @@ const council = dao({
 });
 const crew = dao({id: "8", address: CREW, admin: COUNCIL, type: "DAO_TYPE_STATIC_LIST", name: "NOAD Dev Crew", members: MEMBERS});
 const grants = dao({id: "9", address: GRANTS, admin: COUNCIL, type: "DAO_TYPE_STAKE", name: "NOAD Grants", electorate: {sr_ids: [], dr_denom: ""}});
+
+/** Names the council as its admin, which never agreed: one of the members created it. */
+const claims = dao({id: "12", address: CLAIMS, admin: COUNCIL, type: "DAO_TYPE_STATIC_LIST", name: "Official NOAD Fund", members: MEMBERS});
 
 const proposal = () => {
     const now = Math.floor(Date.now() / 1000);
@@ -66,13 +70,14 @@ function answerWithDaos(network: MockNetwork) {
         min_electorate_lock_days: 5, min_expedite_delay: "86400s",
     }});
     const subDaos = [crew, grants];
-    for (const item of [council, ...subDaos] as (typeof council & { id: string; address: string })[]) {
+    const administered = [...subDaos, claims];
+    for (const item of [council, ...administered] as (typeof council & { id: string; address: string })[]) {
         const isCouncil = item.address === COUNCIL;
         lcd(`/bze/dao/dao/${item.id}`, {dao: item});
         lcd(`/bze/dao/dao_by_address/${item.address}`, {dao: item});
         lcd(`/bze/dao/dao_controller/${item.id}`, {controller: COUNCIL, end_reason: "SELF_OWNED", path: isCouncil ? [COUNCIL] : [item.address, COUNCIL]});
         lcd(`/bze/dao/proposals/${item.id}`, {proposals: isCouncil ? [proposal()] : [], pagination: LAST_PAGE}, {statuses: "VOTING", "pagination.limit": "50"});
-        lcd(`/bze/dao/daos_by_admin/${item.address}`, {daos: isCouncil ? [council, ...subDaos] : [], pagination: LAST_PAGE}, {"pagination.limit": "100"});
+        lcd(`/bze/dao/daos_by_admin/${item.address}`, {daos: isCouncil ? [council, ...administered] : [], pagination: LAST_PAGE}, {"pagination.limit": "100"});
         lcd(
             `/cosmos/bank/v1beta1/spendable_balances/${item.address}`,
             {balances: isCouncil ? [{denom: NOAD, amount: "15000000000"}] : [], pagination: LAST_PAGE},
@@ -84,7 +89,7 @@ function answerWithDaos(network: MockNetwork) {
             query: {admin: item.address, limit: "50"},
             status: 200,
             body: {
-                items: isCouncil ? subDaos.map((sub) => ({...sub, type: "static_list", self_governed: false, created_time: null, proposals_open: 0})) : [],
+                items: isCouncil ? administered.map((sub) => ({...sub, type: "static_list", self_governed: false, created_time: null, proposals_open: 0})) : [],
                 next_cursor: null,
                 supported: true,
             },
@@ -96,6 +101,14 @@ function answerWithDaos(network: MockNetwork) {
         scan(`daos/${id}`, {id: Number(id), proposals_open: isCouncil ? 1 : 0, proposals_total: isCouncil ? 5 : 0});
     }
     const firstPage = {page: "1", limit: "20"};
+    // Who created each DAO: the council's proposal #19 the two it runs, a member the third.
+    const createdBy = (id: string, message: unknown) => scan(`daos/${id}/history`, {
+        items: [{height: 90, tx_index: 0, msg_index: 0, seq: 0, type: "EventDaoCreated", attrs: {id, admin: COUNCIL}, tx_hash: TX, time: "2026-10-26T00:00:00Z", message, proposal_id: null}],
+        next_cursor: null, total: 1,
+    }, {...firstPage, include: "proposals"});
+    for (const id of ["8", "9"]) createdBy(id, {sender: MEMBERS[0], proposal_id: "19"});
+    createdBy("12", {creator: MEMBERS[0], admin: COUNCIL, name: "Official NOAD Fund", config: CONFIG});
+    scan("dao-proposals/19", {id: 19, dao_id: 7, status: "executed", msgs: ["NOAD Dev Crew", "NOAD Grants"].map((name) => ({"@type": "/bze.dao.MsgCreateDao", creator: COUNCIL, admin: COUNCIL, name}))});
     const statusCounts = {voting: 1, executed: 3, rejected: 1};
     scan("daos/7/proposals", {items: [scanProposal()], next_cursor: null, total: 1, status_counts: statusCounts}, firstPage);
     scan("daos/7/proposals", {items: [], next_cursor: null, total: 0, status_counts: statusCounts}, {status: "cancelled", ...firstPage});
@@ -265,10 +278,36 @@ test("a SubDAO opens on the same page and leads back to the DAO that runs it", a
     await expect(page.getByRole("heading", {level: 1, name: "NOAD Council"})).toBeVisible();
 });
 
+test("a DAO that only names the token's DAO as its admin is not on the site", async ({page, network}) => {
+    answerWithDaos(network);
+    await page.goto(daoPage({tab: "subdaos"}));
+    await expect(page.getByRole("article")).toHaveCount(2);
+    await expect(page.getByRole("navigation", {name: "DAO"}).getByRole("link", {name: /SubDAOs/})).toContainText("2");
+    await expect(page.getByText("Official NOAD Fund")).toHaveCount(0);
+
+    await page.goto(daoPage({dao: "12"}));
+    await expect(page.getByRole("heading", {level: 1, name: "This is not one of NOAD's DAOs"})).toBeVisible();
+    await expect(page.getByText("Official NOAD Fund")).toHaveCount(0);
+});
+
+test("without BZE Scan no DAO is shown as a SubDAO", async ({page, network}) => {
+    answerWithDaos(network);
+    for (const id of ["8", "9", "12"]) {
+        network.use("scan", {path: `/api/scan/daos/${id}/history`, query: {page: "1", limit: "20", include: "proposals"}, status: 502, body: {error: {code: "upstream_error", message: "BZE Scan unavailable"}}});
+    }
+    await page.goto(daoPage({tab: "subdaos"}));
+    await expect(page.getByText("Couldn't load the SubDAOs.")).toBeVisible({timeout: 15_000});
+    await expect(page.getByRole("article")).toHaveCount(0);
+
+    await page.goto(daoPage({dao: "8"}));
+    await expect(page.getByText("Couldn't check if this is one of NOAD's DAOs.")).toBeVisible({timeout: 15_000});
+    await expect(page.getByRole("button", {name: "Retry"})).toBeVisible();
+});
+
 /** What the composer reads besides the DAO's page. */
 function answerComposer(network: MockNetwork) {
     const lcd = (path: string, body: unknown, query: Record<string, string> = {}) => network.use("lcd", {path, query, status: 200, body});
-    lcd(`/bze/dao/daos_by_admin/${COUNCIL}`, {daos: [council, crew, grants], pagination: LAST_PAGE}, {"pagination.limit": "50"});
+    lcd(`/bze/dao/daos_by_admin/${COUNCIL}`, {daos: [council, crew, grants, claims], pagination: LAST_PAGE}, {"pagination.limit": "50"});
     lcd("/bze/rewards/all_staking_rewards", {list: [], pagination: LAST_PAGE}, ALL_IN_ONE_PAGE);
     for (const address of [COUNCIL, GRANTS]) lcd(`/bze/rewards/staking_reward_participant/${address}`, {list: [], pagination: LAST_PAGE}, ALL_IN_ONE_PAGE);
     network.use("scan", {path: "/api/scan/daos", query: {pending_admin: COUNCIL, limit: "20"}, status: 200, body: {items: [], next_cursor: null, supported: true}});
