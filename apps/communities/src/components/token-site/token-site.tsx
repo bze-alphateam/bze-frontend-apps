@@ -22,6 +22,7 @@ import {Hero} from "./hero";
 import {KeyNumbers} from "./key-numbers";
 import {PhoneActionBar, phoneActionBarSpace} from "./phone-action-bar";
 import {SiteFooter} from "./site-footer";
+import {SiteFrame} from "./site-frame";
 import {StakeSection} from "./stake";
 import {SiteHeader} from "./site-header";
 import {TokenDetails} from "./token-details";
@@ -79,7 +80,7 @@ export function TokenSite({denom}: { denom: string }) {
         <TokenSiteTheme kit={kit}>
             <TokenFeeModeProvider denom={resolved.denom}>
                 <TokenWalletProvider>
-                    <Box position="relative" pb={{base: phoneActionBarSpace(), md: "0"}}>
+                    <SiteFrame footer={<SiteFooter asset={resolved}/>} pb={{base: phoneActionBarSpace(), md: "0"}}>
                         <Box
                             aria-hidden="true"
                             data-testid="token-site-glow"
@@ -108,9 +109,8 @@ export function TokenSite({denom}: { denom: string }) {
                             <ActivitySnippet asset={resolved}/>
                             <TokenDetails asset={resolved}/>
                         </chakra.main>
-                        <SiteFooter asset={resolved}/>
                         <PhoneActionBar asset={resolved} hasStake={hasStake}/>
-                    </Box>
+                    </SiteFrame>
                     <WalletDrawer asset={resolved}/>
                 </TokenWalletProvider>
             </TokenFeeModeProvider>
