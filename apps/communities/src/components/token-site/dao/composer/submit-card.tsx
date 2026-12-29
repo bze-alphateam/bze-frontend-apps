@@ -3,7 +3,7 @@
 import React from "react";
 import {chakra, Flex} from "@chakra-ui/react";
 import {
-    type Dao, type DaoCoin, LEDGER_NOTE, membersCount, type ProposalComposer, type ProposerStatus, treasurySpend,
+    builtMsgs, type Dao, type DaoCoin, LEDGER_NOTE, membersCount, type ProposalComposer, type ProposerStatus, treasurySpend,
 } from "@bze/bze-ui-kit";
 
 import {TsButton, TsLink, TsNotice} from "../../kit";
@@ -94,11 +94,11 @@ function Attempt({denom, composer: {state, checkLanding, allowResubmit}, proposa
 /** The number of an amount whose token is named right after it. */
 const withoutTicker = (amount: string): string => amount.split(" ")[0];
 
-/** What the actions take from the treasury above what it holds, a sentence per token. */
+/** What the actions take from the treasury above what it holds, a sentence per token; said while the rest is still being filled in. */
 function shortfalls({check}: ProposalComposer, formatCoin: SubmitCardProps["formatCoin"]): string[] {
     const treasury = check?.ctx.treasury;
     if (!check || !treasury) return [];
-    return treasurySpend(check.composition.msgs, check.ctx).flatMap((spend) => {
+    return treasurySpend(builtMsgs(check.composition.actions), check.ctx).flatMap((spend) => {
         const held = treasury.find((coin) => coin.denom === spend.denom)?.amount ?? "0";
         return BigInt(spend.amount) > BigInt(held)
             ? [`It holds ${formatCoin({denom: spend.denom, amount: held})}. These actions need ${formatCoin(spend)}.`]
