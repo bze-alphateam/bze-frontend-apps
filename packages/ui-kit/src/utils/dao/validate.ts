@@ -3,6 +3,7 @@ import {fromBech32} from "@interchainjs/encoding";
 import {getChainAddressPrefix} from "../../constants/chain";
 import {DaoConfig, DaoParams, DaoStakeElectorate, DaoType} from "../../types/dao";
 import {durationSeconds} from "./msgs";
+import {DAO_RULE_SENTENCE_NAMES as NAMES} from "./rule-names";
 
 // Client-side mirrors of the x/dao rules (chain v8.3.0), so a form can show the
 // reason before the user signs. The chain stays authoritative. Each check keeps
@@ -56,19 +57,12 @@ const PLAIN_DECIMAL = /^\d+(\.\d{1,18})?$/;
 const ratio = (value: string): BigNumber | undefined =>
     PLAIN_DECIMAL.test(value) ? new BigNumber(value) : undefined;
 
-const LABELS = {
-    min_quorum: 'The quorum',
-    threshold: 'The threshold',
-    expedite_quorum: 'The expedite quorum',
-    expedite_threshold: 'The expedite threshold',
-} as const;
-
 /** A quorum in (0, 1], a threshold in (0, 1): a threshold must be exceeded, so 1 could never pass. */
-const checkRatio = (field: keyof typeof LABELS, value: string, isThreshold: boolean): string | undefined => {
+const checkRatio = (field: 'min_quorum' | 'threshold' | 'expedite_quorum' | 'expedite_threshold', value: string, isThreshold: boolean): string | undefined => {
     const v = ratio(value);
     const range = isThreshold ? 'above 0% and below 100%' : 'above 0% and at most 100%';
     if (!v || !v.isGreaterThan(0) || (isThreshold ? v.isGreaterThanOrEqualTo(1) : v.isGreaterThan(1))) {
-        return `${LABELS[field]} must be ${range}.`;
+        return `${NAMES[field]} must be ${range}.`;
     }
     return undefined;
 }
@@ -101,10 +95,10 @@ export const validateDaoConfig = (config: DaoConfig, params: Pick<DaoParams, 'mi
     if (ratioError) return ratioError;
 
     if (new BigNumber(config.expedite_quorum).isLessThan(config.min_quorum)) {
-        return 'The expedite quorum cannot be lower than the quorum.';
+        return `${NAMES.expedite_quorum} cannot be lower than the regular turnout.`;
     }
     if (new BigNumber(config.expedite_threshold).isLessThan(config.threshold)) {
-        return 'The expedite threshold cannot be lower than the threshold.';
+        return `${NAMES.expedite_threshold} cannot be lower than the regular yes.`;
     }
 
     let voting: number, expedited: number, min: number, max: number;
@@ -114,14 +108,14 @@ export const validateDaoConfig = (config: DaoConfig, params: Pick<DaoParams, 'mi
         min = durationSeconds(params.min_voting_period);
         max = durationSeconds(params.max_voting_period);
     } catch {
-        return 'Enter valid voting periods.';
+        return 'Enter valid voting times.';
     }
     if (expedited > voting) {
-        return 'The expedited period cannot be longer than the voting period.';
+        return `${NAMES.expedited_period} cannot be longer than the voting time.`;
     }
-    for (const [label, value] of [['voting period', voting], ['expedited period', expedited]] as const) {
+    for (const [label, value] of [[NAMES.voting_period, voting], [NAMES.expedited_period, expedited]] as const) {
         if (value < min || value > max) {
-            return `The ${label} must be between ${formatPeriod(min)} and ${formatPeriod(max)}.`;
+            return `${label} must be between ${formatPeriod(min)} and ${formatPeriod(max)}.`;
         }
     }
 

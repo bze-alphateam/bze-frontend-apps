@@ -11,6 +11,9 @@ export const isSelfOwned = (dao: Pick<ActionContext['dao'], 'admin' | 'address'>
 
 const EXTERNAL_ADMIN_POWER = 'An external admin can run any message as the DAO, including spending the whole treasury, and the DAO\'s voters can no longer overrule it.';
 
+/** What a nomination of a self-owned DAO always warns of: what the new admin will be able to do. */
+export const NOMINEE_POWER_WARNING = `The DAO stays self-owned until the nominee accepts. ${EXTERNAL_ADMIN_POWER}`;
+
 export interface NomineeRules {
     /** The DAO's account: it cannot be its own nominee (it is handed to its voters with an empty nominee). */
     daoAddress: string;
@@ -49,7 +52,7 @@ export const nominateEntry: ActionEntry = {
         ? nomineeCheck((fields.nominee ?? '').trim(), ctx.dao)
         : 'Only a DAO that owns itself nominates its admin this way. This DAO has an admin: the admin hands it over.'),
     warnings(fields, ctx) {
-        const warnings = [`The DAO stays self-owned until the nominee accepts. ${EXTERNAL_ADMIN_POWER}`];
+        const warnings = [NOMINEE_POWER_WARNING];
         if (ctx.dao.pending_admin !== '') {
             warnings.push(`A nomination is already pending: the chain accepts one at a time. Put a "${withdrawEntry.label}" action before this one, or this one fails.`);
         }

@@ -144,9 +144,9 @@ test.describe("rename and rules", () => {
         const tops = await Promise.all([0, 1, 2].map(async (i) => (await cards.nth(i).boundingBox())?.y));
         expect(new Set(tops).size).toBe(1);
         await page.getByRole("button", {name: "About Turnout", exact: true}).first().click();
-        await expect(page.getByTestId("rules-form").getByRole("status")).toHaveText("Quorum: the share of all members that must vote.");
+        await expect(page.getByTestId("rules-form").getByRole("status")).toHaveText("The share of all members that must vote.");
         await page.getByTestId("rules-quorumPct-input").fill("0");
-        await expect(page.getByTestId("action-error")).toContainText("quorum must be above 0%");
+        await expect(page.getByTestId("action-error")).toContainText("Turnout must be above 0%");
         await expect(page.getByTestId("rules-quorumPct").getByTestId("rules-field-error")).toHaveText("Above 0% and at most 100%.");
 
         await page.getByTestId("rules-quorumPct-input").fill("45");
@@ -154,7 +154,7 @@ test.describe("rename and rules", () => {
         await expect(page.getByTestId("rules-quorumPct")).toContainText("Edited · was 40%");
         const change = page.getByTestId("rules-diff").getByTestId("config-change");
         await expect(change).toHaveCount(1);
-        await expect(change).toContainText(/quorum40%45%/i);
+        await expect(change).toContainText(/turnout40%45%/i);
         await commit(page);
         await expect(page.getByTestId("action-preview")).toContainText("1 setting change");
         await expect(page.getByTestId("submit-proposal")).toBeEnabled();

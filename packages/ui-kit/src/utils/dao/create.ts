@@ -27,6 +27,7 @@ import {
     summarizeDaoElectorate,
     validateDaoSources,
 } from "./create-sources";
+import {DAO_RULE_NAMES, DAO_RULE_SENTENCE_NAMES} from "./rule-names";
 import {
     canonicalAddress,
     validateDaoConfig,
@@ -180,13 +181,7 @@ export const DAO_RULE_PRESETS: {id: Exclude<DaoRulePresetId, 'custom'>; name: st
     },
 ];
 
-/** The names of the voting rules, the same everywhere: the rules form, the DAO page and the tally. */
-export const DAO_RULE_NAMES = {
-    turnout: 'Turnout',
-    yes: 'Yes',
-    votingTime: 'Voting time',
-    expeditedVotingTime: 'Expedited voting time',
-} as const;
+export {DAO_RULE_NAMES};
 
 /** A token's total supply in display units ("20000000"), undefined while it is unknown. */
 export type DaoSupplyOf = (denom: string) => string | undefined;
@@ -438,20 +433,20 @@ export const rulesToConfig = (
     const expeditedDays = followVoting ? rules.votingDays : rules.expeditedDays;
     const expeditedUnit = followVoting ? rules.votingUnit : rules.expeditedUnit;
     const fields = [
-        percent('The quorum', rules.quorumPct),
-        percent('The threshold', rules.thresholdPct),
-        percent('The expedite quorum', expediteQuorumPct),
-        percent('The expedite threshold', expediteThresholdPct),
+        percent(DAO_RULE_SENTENCE_NAMES.min_quorum, rules.quorumPct),
+        percent(DAO_RULE_SENTENCE_NAMES.threshold, rules.thresholdPct),
+        percent(DAO_RULE_SENTENCE_NAMES.expedite_quorum, expediteQuorumPct),
+        percent(DAO_RULE_SENTENCE_NAMES.expedite_threshold, expediteThresholdPct),
     ];
     for (const f of fields) if (f instanceof Error) return {error: f.message};
     const [min_quorum, threshold, expedite_quorum, expedite_threshold] = fields as string[];
 
     const votingSeconds = durationFieldSeconds(rules.votingDays, rules.votingUnit);
-    if (votingSeconds === undefined) return {error: `The voting period must be a number of ${rules.votingUnit ?? 'days'}.`};
+    if (votingSeconds === undefined) return {error: `${DAO_RULE_SENTENCE_NAMES.voting_period} must be a number of ${rules.votingUnit ?? 'days'}.`};
     const expeditedSeconds = durationFieldSeconds(expeditedDays, expeditedUnit);
-    if (expeditedSeconds === undefined) return {error: `The expedited period must be a number of ${expeditedUnit ?? 'days'}.`};
+    if (expeditedSeconds === undefined) return {error: `${DAO_RULE_SENTENCE_NAMES.expedited_period} must be a number of ${expeditedUnit ?? 'days'}.`};
     const delay = expediteDelayShortfall(expeditedSeconds, rules, ctx);
-    if (delay) return {error: `The expedited period must be at least ${delay}: ${expediteDelayReason(delay)}`};
+    if (delay) return {error: `${DAO_RULE_SENTENCE_NAMES.expedited_period} must be at least ${delay}: ${expediteDelayReason(delay)}`};
 
     const coin = (label: string, amount: string, denom: string): DaoCoin | null | Error => {
         const d = denom || ctx.nativeDenom;
@@ -1105,7 +1100,7 @@ export const rulesFieldErrors = (
             if (noFit && (delay || expedited > voting!)) {
                 errors.expeditedDays = `No expedited voting time fits: it must be at most the voting time (${durationText(voting!)}) and at least ${noFit}, because ${expediteDelayReason(noFit)} Make the voting time at least ${noFit}, or turn expedited proposals off.`;
             }
-            else if (voting !== undefined && expedited > voting) errors.expeditedDays = `At most the voting duration (${durationText(voting)}).`;
+            else if (voting !== undefined && expedited > voting) errors.expeditedDays = `At most the voting time (${durationText(voting)}).`;
             else if (min !== undefined && expedited < min) errors.expeditedDays = `At least ${durationText(min)}.`;
             else if (delay) errors.expeditedDays = `At least ${delay}: ${expediteDelayReason(delay)}`;
         }

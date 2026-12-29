@@ -84,17 +84,17 @@ describe('validateDaoConfig', () => {
     })
 
     it('min_quorum is in (0, 1]', () => {
-        expect(config({ min_quorum: '0' })).toMatch(/quorum must be/)
+        expect(config({ min_quorum: '0' })).toMatch(/^Turnout must be/)
         expect(config({ min_quorum: '0.000000000000000001' })).toBeUndefined()
         expect(config({ min_quorum: '1', expedite_quorum: '1' })).toBeUndefined()
-        expect(config({ min_quorum: '1.000000000000000001', expedite_quorum: '1' })).toMatch(/quorum must be/)
+        expect(config({ min_quorum: '1.000000000000000001', expedite_quorum: '1' })).toMatch(/^Turnout must be/)
     })
 
     it('expedite_quorum is in (0, 1]', () => {
-        expect(config({ min_quorum: '0.000000000000000001', expedite_quorum: '0' })).toMatch(/expedite quorum must be/)
+        expect(config({ min_quorum: '0.000000000000000001', expedite_quorum: '0' })).toMatch(/^Expedited turnout must be/)
         expect(config({ min_quorum: '0.000000000000000001', expedite_quorum: '0.000000000000000001' })).toBeUndefined()
         expect(config({ expedite_quorum: '1' })).toBeUndefined()
-        expect(config({ expedite_quorum: '1.000000000000000001' })).toMatch(/expedite quorum must be/)
+        expect(config({ expedite_quorum: '1.000000000000000001' })).toMatch(/^Expedited turnout must be/)
     })
 
     it('threshold is in (0, 1): a threshold of 1 could never be exceeded', () => {
@@ -118,9 +118,9 @@ describe('validateDaoConfig', () => {
 
     it('expedite values are at least the regular ones (equal is fine)', () => {
         expect(config({ expedite_quorum: '0.4' })).toBeUndefined()
-        expect(config({ expedite_quorum: '0.399999999999999999' })).toMatch(/expedite quorum/)
+        expect(config({ expedite_quorum: '0.399999999999999999' })).toBe('Expedited turnout cannot be lower than the regular turnout.')
         expect(config({ expedite_threshold: '0.5' })).toBeUndefined()
-        expect(config({ expedite_threshold: '0.499999999999999999' })).toMatch(/expedite threshold/)
+        expect(config({ expedite_threshold: '0.499999999999999999' })).toBe('Expedited yes cannot be lower than the regular yes.')
     })
 
     it('checks the expedite fields even when expedite is off', () => {
@@ -132,12 +132,12 @@ describe('validateDaoConfig', () => {
         expect(config({ voting_period: '3599s', expedited_period: '3599s' })).toMatch(/between 1 hour and 90 days/)
         expect(config({ voting_period: '7776000s' })).toBeUndefined()
         expect(config({ voting_period: '7776001s' })).toBeDefined()
-        expect(config({ expedited_period: '3599s' })).toMatch(/expedited period/)
+        expect(config({ expedited_period: '3599s' })).toMatch(/^Expedited voting time must be between/)
     })
 
     it('the expedited period is at most the voting period', () => {
         expect(config({ voting_period: '86400s', expedited_period: '86400s' })).toBeUndefined()
-        expect(config({ voting_period: '86400s', expedited_period: '86401s' })).toMatch(/longer than the voting period/)
+        expect(config({ voting_period: '86400s', expedited_period: '86401s' })).toBe('Expedited voting time cannot be longer than the voting time.')
     })
 
     it('proposal cost and deposit are optional coins with an amount ≥ 0', () => {

@@ -343,6 +343,18 @@ describe('the SubDAO mode', () => {
         await screen.findByTestId('review')
     }
 
+    it('opens the coin list of the rules inside its host when asked, on a phone too', async () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({matches: query.includes('max-width'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}}))
+        renderSub(subDao(), {coinPresentation: 'popover'})
+        await screen.findByTestId('create-dao-flow')
+        fireEvent.click(screen.getByTestId('type-stake'))
+        next(); fillName(); next()
+        next()
+        fireEvent.click(await screen.findByTestId('rules-cost-coin'))
+        expect(screen.getByTestId('create-dao-flow').contains(screen.getByTestId('rules-cost-coin-popover'))).toBe(true)
+        expect(screen.queryByTestId('rules-cost-coin-sheet')).toBeNull()
+    })
+
     it('needs no wallet: the parent DAO is the creator, with a fixed "Run by" line and five steps, no Admin step', async () => {
         chain.address = ''
         renderSub(subDao())
@@ -415,6 +427,7 @@ describe('the SubDAO mode', () => {
         await screen.findByTestId('create-dao-flow')
         fireEvent.click(screen.getByTestId('type-stake'))
         next(); fillName(); next()
+        expect(screen.getByTestId('voters-now').textContent).toContain('Choose the rewards whose stakers vote.')
         fireEvent.click(screen.getByTestId('voters-now'))
         await screen.findByTestId('source-picker')
         expect(screen.getByTestId('step-error').textContent).toBe('Pick at least one staking reward, or choose "None yet".')

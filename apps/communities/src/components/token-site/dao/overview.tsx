@@ -1,7 +1,7 @@
 'use client';
 
 import React, {Fragment, useId, useState} from "react";
-import {Box, chakra} from "@chakra-ui/react";
+import {Box, chakra, Flex} from "@chakra-ui/react";
 import {LuArrowRight, LuChevronDown, LuChevronUp} from "react-icons/lu";
 import {
     type Dao,
@@ -22,10 +22,12 @@ import {useConnectedWallet} from "@/hooks/token-site/useConnectedWallet";
 import {useMyDaoPower, useProgramPrizes, useSubDaoCounts, useVoterDenoms} from "@/hooks/token-site/useDaoReads";
 import {tokenDaoPath, tokenHolderPath, tokenSectionPath} from "@/lib/token-activity/routes";
 import {hasNoVoters, isPositive, myVoteOn, openRows, powerShare, sourceTitles, unlockText, votersText} from "@/lib/token-site/dao";
+import {manageStart, votersStart} from "@/lib/token-site/propose-start";
 
 import {Shimmer} from "../activity/parts";
 import {TsButton, TsLink, TsLinkButton, ts, tsLabel} from "../kit";
 import {BigValue, DaoCard, DaoPill, type DaoRow, DaoRows, mono, Muted, SubDaoIcon, TextButton, TextLink, Unread} from "./bits";
+import {NewProposalButton} from "./new-proposal-button";
 import {OpenProposal, RowAction} from "./proposal-row";
 import {TreasuryCard} from "./treasury-card";
 import type {DaoPageModel} from "./types";
@@ -45,7 +47,7 @@ function OpenProposalsCard({model, wallet, power}: { model: DaoPageModel; wallet
 
     const rows = openRows(openProposals.value);
     return (
-        <DaoCard title="Open proposals" gap="16px">
+        <DaoCard title="Open proposals" gap="16px" aside={<NewProposalButton denom={asset.denom} dao={parent && dao.id}/>}>
             {rows.length === 0 && <chakra.span color={ts.muted}>No open proposals</chakra.span>}
             {rows.map((row) => (
                 <Box key={row.id} {...topLine} pt="16px">
@@ -76,12 +78,18 @@ function OpenProposalsCard({model, wallet, power}: { model: DaoPageModel; wallet
 }
 
 /** A DAO without voters: its admin acts for it. */
-function NoVotersCard({parent}: Pick<DaoPageModel, "parent">) {
+function NoVotersCard({parent, view: {dao}}: Pick<DaoPageModel, "parent" | "view">) {
     return (
         <DaoCard title="Proposals">
             <chakra.p m="0" color={ts.muted}>
-                {parent ? `Nobody votes here yet. ${parent.name} acts for it by proposal.` : "Nobody votes here yet."}
+                {parent?.proposeHref ? `Nobody votes here yet. ${parent.name} acts for it by proposal.` : "Nobody votes here yet."}
             </chakra.p>
+            {parent?.proposeHref && (
+                <Flex wrap="wrap" gap="12px">
+                    <TsLinkButton href={parent.proposeHref(manageStart(dao.id))}>{`Propose for ${dao.name}`}</TsLinkButton>
+                    <TsLinkButton variant="ghost" href={parent.proposeHref(votersStart(dao.id))}>Propose its voters</TsLinkButton>
+                </Flex>
+            )}
         </DaoCard>
     );
 }
@@ -312,7 +320,7 @@ export function Overview({subDaos, isError, onRetry, model}: SubDaosProps) {
         <Box display="grid" gridTemplateColumns={{base: "minmax(0, 1fr)", lg: "minmax(0, 1fr) 340px"}} gap={{base: "16px", lg: "20px"}} alignItems="start">
             <Box {...column}>
                 <Place phone={1}>
-                    {nobodyVotes ? <NoVotersCard parent={parent}/> : <OpenProposalsCard model={model} wallet={wallet.wallet} power={power}/>}
+                    {nobodyVotes ? <NoVotersCard parent={parent} view={model.view}/> : <OpenProposalsCard model={model} wallet={wallet.wallet} power={power}/>}
                 </Place>
                 {subDaos?.length !== 0 && <Place phone={4}><SubDaosCard model={model} subDaos={subDaos} isError={isError} onRetry={onRetry}/></Place>}
                 {parent && !nobodyVotes && <Place phone={5}><VotersCard model={model} wallet={wallet.wallet}/></Place>}

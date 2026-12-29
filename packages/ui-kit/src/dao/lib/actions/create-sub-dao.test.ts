@@ -67,7 +67,7 @@ describe("the Create a SubDAO entry", () => {
             expect(createSubDaoEntry.validate({args, draft: ""}, ctx)).toBe(bad);
             expect(() => createSubDaoEntry.build({args, draft: ""}, ctx)).toThrow(bad);
         }
-        expect(createSubDaoEntry.validate(fieldsOf({config: {...ARGS.config, voting_period: "soon"}}), ctxWith())).toBe("Enter valid voting periods.");
+        expect(createSubDaoEntry.validate(fieldsOf({config: {...ARGS.config, voting_period: "soon"}}), ctxWith())).toBe("Enter valid voting times.");
         expect(draftFromField("[]")).toBeUndefined();
         expect(draftFromField("")).toBeUndefined();
     });

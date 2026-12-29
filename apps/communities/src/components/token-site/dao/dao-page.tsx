@@ -11,12 +11,13 @@ import {useSubDaos} from "@/hooks/token-site/useSubDaos";
 import {useTokenDao} from "@/hooks/token-site/useTokenDao";
 import {useLiveStaked} from "@/hooks/token-site/useTokenLiveUpdates";
 import {DAO_SECTION_ID, tokenDaoPath, tokenHolderPath} from "@/lib/token-activity/routes";
-import {DAO_TABS, type DaoTab, lineageTo, parseDaoTab} from "@/lib/token-site/dao";
+import {DAO_TABS, type DaoTab, hasNoVoters, lineageTo, parseDaoTab} from "@/lib/token-site/dao";
 
 import {InnerHero, InnerSite} from "../activity/inner-site";
 import {Shimmer} from "../activity/parts";
 import {TokenSiteTheme, TsLink, ts} from "../kit";
 import {Muted, Unread} from "./bits";
+import {NewProposal} from "./composer/new-proposal";
 import {DaoHero} from "./dao-hero";
 import {Overview} from "./overview";
 import {NotThisDaosProposal, ProposalView} from "./proposal/proposal-view";
@@ -122,6 +123,8 @@ interface DaoContentProps {
     tab: DaoTab;
     /** The proposal asked for, as the address has it; null for the DAO itself. */
     proposal: string | null;
+    /** What the new proposal asked for starts with; null when none is asked for. */
+    propose: string | null;
     /** A transaction was sent from this proposal's page: it stays on screen whatever that did to the DAOs. */
     kept: boolean;
     /** `root` was the token's DAO and no longer is. */
@@ -129,11 +132,14 @@ interface DaoContentProps {
     onSend: () => void;
 }
 
-function DaoContent({asset, root, id, tab, proposal, kept, rootLeft, onSend}: DaoContentProps) {
+function DaoContent({asset, root, id, tab, proposal, propose, kept, rootLeft, onSend}: DaoContentProps) {
     const isRoot = id === root.id;
     const {directSubDaos} = useDaoReads();
     const {view, isError, reload} = useDaoView(id);
     const {subDaos: found, isError: subDaosFailed, reload: reloadSubDaos} = useSubDaos(view?.dao, directSubDaos);
+    // The token's own DAO can always vote; any other admin is read, but only for a DAO that needs it to act.
+    const parentId = view && view.dao.admin !== root.address ? view.knownDaos.get(view.dao.admin)?.id : undefined;
+    const {view: parentView} = useDaoView(view && hasNoVoters(view.dao) ? parentId : undefined);
     useLiveStaked(asset.denom, useReloadDaos());
 
     const rootPage = {href: tokenDaoPath(asset.denom), label: root.name};
@@ -165,8 +171,8 @@ function DaoContent({asset, root, id, tab, proposal, kept, rootLeft, onSend}: Da
     }
     if (rootLeft) left = {text: `${root.name} is no longer ${asset.ticker}'s DAO.`, back: {href: tokenPagePath(asset.denom), label: asset.name}};
 
-    const parentId = dao.admin === root.address ? undefined : knownDaos.get(dao.admin)?.id;
     const parentName = dao.admin === root.address ? root.name : knownDaos.get(dao.admin)?.name;
+    const parentVotes = dao.admin === root.address || (!!parentView && !hasNoVoters(parentView.dao));
     const model: DaoPageModel = {
         asset,
         view,
@@ -176,8 +182,10 @@ function DaoContent({asset, root, id, tab, proposal, kept, rootLeft, onSend}: Da
             name: parentName ?? truncateAddress(dao.admin),
             // An admin that could not be looked up has its account's page.
             href: parentName ? tokenDaoPath(asset.denom, {dao: parentId}) : tokenHolderPath(asset.denom, dao.admin),
+            proposeHref: parentName && parentVotes ? (propose) => tokenDaoPath(asset.denom, {dao: parentId, propose}) : undefined,
         },
     };
+    if (propose !== null) return <NewProposal key={id} model={model} start={propose}/>;
     if (proposal !== null) {
         const proposalId = parseDaoId(proposal);
         return proposalId ? <ProposalView key={proposalId} model={model} id={proposalId} onSend={onSend}/> : <NotThisDaosProposal model={model}/>;
@@ -236,6 +244,7 @@ function DaoLoader({asset}: { asset: Asset }) {
             id={id}
             tab={parseDaoTab(params.get("tab"))}
             proposal={params.get("proposal")}
+            propose={params.get("propose")}
             kept={kept !== null}
             rootLeft={!own && tokenDao !== undefined && tokenDao.status !== "unknown"}
             onSend={() => setSent({address, root})}
@@ -249,7 +258,7 @@ function DaoPageContent() {
     return <InnerSite denom={denom} current={DAO_SECTION_ID}>{(asset) => <DaoLoader asset={asset}/>}</InnerSite>;
 }
 
-/** `/token/dao?denom=&dao=&tab=&proposal=`: the token's DAO, one of the DAOs it runs or a proposal of either, inside the token's site. */
+/** `/token/dao?denom=&dao=&tab=&proposal=&propose=`: the token's DAO, one of the DAOs it runs, a proposal of either or a new one, inside the token's site. */
 export function DaoPage() {
     return (
         <Suspense fallback={<TokenSiteTheme kit={DEFAULT_DENOM_BRANDING}><div/></TokenSiteTheme>}>

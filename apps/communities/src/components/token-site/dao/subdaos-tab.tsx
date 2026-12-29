@@ -6,21 +6,25 @@ import type {Dao} from "@bze/bze-ui-kit";
 
 import {useDaoTreasury} from "@/hooks/token-site/useDaoReads";
 import {tokenDaoPath} from "@/lib/token-activity/routes";
-import {treasuryText} from "@/lib/token-site/dao";
+import {hasNoVoters, treasuryText} from "@/lib/token-site/dao";
+import {manageStart, SUB_DAO_START} from "@/lib/token-site/propose-start";
 
 import {Shimmer} from "../activity/parts";
 import {TsCard, TsLinkButton, ts} from "../kit";
-import {DaoRows, SubDaoIcon, Unread} from "./bits";
+import {DaoRows, SubDaoIcon, TextLink, Unread} from "./bits";
+import {NewProposalButton} from "./new-proposal-button";
 import {type SubDaosProps, useSubDaoWords} from "./overview";
 import {useTreasuryView} from "./treasury-card";
 
 interface SubDaoCardProps {
     sub: Dao;
     href: string;
+    /** The proposal of the DAO above that acts for this one; none while nobody can vote there. */
+    manageHref?: string;
     words: ReturnType<ReturnType<typeof useSubDaoWords>>;
 }
 
-function SubDaoCard({sub, href, words}: SubDaoCardProps) {
+function SubDaoCard({sub, href, manageHref, words}: SubDaoCardProps) {
     const viewOf = useTreasuryView();
     const {data: balances, isError} = useDaoTreasury(sub.address);
     const titleId = `subdao-${sub.id}`;
@@ -36,24 +40,45 @@ function SubDaoCard({sub, href, words}: SubDaoCardProps) {
                 {id: "proposals", label: "Proposals", value: words.noVoters ? "None" : words.open ?? "—"},
                 {id: "treasury", label: "Treasury", value: balances ? treasuryText(viewOf(balances)) : isError ? "—" : <Shimmer h="18px" w="72px"/>},
             ]}/>
-            <TsLinkButton variant="ghost" href={href} aria-label={`Open ${sub.name}`} mt="auto">Open</TsLinkButton>
+            <Flex align="center" gap="16px" mt="auto">
+                <TsLinkButton variant="ghost" href={href} aria-label={`Open ${sub.name}`} flex="1">Open</TsLinkButton>
+                {manageHref && <TextLink href={manageHref} aria-label={`Manage ${sub.name} by proposal`} minH="44px">Manage by proposal</TextLink>}
+            </Flex>
         </TsCard>
     );
 }
 
 /** The SubDAOs tab: a card for each DAO this one runs. */
 export function SubDaosTab({model, subDaos, isError, onRetry}: SubDaosProps) {
-    const {asset, view: {dao}} = model;
+    const {asset, parent, view: {dao}} = model;
+    const own = parent && dao.id;
     const wordsOf = useSubDaoWords(dao, subDaos ?? []);
 
     if (!subDaos) return isError ? <Unread what="the SubDAOs" onRetry={onRetry}/> : <Shimmer h="220px" borderRadius="16px"/>;
-    if (subDaos.length === 0) return <chakra.p m="0" color={ts.muted}>{`${dao.name} runs no SubDAOs.`}</chakra.p>;
+
+    const none = subDaos.length === 0;
+    const proposes = !hasNoVoters(dao);
 
     return (
         <>
-            <chakra.p hideBelow="md" m="0" mb="16px" color={ts.muted}>{`${dao.name}'s proposals can act for these DAOs.`}</chakra.p>
+            <Flex wrap="wrap" align="center" justify="space-between" gap="12px 16px" mb="16px">
+                <chakra.p hideBelow={none ? undefined : "md"} m="0" color={ts.muted}>
+                    {none ? `${dao.name} runs no SubDAOs.` : `${dao.name}'s proposals can act for these DAOs.`}
+                </chakra.p>
+                {proposes && (
+                    <NewProposalButton denom={asset.denom} dao={own} start={SUB_DAO_START} w={{base: "100%", md: "auto"}}>Propose a new SubDAO</NewProposalButton>
+                )}
+            </Flex>
             <Box display="grid" gridTemplateColumns="repeat(auto-fit, minmax(min(320px, 100%), 1fr))" gap={{base: "12px", md: "20px"}}>
-                {subDaos.map((sub) => <SubDaoCard key={sub.id} sub={sub} href={tokenDaoPath(asset.denom, {dao: sub.id})} words={wordsOf(sub)}/>)}
+                {subDaos.map((sub) => (
+                    <SubDaoCard
+                        key={sub.id}
+                        sub={sub}
+                        href={tokenDaoPath(asset.denom, {dao: sub.id})}
+                        manageHref={proposes ? tokenDaoPath(asset.denom, {dao: own, propose: manageStart(sub.id)}) : undefined}
+                        words={wordsOf(sub)}
+                    />
+                ))}
             </Box>
         </>
     );

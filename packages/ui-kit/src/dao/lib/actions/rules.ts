@@ -147,7 +147,7 @@ const SAME = "These are the same rules the DAO has today: change at least one se
 export const rulesEntry: ActionEntry = {
     id: RULES_ID,
     label: 'Change the voting rules',
-    description: 'Quorum, threshold, voting period, expedite, who may submit, cost and deposit.',
+    description: 'Turnout, yes, voting time, expedited voting, who may submit, cost and deposit.',
     available: () => true,
     initialFields: (ctx) => rulesToFields(CURRENT_RULES, rulesFromConfig(ctx.dao.config, decimalsFor(ctx))),
     validate(fields, ctx) {

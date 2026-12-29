@@ -78,7 +78,7 @@ import {InfoTip} from '../info-tip';
 import {DaoVotersChoice, WizardBackButton, WizardChoiceCard, WizardStep} from '../wizard-steps';
 import {Field, TextArea, TextInput} from './dao-form-parts';
 import {MemberCsvImport} from './member-csv-import';
-import {DaoRulesForm} from './dao-rules-form';
+import {DaoRulesForm, type DaoRulesFormProps} from './dao-rules-form';
 import {DaoNameField, type DaoNameSearch} from './dao-name-field';
 import {DaoSourcePicker} from './dao-source-picker';
 
@@ -147,6 +147,8 @@ interface FlowBaseProps {
     daoSearch?: DaoNameSearch;
     /** On a phone, finished steps fold into one "n steps done" row. */
     foldDone?: boolean;
+    /** How the coin lists of the Rules step open (`CoinPicker`): a host that is a dialog itself asks for `popover`. */
+    coinPresentation?: DaoRulesFormProps['coinPresentation'];
     /** What the "Your DAO" side panel shows, reported after every change (`undefined` when the flow goes away). */
     onPanel?: (panel: CreateDaoPanel | undefined) => void;
 }
@@ -425,7 +427,7 @@ const SubDaoWizard = (props: FlowBaseProps & {subDao: SubDaoMode; services: Crea
     return <Wizard {...props} creator={parent.address} done={false} finish={finish}/>;
 };
 
-const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, params, creator, subDao, done, finish, stepsBefore = 0, stepNames, daoSearch, foldDone, onPanel}: WizardProps) => {
+const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, params, creator, subDao, done, finish, stepsBefore = 0, stepNames, daoSearch, foldDone, coinPresentation, onPanel}: WizardProps) => {
     const {denomTicker, denomDecimals, getAsset} = useAssets();
     // a token's supply: the Token community preset's deposit follows it
     const supplyOf = daoSupplyOf(getAsset);
@@ -671,7 +673,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                             {stake && subDao && (
                                 <Flex direction="column" gap="10px" role="radiogroup" aria-label="Voters">
                                     <WizardChoiceCard testId="voters-later" selected={noVoters} onSelect={() => patch({votersLater: true})} title={`None yet, ${parentName} runs it`} badge="Default" text="Add voters later by proposal."/>
-                                    <WizardChoiceCard testId="voters-now" selected={!noVoters} onSelect={() => { patch({votersLater: false}); loadSources(); }} title="Pick staking rewards now" text="Same picker as in the Factory."/>
+                                    <WizardChoiceCard testId="voters-now" selected={!noVoters} onSelect={() => { patch({votersLater: false}); loadSources(); }} title="Pick staking rewards now" text="Choose the rewards whose stakers vote."/>
                                 </Flex>
                             )}
                             {stake ? (
@@ -784,6 +786,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                                 decimalsOf={denomDecimals}
                                 nativeDenom={nativeDenom}
                                 error={errorOf('rules')}
+                                coinPresentation={coinPresentation}
                             />
                             <Nav
                                 onBack={back}

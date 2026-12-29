@@ -246,7 +246,7 @@ export function stateCard(
     }
     if (p.status === 'REJECTED') {
         let why = '';
-        if (quorum && !quorum.met) why = `turnout ${quorum.achieved}, below the ${quorum.required} quorum`;
+        if (quorum && !quorum.met) why = `turnout ${quorum.achieved}, below the ${quorum.required} it needed`;
         else if (yes && !yes.met) why = `${yes.achieved} yes, not more than the ${yes.required} it needed`;
         parts.push(`${[at, why].filter(Boolean).join(' · ')}. Nothing ran.`);
     }

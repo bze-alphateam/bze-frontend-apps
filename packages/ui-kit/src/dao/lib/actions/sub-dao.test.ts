@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest";
 import {tryDescribe} from "../propose/describe";
 import {ctxWith, DAO, DAO_ADDRESS, OTHER, PARAMS, SUB_ADDRESS, SUB_DAO, THIRD} from "../../test/composer-fixtures";
 import {findAction} from "./registry";
-import {composeAdminActions, innerFromField, innerToField, subAdminEntry, subContext, SUB_ADMIN_ID, SUB_EXECUTE_ID} from "./sub-dao";
+import {composeAdminActions, innerFromField, innerToField, isActionWarning, subAdminEntry, subContext, SUB_ADMIN_ID, SUB_EXECUTE_ID} from "./sub-dao";
 import type {ActionContext, SubDao} from "./types";
 
 const ctx = (over: Partial<ActionContext> = {}) => ctxWith({subDaos: [SUB_DAO], ...over});
@@ -195,9 +195,11 @@ describe("run actions as a sub-DAO", () => {
     });
 
     it("warns about the nesting limit and carries the inner warnings", () => {
-        const text = execute.warnings?.(fields(inner(pay({amount: "9999"}))), ctx()).join(" ") ?? "";
-        expect(text).toMatch(/Action 1: The treasury holds less than this today/);
-        expect(text).toMatch(/at most 5 levels deep\./);
+        const warnings = execute.warnings?.(fields(inner(pay({amount: "9999"}))), ctx()) ?? [];
+        expect(warnings).toHaveLength(2);
+        expect(warnings[0]).toMatch(/^Action 1: The treasury holds less than this today/);
+        expect(warnings[1]).toMatch(/at most 5 levels deep\.$/);
+        expect(warnings.map(isActionWarning)).toEqual([true, false]);
     });
 });
 

@@ -7,7 +7,7 @@ import BigNumber from "bignumber.js";
 import type {Asset, TokenDao} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
-import type {DaoReads} from "@/hooks/token-site/useDaoReads";
+import {type DaoReads, useDaoView} from "@/hooks/token-site/useDaoReads";
 import {activityRow, ALPHA, ALPHA_ASSET, CREW, daoReads, daoWrapper, type DaoWorld, GRANTS, NESTED, proposal, ROOT, STRANGER, WALLET} from "@/test-support/dao";
 
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
@@ -343,6 +343,67 @@ describe("the SubDAOs", () => {
         renderPage({dao: CREW.id}, {chain: {getController: down}});
 
         expect(await screen.findByText("Couldn't load this DAO.")).toBeInTheDocument();
+    });
+});
+
+describe("the ways to a new proposal", () => {
+    it("starts one from the overview and from the Proposals tab", async () => {
+        const {unmount} = renderPage();
+        await title("AlphaTeam Council");
+        expect(within(card("Open proposals")).getByRole("link", {name: "New proposal"})).toHaveAttribute("href", path({propose: "new"}));
+        unmount();
+
+        renderPage({tab: "proposals", dao: CREW.id});
+        await title("Alpha Dev Crew");
+        expect(await screen.findByRole("link", {name: "New proposal"})).toHaveAttribute("href", path({dao: CREW.id, propose: "new"}));
+    });
+
+    it("starts a payment from the treasury", async () => {
+        renderPage({tab: "treasury"});
+        await title("AlphaTeam Council");
+        expect(within(card("Balance")).getByRole("link", {name: "Propose a payment"})).toHaveAttribute("href", path({propose: "payment"}));
+    });
+
+    it("creates a SubDAO and manages one by proposal", async () => {
+        renderPage({tab: "subdaos"});
+        const crew = await screen.findByRole("article", {name: "Alpha Dev Crew"});
+        expect(within(crew).getByRole("link", {name: "Manage Alpha Dev Crew by proposal"})).toHaveAttribute("href", path({propose: "manage-8"}));
+        expect(screen.getByRole("link", {name: "Propose a new SubDAO"})).toHaveAttribute("href", path({propose: "sub-dao"}));
+    });
+
+    it("offers no proposal that acts for a SubDAO where nobody votes", async () => {
+        renderPage({dao: GRANTS.id, tab: "subdaos"}, {daos: [ROOT, CREW, GRANTS, {...NESTED, admin: GRANTS.address}]});
+        const servers = await screen.findByRole("article", {name: "Alpha Servers"});
+        expect(within(servers).getByRole("link", {name: "Open Alpha Servers"})).toBeInTheDocument();
+        expect(within(servers).queryByRole("link", {name: /^Manage/})).not.toBeInTheDocument();
+        expect(screen.queryByRole("link", {name: "Propose a new SubDAO"})).not.toBeInTheDocument();
+    });
+
+    it("leads to the DAO above when nobody votes", async () => {
+        renderPage({dao: GRANTS.id});
+        expect(await screen.findByRole("link", {name: "Propose for Alpha Grants"})).toHaveAttribute("href", path({propose: "manage-9"}));
+        expect(screen.getByRole("link", {name: "Propose its voters"})).toHaveAttribute("href", path({propose: "voters-9"}));
+        expect(screen.queryByRole("link", {name: "New proposal"})).not.toBeInTheDocument();
+    });
+
+    it("leads to a SubDAO above that has voters", async () => {
+        renderPage({dao: NESTED.id}, {daos: [ROOT, CREW, {...NESTED, members: []}]});
+        expect(await screen.findByRole("link", {name: "Propose for Alpha Servers"})).toHaveAttribute("href", path({dao: CREW.id, propose: "manage-10"}));
+        expect(screen.getByRole("link", {name: "Propose its voters"})).toHaveAttribute("href", path({dao: CREW.id, propose: "voters-10"}));
+        expect(screen.getByText("Nobody votes here yet. Alpha Dev Crew acts for it by proposal.")).toBeInTheDocument();
+    });
+
+    it("leads nowhere when nobody votes in the DAO above either", async () => {
+        const daos = [ROOT, GRANTS, {...NESTED, admin: GRANTS.address, members: []}];
+        // Reads the DAO above through the page's own cache: once this says so, the page has it too.
+        const AboveRead = () => <>{useDaoView(GRANTS.id).view && <span>The DAO above is read</span>}</>;
+        query = {dao: NESTED.id};
+        render(<><DaoPage/><AboveRead/></>, {wrapper: daoWrapper(daoReads({daos}))});
+
+        expect(await screen.findByText("Nobody votes here yet.")).toBeInTheDocument();
+        expect(await screen.findByText("The DAO above is read")).toBeInTheDocument();
+        expect(screen.getByText("Nobody votes here yet.")).toBeInTheDocument();
+        expect(screen.queryByRole("link", {name: /^Propose/})).not.toBeInTheDocument();
     });
 });
 

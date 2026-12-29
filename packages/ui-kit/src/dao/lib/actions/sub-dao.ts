@@ -164,6 +164,11 @@ function paymentsShortage(msgs: readonly EncodeObject[], ctx: ActionContext): st
     return undefined;
 }
 
+const ACTION_WARNING = /^Action \d+: /;
+
+/** Whether a warning of a list is one of its actions' ("Action 2: …"), which the list itself says at that action. */
+export const isActionWarning = (warning: string): boolean => ACTION_WARNING.test(warning);
+
 /** What an admin's list of actions composes to: each action, and every reason the list cannot be sent. */
 export interface AdminComposition {
     actions: ComposedAction[];

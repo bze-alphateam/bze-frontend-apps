@@ -19,7 +19,8 @@ interface PanelProps {
     children: React.ReactNode;
 }
 
-const Panel = ({tone, title, testId, children}: PanelProps) => (
+/** Where a transaction stands, in a notice. */
+export const Panel = ({tone, title, testId, children}: PanelProps) => (
     <TsNotice tone={tone} data-testid={testId} aria-live="polite">
         <Box display="flex" flexDirection="column" alignItems="flex-start" gap="6px" overflowWrap="anywhere">
             <chakra.strong fontSize="16px">{title}</chakra.strong>
@@ -28,7 +29,7 @@ const Panel = ({tone, title, testId, children}: PanelProps) => (
     </TsNotice>
 );
 
-const TxLink = ({denom, hash}: { denom: string; hash: string | undefined }) => (
+export const TxLink = ({denom, hash}: { denom: string; hash: string | undefined }) => (
     hash ? <TsLink href={tokenTxPath(denom, hash)} fontSize="13px">See the transaction</TsLink> : null
 );
 

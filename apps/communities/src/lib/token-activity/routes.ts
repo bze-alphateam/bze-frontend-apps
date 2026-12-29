@@ -33,6 +33,8 @@ export interface TokenDaoTarget {
     tab?: string;
     /** One proposal's page, instead of a tab. */
     proposal?: string;
+    /** The new proposal's page, and what it starts with (`ProposeStart`). */
+    propose?: string;
     /** The Proposals tab's status filter; every status when absent. */
     status?: string;
     /** The Proposals tab's page; the first one when absent. */
@@ -40,12 +42,13 @@ export interface TokenDaoTarget {
 }
 
 /** The page of the token's DAO, or of one of the DAOs it runs. */
-export const tokenDaoPath = (denom: string, {dao, tab, proposal, status, page}: TokenDaoTarget = {}): string =>
+export const tokenDaoPath = (denom: string, {dao, tab, proposal, propose, status, page}: TokenDaoTarget = {}): string =>
     withQuery(DAO_PATH, {
         [DENOM_PARAM]: denom,
         ...(dao ? {dao} : {}),
         ...(tab ? {tab} : {}),
         ...(proposal ? {proposal} : {}),
+        ...(propose ? {propose} : {}),
         ...(status ? {status} : {}),
         ...(page && page > 1 ? {page: String(page)} : {}),
     });

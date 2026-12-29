@@ -1,5 +1,6 @@
 import {dateTimeText} from '../../utils/datetime';
 import {truncateAddress} from '../../utils/address';
+import {DAO_RULE_SENTENCE_NAMES} from '../../utils/dao/rule-names';
 import type {ScanDaoEvent} from './dao-types';
 import {sourceName} from './dao-voters';
 
@@ -25,15 +26,18 @@ export interface HistoryContext {
     creator?: string | null;
 }
 
-/** The proto names of a config's fields, as people say them. */
+/**
+ * The proto names of a config's fields, as people say them inside a sentence. The two "yes" rules keep their capital:
+ * a lower-case "yes" reads as an answer, not as a name.
+ */
 const CONFIG_FIELDS: Record<string, string> = {
-    min_quorum: 'quorum',
-    threshold: 'pass threshold',
-    voting_period: 'voting period',
+    min_quorum: DAO_RULE_SENTENCE_NAMES.min_quorum.toLowerCase(),
+    threshold: DAO_RULE_SENTENCE_NAMES.threshold,
+    voting_period: DAO_RULE_SENTENCE_NAMES.voting_period.toLowerCase(),
+    expedited_period: DAO_RULE_SENTENCE_NAMES.expedited_period.toLowerCase(),
+    expedite_quorum: DAO_RULE_SENTENCE_NAMES.expedite_quorum.toLowerCase(),
+    expedite_threshold: DAO_RULE_SENTENCE_NAMES.expedite_threshold,
     allow_expedite: 'expedited voting',
-    expedited_period: 'expedited voting period',
-    expedite_quorum: 'expedited quorum',
-    expedite_threshold: 'expedited threshold',
     open_submission: 'who can propose',
     proposal_cost: 'proposal cost',
     proposal_deposit: 'proposal deposit',

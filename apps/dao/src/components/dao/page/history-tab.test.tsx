@@ -185,11 +185,11 @@ describe("the History tab", () => {
             total: 3,
         })));
         const [rules, executed, byProposal] = await screen.findAllByTestId("history-item");
-        expect(within(rules).getByTestId("history-details")).toHaveTextContent("Changed: proposal deposit → 3 BZE, quorum → 40");
+        expect(within(rules).getByTestId("history-details")).toHaveTextContent("Changed: proposal deposit → 3 BZE, turnout → 40");
         expect(within(rules).queryByTestId("history-proposal")).toBeNull();
         expect(within(executed).getByTestId("history-title")).toHaveTextContent("Hive Council ran an action as this DAO");
         expect(within(executed).getByTestId("history-details")).toHaveTextContent("Ran: pay 5 BZE to Hive Council");
-        expect(within(byProposal).getByTestId("history-details")).toHaveTextContent(/^Changed: quorum$/);
+        expect(within(byProposal).getByTestId("history-details")).toHaveTextContent(/^Changed: turnout$/);
         expect(within(within(byProposal).getByTestId("history-proposal")).getByRole("link")).toHaveAttribute("href", "/proposal/12");
     });
 

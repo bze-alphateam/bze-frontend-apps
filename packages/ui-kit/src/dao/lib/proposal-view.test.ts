@@ -111,7 +111,7 @@ describe("stateCard", () => {
     it("rejected: says which bar it missed, nothing ran, where the deposit went", () => {
         const low = tallyView(CONFIG, {denominator: "1000", yes: "150", no: "60", abstain: "0"}, false);
         expect(stateCard({...base, status: "REJECTED", outcome: outcome({settledHeight: 1500})}, low, NOW, false, "The 9 BZE deposit went to the treasury (only refunded if it passes).")!.text)
-            .toBe("Settled at block 1,500 · turnout 21%, below the 40% quorum. Nothing ran. The 9 BZE deposit went to the treasury (only refunded if it passes).");
+            .toBe("Settled at block 1,500 · turnout 21%, below the 40% it needed. Nothing ran. The 9 BZE deposit went to the treasury (only refunded if it passes).");
         const no = tallyView(CONFIG, {denominator: "1000", yes: "200", no: "300", abstain: "0"}, false);
         expect(stateCard({...base, status: "REJECTED"}, no, NOW, false)!.text).toBe("Settled · 40% yes, not more than the 50% it needed. Nothing ran.");
     });

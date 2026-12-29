@@ -19,5 +19,6 @@ describe("token activity routes", () => {
         expect(tokenDaoPath(DENOM, {dao: "8", proposal: "20"})).toBe(`${base}&dao=8&proposal=20`);
         expect(tokenDaoPath(DENOM, {tab: "proposals", status: "active", page: 2})).toBe(`${base}&tab=proposals&status=active&page=2`);
         expect(tokenDaoPath(DENOM, {tab: "proposals", page: 1})).toBe(`${base}&tab=proposals`);
+        expect(tokenDaoPath(DENOM, {dao: "8", propose: "new"})).toBe(`${base}&dao=8&propose=new`);
     });
 });

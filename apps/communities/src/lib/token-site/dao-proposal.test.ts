@@ -43,8 +43,8 @@ describe("the words of an action", () => {
         expect(words(send())[0]).toBe("Pay 200 BZE");
         expect(words(send({fromDao: false, from: "bze1dao"}))[2]).toBe("From Council, which isn't the DAO's account: the DAO can't spend it");
         expect(words({type: "update_config", unchanged: false, changes: [
-            {field: "min_quorum", label: "quorum", before: "33.4%", after: "40%"},
-            {field: "voting_period", label: "voting period", before: "2 days", after: "3 days"},
+            {field: "min_quorum", label: "turnout", before: "33.4%", after: "40%"},
+            {field: "voting_period", label: "voting time", before: "2 days", after: "3 days"},
             {field: "new_field", label: "new field", before: null, after: "1"},
         ]} as MsgAction)).toEqual(["Change the voting rules", "Turnout 33.4% → 40%", "Voting time 2 days → 3 days", "New field 1"]);
         const named = ["min_quorum", "threshold", "voting_period", "allow_expedite", "expedited_period", "expedite_quorum", "expedite_threshold", "open_submission",

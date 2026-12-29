@@ -441,8 +441,8 @@ export const DaoRulesForm = ({
 
             <Group title="Voting" testId="rules-group-voting">
                 <SimpleGrid columns={{base: 1, md: 3}} gap="14px">
-                    {numberField('quorumPct', DAO_RULE_NAMES.turnout, `Quorum: the share of all ${voters} that must vote.`, '% of all')}
-                    {numberField('thresholdPct', DAO_RULE_NAMES.yes, 'Threshold: yes must be more than this share of the yes and no votes.', '% of yes + no', 'more than')}
+                    {numberField('quorumPct', DAO_RULE_NAMES.turnout, `The share of all ${voters} that must vote.`, '% of all')}
+                    {numberField('thresholdPct', DAO_RULE_NAMES.yes, 'Yes must be more than this share of the yes and no votes.', '% of yes + no', 'more than')}
                     {numberField('votingDays', DAO_RULE_NAMES.votingTime, periodBounds)}
                 </SimpleGrid>
             </Group>
@@ -481,12 +481,12 @@ export const DaoRulesForm = ({
                 {edited('allowExpedite') && base && <chakra.span fontSize="12px" color="hg.warning" data-testid="rules-was">Edited · was {base.allowExpedite ? 'on' : 'off'}</chakra.span>}
                 {rules.allowExpedite ? (
                     <SimpleGrid columns={{base: 1, md: 3}} gap="14px">
-                        {numberField('expeditedDays', DAO_RULE_NAMES.expeditedVotingTime, 'A shorter vote that settles as soon as enough of all voters agree. At most the voting duration.')}
-                        {numberField('expediteQuorumPct', DAO_RULE_NAMES.turnout, `Expedite quorum: the share of all ${voters} that must vote. At least the normal turnout.`, '% of all')}
-                        {numberField('expediteThresholdPct', DAO_RULE_NAMES.yes, `Expedite threshold: yes must be more than this share of all ${voters}. At least the normal yes share.`, '% of all', 'more than')}
+                        {numberField('expeditedDays', DAO_RULE_NAMES.expeditedVotingTime, 'A shorter vote that settles as soon as enough of all voters agree. At most the voting time.')}
+                        {numberField('expediteQuorumPct', DAO_RULE_NAMES.turnout, `The share of all ${voters} that must vote. At least the normal turnout.`, '% of all')}
+                        {numberField('expediteThresholdPct', DAO_RULE_NAMES.yes, `Yes must be more than this share of all ${voters}. At least the normal yes share.`, '% of all', 'more than')}
                     </SimpleGrid>
                 ) : (
-                    <chakra.span fontSize="13px" color="hg.text.faint" data-testid="rules-expedite-off">Off: every proposal runs the full voting duration.</chakra.span>
+                    <chakra.span fontSize="13px" color="hg.text.faint" data-testid="rules-expedite-off">Off: every proposal runs the full voting time.</chakra.span>
                 )}
             </Group>
 

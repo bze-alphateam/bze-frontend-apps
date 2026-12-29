@@ -29,8 +29,8 @@ describe("describeMessage", () => {
             type: "update_config",
             unchanged: false,
             changes: [
-                {field: "min_quorum", label: "quorum", before: "40%", after: "50%"},
-                {field: "voting_period", label: "voting period", before: "3 days", after: "2 days"},
+                {field: "min_quorum", label: "turnout", before: "40%", after: "50%"},
+                {field: "voting_period", label: "voting time", before: "3 days", after: "2 days"},
                 {field: "proposal_deposit", label: "proposal deposit", before: "9 BZE", after: "None"},
             ],
         });

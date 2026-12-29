@@ -111,7 +111,7 @@ describe('prettyError — DAOs (x/dao)', () => {
     const raw = (detail: string) => `failed to execute message; message index: 0: ${detail}`
 
     it.each([
-        [1103, raw('expedite_quorum 0.300000000000000000 is lower than min_quorum 0.400000000000000000: invalid dao config'), /DAO rules were refused/],
+        [1103, raw('expedite_quorum 0.300000000000000000 is lower than min_quorum 0.400000000000000000: invalid dao config'), /DAO rules were refused.*expedited voting time can't be longer/],
         [1104, raw('duplicate member bze1abc: invalid dao members'), /member list was refused/],
         [1105, raw('staking reward 3 stakes ubze, the electorate stakes uvdl: all sources must share one staking denom: invalid dao electorate'), /voters were refused/],
         [1108, raw('dao 5: dao not found'), /DAO doesn't exist/],
@@ -128,9 +128,9 @@ describe('prettyError — DAOs (x/dao)', () => {
         [1124, raw('proposal 7: the proposal is not open for voting'), /Voting on this proposal is closed/],
         [1125, raw('proposal 7: the ballot already has this option'), /already voted this way/],
         [1126, raw('proposal 7: signer is not the proposal\'s proposer'), /Only the address that submitted/],
-        [1127, raw('proposal 7: the proposal\'s voting period has not ended'), /Voting is still open/],
+        [1127, raw('proposal 7: the proposal\'s voting period has not ended'), /Voting is still open.*voting time ends/],
         [1128, raw('proposal 7 is EXECUTED: the proposal is finished'), /already finished/],
-        [1130, raw('proposal 7: the expedited proposal does not meet the expedite bars yet'), /enough votes to settle early/],
+        [1130, raw('proposal 7: the expedited proposal does not meet the expedite bars yet'), /enough votes to settle early.*end of its voting time/],
         [1131, raw('proposal 7 is VOTING: the proposal is not finished'), /can't be cleaned up yet/],
         [1132, raw('proposal 7: the expedited proposal cannot settle early yet'), /minimum time to react/],
         [1133, raw('message 0 (/cosmos.authz.v1beta1.MsgGrant): the message is not allowed in this dao execution'), /isn't allowed here/],
