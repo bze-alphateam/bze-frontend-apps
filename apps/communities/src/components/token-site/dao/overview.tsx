@@ -26,7 +26,7 @@ import {hasNoVoters, isPositive, myVoteOn, openRows, powerShare, sourceTitle, un
 import {Shimmer} from "../activity/parts";
 import {TsButton, TsLink, TsLinkButton, ts, tsLabel} from "../kit";
 import {BigValue, DaoCard, DaoPill, type DaoRow, DaoRows, mono, Muted, SubDaoIcon, TextButton, TextLink, Unread} from "./bits";
-import {MyVotePill, OpenProposal} from "./proposal-row";
+import {OpenProposal, RowAction} from "./proposal-row";
 import {TreasuryCard} from "./treasury-card";
 import type {DaoPageModel} from "./types";
 
@@ -37,7 +37,8 @@ const topLine = {borderTopWidth: "1px", borderTopStyle: "solid", borderTopColor:
 
 function OpenProposalsCard({model, wallet, power}: { model: DaoPageModel; wallet: string | undefined; power: MyPower }) {
     const nowMs = useNow();
-    const {dao, openProposals} = model.view;
+    const {asset, parent, view: {dao, openProposals}} = model;
+    const pageOf = (proposal: string) => tokenDaoPath(asset.denom, {dao: parent && dao.id, proposal});
     if (!openProposals.ok) {
         return <DaoCard title="Open proposals"><Unread what="the open proposals" onRetry={model.reload}/></DaoCard>;
     }
@@ -52,10 +53,24 @@ function OpenProposalsCard({model, wallet, power}: { model: DaoPageModel; wallet
                         row={row}
                         type={dao.type}
                         nowMs={nowMs}
-                        aside={wallet && <MyVotePill vote={myVoteOn(dao, row.id, power.power, power.votedOn(row.id))}/>}
+                        href={pageOf(row.id)}
+                        aside={(
+                            <RowAction
+                                row={row}
+                                nowMs={nowMs}
+                                href={pageOf(row.id)}
+                                vote={wallet ? myVoteOn(dao, row.id, power.power, power.votedOn(row.id)) : undefined}
+                            />
+                        )}
                     />
                 </Box>
             ))}
+            <Box {...topLine} pt="12px">
+                <TextLink href={tokenDaoPath(asset.denom, {dao: parent && dao.id, tab: "proposals"})}>
+                    All proposals
+                    <LuArrowRight size={14} aria-hidden="true"/>
+                </TextLink>
+            </Box>
         </DaoCard>
     );
 }

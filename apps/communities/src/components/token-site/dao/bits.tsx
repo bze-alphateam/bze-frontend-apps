@@ -3,7 +3,7 @@
 import React, {useId} from "react";
 import {Box, type BoxProps, chakra, Flex, type HTMLChakraProps} from "@chakra-ui/react";
 import {LuCheck, LuClock, LuNetwork, LuRotateCw, LuTriangleAlert, LuX} from "react-icons/lu";
-import type {PagePill, RowStatus} from "@bze/bze-ui-kit";
+import {linkify, type PagePill, type RowStatus} from "@bze/bze-ui-kit";
 
 import {TsButton, TsCard, TsFeaturedCard, TsInset, TsLink, TsNotice, ts, tsLabel, tsMix} from "../kit";
 
@@ -138,6 +138,15 @@ export function DaoRows({rows}: { rows: DaoRow[] }) {
 
 /** A small muted line. */
 export const Muted = (props: HTMLChakraProps<"span">) => <chakra.span fontSize="13px" color={ts.muted} {...props}/>;
+
+/** What people wrote themselves, as plain text; a web address in it opens in a new tab. */
+export const OwnWords = ({text, ...props}: HTMLChakraProps<"p"> & { text: string }) => (
+    <chakra.p m="0" whiteSpace="pre-line" overflowWrap="anywhere" {...props}>
+        {linkify(text).map((segment, i) => (segment.kind === "link"
+            ? <chakra.a key={i} href={segment.href} target="_blank" rel="noopener noreferrer nofollow" color={ts.pri}>{segment.text}</chakra.a>
+            : segment.text))}
+    </chakra.p>
+);
 
 /** The big number of a card. */
 export const BigValue = (props: HTMLChakraProps<"span">) => (

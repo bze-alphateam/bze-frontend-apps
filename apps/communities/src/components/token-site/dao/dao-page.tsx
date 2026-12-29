@@ -19,6 +19,7 @@ import {TokenSiteTheme, TsLink, ts} from "../kit";
 import {Muted, Unread} from "./bits";
 import {DaoHero} from "./dao-hero";
 import {Overview} from "./overview";
+import {NotThisDaosProposal, ProposalView} from "./proposal/proposal-view";
 import {ProposalsTab} from "./proposals-tab";
 import {SubDaosTab} from "./subdaos-tab";
 import {TreasuryTab} from "./treasury-tab";
@@ -74,6 +75,21 @@ function DaoTabs({denom, dao, current, counts}: TabsProps) {
     );
 }
 
+/** The tabs with how many of each thing there are. */
+function CountedTabs({model, subDaos, current}: { model: DaoPageModel; subDaos: Dao[] | undefined; current: DaoTab }) {
+    const {asset, view, parent} = model;
+    const proposals = useProposalCount(view);
+
+    return (
+        <DaoTabs
+            denom={asset.denom}
+            dao={parent ? view.dao.id : undefined}
+            current={current}
+            counts={{proposals, ...(parent ? {} : {subdaos: subDaos?.length})}}
+        />
+    );
+}
+
 /** A page without a DAO to show: the way back, a heading and what there is to say. */
 function DaoMessage({back, title, children}: { back: { href: string; label: string }; title: string; children?: React.ReactNode }) {
     return (
@@ -104,9 +120,11 @@ interface DaoContentProps {
     /** The DAO on the page: `root` or one below it. */
     id: string;
     tab: DaoTab;
+    /** The proposal asked for, as the address has it; null for the DAO itself. */
+    proposal: string | null;
 }
 
-function DaoContent({asset, root, id, tab}: DaoContentProps) {
+function DaoContent({asset, root, id, tab, proposal}: DaoContentProps) {
     const isRoot = id === root.id;
     const {directSubDaos} = useDaoReads();
     const {view, isError, reload} = useDaoView(id);
@@ -148,6 +166,11 @@ function DaoContent({asset, root, id, tab}: DaoContentProps) {
             href: parentName ? tokenDaoPath(asset.denom, {dao: parentId}) : tokenHolderPath(asset.denom, dao.admin),
         },
     };
+    if (proposal !== null) {
+        const proposalId = parseDaoId(proposal);
+        return proposalId ? <ProposalView key={proposalId} model={model} id={proposalId}/> : <NotThisDaosProposal model={model}/>;
+    }
+
     // Two DAOs can administer each other: the ones above this one are not listed below it again.
     const subDaos = found?.filter((sub) => !above.includes(sub.address));
     const list = {model, subDaos, isError: subDaosFailed, onRetry: () => void reloadSubDaos()};
@@ -155,7 +178,7 @@ function DaoContent({asset, root, id, tab}: DaoContentProps) {
     return (
         <>
             <DaoHero model={model} tab={tab}/>
-            <DaoTabs denom={asset.denom} dao={isRoot ? undefined : id} current={tab} counts={{proposals: count, ...(isRoot ? {subdaos: subDaos?.length} : {})}}/>
+            <CountedTabs model={model} subDaos={subDaos} current={tab}/>
             {tab === "overview" && <Overview key={id} {...list}/>}
             {tab === "proposals" && <ProposalsTab key={id} model={model}/>}
             {tab === "treasury" && <TreasuryTab model={model}/>}
@@ -184,7 +207,7 @@ function DaoLoader({asset}: { asset: Asset }) {
     if (!id) {
         return <DaoMessage back={{href: tokenDaoPath(asset.denom), label: tokenDao.dao.name}} title={`This is not one of ${asset.ticker}'s DAOs`}/>;
     }
-    return <DaoContent key={id} asset={asset} root={tokenDao.dao} id={id} tab={parseDaoTab(params.get("tab"))}/>;
+    return <DaoContent key={id} asset={asset} root={tokenDao.dao} id={id} tab={parseDaoTab(params.get("tab"))} proposal={params.get("proposal")}/>;
 }
 
 function DaoPageContent() {
@@ -193,7 +216,7 @@ function DaoPageContent() {
     return <InnerSite denom={denom} current={DAO_SECTION_ID}>{(asset) => <DaoLoader asset={asset}/>}</InnerSite>;
 }
 
-/** `/token/dao?denom=&dao=&tab=`: the token's DAO, or one of the DAOs it runs, inside the token's site. */
+/** `/token/dao?denom=&dao=&tab=&proposal=`: the token's DAO, one of the DAOs it runs or a proposal of either, inside the token's site. */
 export function DaoPage() {
     return (
         <Suspense fallback={<TokenSiteTheme kit={DEFAULT_DENOM_BRANDING}><div/></TokenSiteTheme>}>
