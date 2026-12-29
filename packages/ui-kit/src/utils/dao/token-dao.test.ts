@@ -47,7 +47,7 @@ describe("resolveTokenDao", () => {
         expect(s.denomAdmin).not.toHaveBeenCalled();
     });
 
-    it("none: the node does not run x/dao", async () => {
+    it("none: a node without the DAO module has no DAOs, so it is not a failed read", async () => {
         const s = services(null, {daoByAddress: async () => { throw new DaoModuleNotSupportedError("Not Implemented"); }});
         expect(await resolveTokenDao(HONEY, s)).toEqual({status: "none", reason: "unsupported"});
     });

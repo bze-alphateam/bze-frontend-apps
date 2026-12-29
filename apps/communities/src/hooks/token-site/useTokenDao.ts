@@ -1,10 +1,10 @@
 'use client';
 
 import {useCallback} from "react";
-import {useQuery} from "@tanstack/react-query";
+import {useQuery, useQueryClient} from "@tanstack/react-query";
 import {defaultTokenDaoServices, resolveTokenDao, type TokenDao, type TokenDaoServices} from "@bze/bze-ui-kit";
 
-import {readDenomAuthority} from "@/lib/token-site/denom-authority";
+import {forgetPendingDenomAuthority, readDenomAuthority} from "@/lib/token-site/denom-authority";
 
 /** The chain reads, with the denom's admin read shared with the rest of the token page. */
 export const tokenDaoServices: TokenDaoServices = {
@@ -41,6 +41,7 @@ export interface TokenDaoState {
  * read is `unknown` once its retries are over; a DAO already found stays when a later re-read fails.
  */
 export function useTokenDao(denom: string | undefined, services: TokenDaoServices = tokenDaoServices): TokenDaoState {
+    const queryClient = useQueryClient();
     const {data, error, isLoading, refetch} = useQuery<TokenDao>({
         queryKey: tokenDaoKey(denom ?? ""),
         queryFn: async () => {
@@ -53,10 +54,15 @@ export function useTokenDao(denom: string | undefined, services: TokenDaoService
         retry: RETRIES,
     });
 
-    // A disabled query still runs on refetch.
     const reload = useCallback(async () => {
-        if (denom) await refetch();
-    }, [denom, refetch]);
+        // A disabled query still runs on refetch.
+        if (!denom) return;
+        // A read on its way may be older than the transaction this reload follows. Drop it: refetch
+        // alone would join a first read, and the admin read would join the one the page shares.
+        await queryClient.cancelQueries({queryKey: tokenDaoKey(denom), exact: true});
+        forgetPendingDenomAuthority(denom);
+        await refetch();
+    }, [denom, queryClient, refetch]);
 
     let tokenDao = data;
     // An old "no DAO" is not repeated after a failed re-read.

@@ -92,7 +92,7 @@ describe("useTokenDao", () => {
 
     it("shares the admin read the token page makes at the same time", async () => {
         let answer: (authority: unknown) => void = () => {};
-        getFactoryDenomAuthority.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+        getFactoryDenomAuthority.mockReset().mockReturnValue(new Promise((resolve) => { answer = resolve; }));
         const {result} = renderHook(() => ({authority: useDenomAuthority(DENOM), dao: useTokenDao(DENOM, tokenDaoServices)}), {wrapper: wrapper()});
         await act(async () => { await Promise.resolve(); });
         await act(async () => answer({admin: "", mintable: false, mintableKnown: true}));
@@ -100,5 +100,22 @@ describe("useTokenDao", () => {
         await waitFor(() => expect(result.current.dao.tokenDao).toEqual({status: "none", reason: "no-admin"}));
         await waitFor(() => expect(result.current.authority?.admin).toBe(""));
         expect(getFactoryDenomAuthority).toHaveBeenCalledTimes(1);
+    });
+
+    it("reload starts a new read while one is on its way, and the new answer wins", async () => {
+        let answerOld: (authority: unknown) => void = () => {};
+        getFactoryDenomAuthority.mockReset()
+            .mockReturnValueOnce(new Promise((resolve) => { answerOld = resolve; }))
+            .mockResolvedValue({admin: "bze1dao", mintable: true, mintableKnown: true});
+        const services = make({denomAdmin: tokenDaoServices.denomAdmin});
+        const {result} = renderHook(() => useTokenDao(DENOM, services), {wrapper: wrapper()});
+        await waitFor(() => expect(getFactoryDenomAuthority).toHaveBeenCalledTimes(1));
+
+        await act(() => result.current.reload());
+        await waitFor(() => expect(result.current.tokenDao).toEqual({status: "qualifies", dao: DAO}));
+        expect(getFactoryDenomAuthority).toHaveBeenCalledTimes(2);
+
+        await act(async () => answerOld({admin: "", mintable: false, mintableKnown: true}));
+        expect(result.current.tokenDao).toEqual({status: "qualifies", dao: DAO});
     });
 });

@@ -30,8 +30,18 @@ describe("loadDirectSubDaos", () => {
         expect((await loadDirectSubDaos(PARENT, services)).map((d) => d.id)).toEqual(["1", "2"]);
     });
 
+    it("leaves out a DAO whose admin is another account", async () => {
+        const services = pages({items: [dao("1"), dao("2", {admin: "bze1someoneelse"})], nextKey: null});
+        expect((await loadDirectSubDaos(PARENT, services)).map((d) => d.id)).toEqual(["1"]);
+    });
+
     it("is empty for a DAO that administers none", async () => {
         expect(await loadDirectSubDaos(PARENT, pages({items: [], nextKey: null}))).toEqual([]);
+    });
+
+    it("throws when the first page fails, never an empty list", async () => {
+        const daosByAdmin = vi.fn<DirectSubDaosServices["daosByAdmin"]>().mockRejectedValue(new Error("down"));
+        await expect(loadDirectSubDaos(PARENT, {daosByAdmin})).rejects.toThrow("down");
     });
 
     it("throws when a later page fails, never a partial list", async () => {
