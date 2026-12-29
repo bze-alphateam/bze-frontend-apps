@@ -50,6 +50,15 @@ export const tsEyebrow = {
     fontWeight: 700,
 } as const;
 
+/**
+ * At least the height of the viewport: the visible one (`dvh`, which follows a phone's browser
+ * bars), or `vh` where the browser lacks it. Goes in a `css` prop: a style prop holds one value.
+ */
+export const tsFullHeight = {
+    minHeight: "100vh",
+    "@supports (min-height: 100dvh)": {minHeight: "100dvh"},
+} as const;
+
 /** Page width and side padding shared by the header, sections and footer (the Hive Glow container). */
 export const tsContainer = {
     maxW: "1200px",
