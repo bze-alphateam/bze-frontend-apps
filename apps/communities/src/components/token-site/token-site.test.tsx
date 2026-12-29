@@ -28,6 +28,7 @@ vi.mock("@/hooks/token-site/useTokenBrandKit", async () => {
     return {useTokenBrandKit: () => DEFAULT_DENOM_BRANDING};
 });
 vi.mock("@/hooks/token-site/useEarnOpportunities", () => ({useEarnOpportunities: () => ({opportunities: []})}));
+vi.mock("@/hooks/token-site/useTokenDao", () => ({useTokenDao: () => ({tokenDao: undefined, isLoading: true, reload: vi.fn()})}));
 vi.mock("@/hooks/token-site/useTokenFeeMode", () => ({TokenFeeModeProvider: ({children}: { children: ReactNode }) => children}));
 vi.mock("@/hooks/token-site/useTokenWallet", () => ({
     TokenWalletProvider: ({children}: { children: ReactNode }) => children,
@@ -56,6 +57,7 @@ vi.mock("./stake/fixed-term-programs", () => ({
 // The other sections have their own tests.
 vi.mock("./activity", () => ({ActivitySnippet: () => null}));
 vi.mock("./burn", () => ({BurnRaffle: () => null, BurnSection: () => null}));
+vi.mock("./dao", () => ({DaoSection: () => null}));
 vi.mock("./earn", () => ({EarnSection: () => null}));
 vi.mock("./key-numbers", () => ({KeyNumbers: () => null}));
 vi.mock("./site-footer", () => ({SiteFooter: () => null}));

@@ -1,0 +1,137 @@
+import type {ReactNode} from "react";
+import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
+import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
+import type {Asset, Dao, DaoProposal, ScanActivity, StakeSource} from "@bze/bze-ui-kit";
+
+import {type DaoReads, DaoReadsProvider} from "@/hooks/token-site/useDaoReads";
+import {TokenTxFeedProvider} from "@/hooks/token-site/useTokenLiveUpdates";
+
+// Made-up DAOs of one token and in-memory reads, for the tests of the token site's DAO parts.
+
+export const ALPHA = "factory/bze1rootdao/ualpha";
+export const ALPHA_ASSET: Asset = {type: "factory", denom: ALPHA, decimals: 6, name: "AlphaTeam", ticker: "ALPHA", logo: "", stable: false, verified: false};
+export const WALLET = "bze1walletwalletwallet";
+
+const HOUR = 3600;
+/** Unix seconds; texts round down, so leave some slack ("in 14 hours" is 14.5). */
+export const inHours = (hours: number): string => String(Math.round(Date.now() / 1000 + hours * HOUR));
+
+const dao = (over: Partial<Dao>): Dao => ({
+    pending_admin: "", description: "", members: [], electorate: null, created_at: "1793000000", admin_seq: "0", pending_admin_seq: "0",
+    config: {
+        min_quorum: "0.334000000000000000", threshold: "0.500000000000000000", voting_period: "172800s", allow_expedite: true, expedited_period: "86400s",
+        expedite_quorum: "0.667000000000000000", expedite_threshold: "0.667000000000000000", open_submission: false, proposal_cost: null,
+        proposal_deposit: null, deposit_refund_policy: "ALWAYS", cost_destination: "TREASURY", kept_deposit_destination: "TREASURY",
+    },
+    ...over,
+}) as Dao;
+
+/** The token's own DAO: ALPHA's stakers vote, nobody else controls it. */
+export const ROOT = dao({
+    id: "7", address: "bze1rootdaorootdaoroot", admin: "bze1rootdaorootdaoroot", type: "DAO_TYPE_STAKE", name: "AlphaTeam Council",
+    description: "Looks after ALPHA. See https://alpha.example.", electorate: {sr_ids: [], dr_denom: ALPHA},
+});
+/** A member list the token's DAO runs. */
+export const CREW = dao({id: "8", address: "bze1crewcrewcrewcrew", admin: ROOT.address, type: "DAO_TYPE_STATIC_LIST", name: "Alpha Dev Crew", members: [WALLET, "bze1membertwomembertwo", "bze1memberthreememberthree"]});
+/** Run by the token's DAO, with nobody to vote yet. */
+export const GRANTS = dao({id: "9", address: "bze1grantsgrantsgrants", admin: ROOT.address, type: "DAO_TYPE_STAKE", name: "Alpha Grants", electorate: {sr_ids: [], dr_denom: ""}});
+/** One level further down: run by the crew. */
+export const NESTED = dao({id: "10", address: "bze1nestednestednested", admin: CREW.address, type: "DAO_TYPE_STATIC_LIST", name: "Alpha Servers", members: [WALLET]});
+/** Not below the token's DAO. */
+export const STRANGER = dao({id: "11", address: "bze1strangerstranger", admin: "bze1strangerstranger", type: "DAO_TYPE_STATIC_LIST", name: "Someone else", members: [WALLET]});
+
+export const proposal = (over: Partial<DaoProposal> = {}): DaoProposal => ({
+    id: "20", dao_id: ROOT.id, proposer: WALLET, title: "Sell some ALPHA", summary: "", msgs: [], expedited: true, status: "VOTING", submit_height: "100",
+    submit_time: inHours(-10), voting_end: inHours(14.5), pinned_config: ROOT.config, pinned_electorate: ROOT.electorate, pinned_denominator: "12500000000",
+    pinned_deposit: null, yes: "5000000000", no: "1000000000", abstain: "0", cleanup_cursor: "0", ...over,
+});
+
+const POOL: StakeSource = {kind: "dr", stakingDenom: ALPHA, lockDays: 7, staked: "12500000000", own: "0"};
+
+export const activityRow = (over: Partial<ScanActivity> = {}): ScanActivity => ({
+    time: "2026-12-28T23:09:00Z", height: 500, tx_index: 0, tx_hash: "A".repeat(64), kind: "transfer", category: "received", is_signer: false, success: true,
+    counterparty: {address: "bze1senderdersendersender", label: null, moniker: null}, deltas: [{denom: ALPHA, amount: "15000000000"}], msg_types: [], ...over,
+});
+
+const unused = async (): Promise<never> => {
+    throw new Error("not read by these tests");
+};
+
+const ALL = [ROOT, CREW, GRANTS, NESTED, STRANGER];
+
+/** What the chain and BZE Scan answer; `over` replaces single reads. */
+export interface DaoWorld {
+    daos: Dao[];
+    proposals: Record<string, DaoProposal[]>;
+    power: Record<string, string>;
+    ballots: Record<string, "YES" | "NO" | "ABSTAIN">;
+    chain: Partial<DaoReads["view"]["chain"]>;
+    reads: Partial<DaoReads>;
+}
+
+export function daoReads(over: Partial<DaoWorld> = {}): DaoReads {
+    const {daos = ALL, proposals = {[ROOT.id]: [proposal()]}, power = {}, ballots = {}, chain = {}, reads = {}} = over;
+    const byAddress = (address: string) => daos.find((item) => item.address === address) ?? null;
+    const pathOf = (from: Dao): string[] => {
+        const path = [from.address];
+        for (let next = byAddress(from.admin); next && !path.includes(next.address); next = byAddress(next.admin)) path.push(next.address);
+        return path;
+    };
+
+    return {
+        view: {
+            chain: {
+                getDao: async (id) => daos.find((item) => item.id === id) ?? null,
+                getDaoByAddress: async (address) => byAddress(address),
+                getParams: async () => ({min_expedite_delay: "86400s"}) as never,
+                getController: async (id) => {
+                    const path = pathOf(daos.find((item) => item.id === id)!);
+                    return {controller: path[path.length - 1], end_reason: "SELF_OWNED", path} as never;
+                },
+                getBalances: async (address) => (address === ROOT.address ? [{denom: ALPHA, amount: "15000000000"}, {denom: "ubze", amount: "5000000000"}] : []),
+                getOpenProposals: async (id) => proposals[id] ?? [],
+                getStakeSources: async (electorate) => (electorate.dr_denom ? [POOL] : []),
+                getVotingPower: async (id) => ({
+                    current: power[id] ?? "0",
+                    proposals: (proposals[id] ?? []).map((item) => ({proposal_id: item.id, eligible_weight: power[id] ?? "0"})),
+                }) as never,
+                ...chain,
+            },
+            scan: {daoDetail: unused, history: unused, votesByVoter: unused} as never,
+        },
+        directSubDaos: {daosByAdmin: async (admin) => ({items: daos.filter((item) => item.admin === admin), nextKey: null})},
+        subDaoCounts: {
+            chain: {getDaosByAdmin: async (admin: string) => ({items: daos.filter((item) => item.admin === admin), nextKey: null})},
+            scan: {
+                listDaos: async ({admin}: { admin?: string }) => ({
+                    items: daos.filter((item) => item.admin === admin).map((item) => ({id: Number(item.id), proposals_open: (proposals[item.id] ?? []).length})),
+                    next_cursor: null,
+                }),
+            },
+        } as never,
+        activity: {activity: async () => ({items: [activityRow()], next_cursor: null, total: 1})},
+        ballot: async (proposalId, voter) => (ballots[proposalId]
+            ? {proposal_id: proposalId, voter, option: ballots[proposalId], weight: "1", shares: []}
+            : null),
+        stakingRewardDenom: async () => ALPHA,
+        ...reads,
+    };
+}
+
+/** The providers the DAO parts need: a fresh cache, the given reads and no live feed. */
+export function daoWrapper(reads: DaoReads) {
+    const client = new QueryClient({defaultOptions: {queries: {retryDelay: 0}}});
+    const feed = {subscribe: () => () => {}, loadPrograms: async () => []};
+
+    return function Wrapper({children}: { children: ReactNode }) {
+        return (
+            <QueryClientProvider client={client}>
+                <ChakraProvider value={defaultSystem}>
+                    <TokenTxFeedProvider feed={feed}>
+                        <DaoReadsProvider reads={reads}>{children}</DaoReadsProvider>
+                    </TokenTxFeedProvider>
+                </ChakraProvider>
+            </QueryClientProvider>
+        );
+    };
+}

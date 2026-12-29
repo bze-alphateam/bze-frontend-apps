@@ -1,0 +1,209 @@
+'use client';
+
+import {createContext, createElement, type ReactNode, useCallback, useContext} from "react";
+import {useQuery, useQueryClient} from "@tanstack/react-query";
+import {
+    type Dao,
+    type DaoBallot,
+    type DaoVoteOption,
+    type DaoView,
+    type DaoViewDeps,
+    type DaoVotingPowerResponse,
+    defaultDirectSubDaosServices,
+    defaultTokenDaoServices,
+    type DirectSubDaosServices,
+    liveDaoViewDeps,
+    liveProposalDeps,
+    liveSubDaoDeps,
+    liveTreasuryScan,
+    loadDaoView,
+    loadSubDaoCounts,
+    loadVotingPower,
+    type Part,
+    type SubDaoDeps,
+    type TreasuryScan,
+} from "@bze/bze-ui-kit";
+
+/** Everything the DAO section and the DAO page read, injected so tests need no network. */
+export interface DaoReads {
+    view: DaoViewDeps;
+    directSubDaos: DirectSubDaosServices;
+    /** The open proposals of the SubDAOs. */
+    subDaoCounts: SubDaoDeps;
+    /** The money that moved in and out of a treasury. */
+    activity: TreasuryScan;
+    /** A wallet's vote on a proposal; null when it has none. */
+    ballot: (proposalId: string, voter: string) => Promise<DaoBallot | null>;
+    /** The denom a reward program stakes. Throws when it could not be read. */
+    stakingRewardDenom: (rewardId: string) => Promise<string>;
+}
+
+export const liveDaoReads: DaoReads = {
+    view: {
+        ...liveDaoViewDeps,
+        // The proposal pages' treasury read throws on a failure, where the DAO view's answers an empty
+        // list: a treasury that could not be read must not look empty.
+        chain: {...liveDaoViewDeps.chain, getBalances: liveProposalDeps.treasury ?? liveDaoViewDeps.chain.getBalances},
+    },
+    directSubDaos: defaultDirectSubDaosServices,
+    subDaoCounts: liveSubDaoDeps,
+    activity: liveTreasuryScan,
+    ballot: liveProposalDeps.chain.getBallot,
+    stakingRewardDenom: defaultTokenDaoServices.stakingRewardDenom,
+};
+
+const DaoReadsContext = createContext<DaoReads>(liveDaoReads);
+
+/** Swaps what the DAO parts of the site read from (tests); the app reads the chain and BZE Scan. */
+export function DaoReadsProvider({reads, children}: { reads: DaoReads; children: ReactNode }) {
+    return createElement(DaoReadsContext.Provider, {value: reads}, children);
+}
+
+export const useDaoReads = (): DaoReads => useContext(DaoReadsContext);
+
+const ROOT_KEY = ["token-site", "dao"] as const;
+const STALE_TIME = 30_000;
+const RETRIES = 2;
+// Same cadence as the holders pool and the reward programs.
+const RELOAD_INTERVAL = 150_000;
+
+const newer = <T>(previous: Part<T> | undefined, next: Part<T>): Part<T> => (next.ok || !previous?.ok ? next : previous);
+
+/** The view just read, with the parts it failed to read taken from the one shown before. */
+const keepReadParts = (previous: DaoView | null | undefined, next: DaoView): DaoView => (previous ? {
+    ...next,
+    params: newer(previous.params, next.params),
+    controller: newer(previous.controller, next.controller),
+    treasury: newer(previous.treasury, next.treasury),
+    openProposals: newer(previous.openProposals, next.openProposals),
+    sources: newer(previous.sources, next.sources),
+} : next);
+
+export interface DaoViewState {
+    /** Undefined while it loads or when it could not be read; null when the chain has no such DAO. */
+    view: DaoView | null | undefined;
+    isError: boolean;
+    reload: () => void;
+}
+
+/** One DAO as its page shows it (ui-kit's `loadDaoView`), cached for the whole site and read again every few minutes. */
+export function useDaoView(id: string | undefined): DaoViewState {
+    const {view: deps} = useDaoReads();
+    const queryClient = useQueryClient();
+    const queryKey = [...ROOT_KEY, "view", id ?? ""];
+    const {data, isError, refetch} = useQuery<DaoView | null>({
+        queryKey,
+        queryFn: async () => {
+            const result = await loadDaoView(deps, id!);
+            return result.state === "ok" ? keepReadParts(queryClient.getQueryData<DaoView | null>(queryKey), result.view) : null;
+        },
+        enabled: Boolean(id),
+        staleTime: STALE_TIME,
+        refetchInterval: RELOAD_INTERVAL,
+        retry: RETRIES,
+    });
+
+    return {view: data, isError: isError && data === undefined, reload: useCallback(() => void refetch(), [refetch])};
+}
+
+export interface MyDaoPower {
+    /** Undefined without a wallet, while it loads and when it could not be read. */
+    power: DaoVotingPowerResponse | undefined;
+    isError: boolean;
+    /** The wallet's option on an open proposal: null without a vote, undefined when not known. */
+    votedOn: (proposalId: string) => DaoVoteOption | null | undefined;
+    reload: () => void;
+}
+
+/** The wallet's voting power in a DAO and its votes on the open proposals, from the chain. */
+export function useMyDaoPower(daoId: string, wallet: string | undefined, openIds: readonly string[]): MyDaoPower {
+    const {view: deps, ballot} = useDaoReads();
+    const power = useQuery({
+        queryKey: [...ROOT_KEY, "power", daoId, wallet ?? ""],
+        queryFn: async () => {
+            const answer = await loadVotingPower(deps, daoId, wallet!);
+            if (!answer) throw new Error(`the node has no voting power for DAO ${daoId}`);
+            return answer;
+        },
+        enabled: Boolean(wallet),
+        staleTime: STALE_TIME,
+        refetchInterval: RELOAD_INTERVAL,
+        retry: RETRIES,
+    });
+    const votes = useQuery({
+        queryKey: [...ROOT_KEY, "votes", wallet ?? "", ...openIds],
+        // A vote that could not be read is left out, so it stays unknown.
+        queryFn: async () => new Map((await Promise.all(openIds.map(async (id): Promise<[string, DaoVoteOption | null][]> => {
+            try {
+                return [[id, (await ballot(id, wallet!))?.option ?? null]];
+            } catch {
+                return [];
+            }
+        }))).flat()),
+        enabled: Boolean(wallet) && openIds.length > 0,
+        staleTime: STALE_TIME,
+        refetchInterval: RELOAD_INTERVAL,
+    });
+
+    const {refetch} = power;
+    return {
+        power: power.data,
+        isError: power.isError && !power.data,
+        votedOn: (proposalId) => votes.data?.get(proposalId),
+        reload: useCallback(() => void refetch(), [refetch]),
+    };
+}
+
+/** The open proposals of the DAOs `dao` runs, by DAO id; undefined until BZE Scan answered. */
+export function useSubDaoCounts(dao: Pick<Dao, "address">, hasSubDaos: boolean): ReadonlyMap<string, number> | undefined {
+    const {subDaoCounts} = useDaoReads();
+
+    return useQuery({
+        queryKey: [...ROOT_KEY, "sub-dao-counts", dao.address],
+        queryFn: () => loadSubDaoCounts(subDaoCounts, dao),
+        enabled: hasSubDaos,
+        staleTime: STALE_TIME,
+    }).data;
+}
+
+/** What the DAOs' voters stake, by DAO id: the denoms known so far (a reward program's is read by its id). */
+export function useVoterDenoms(daos: readonly Dao[]): (dao: Dao) => string[] {
+    const {stakingRewardDenom} = useDaoReads();
+    const ids = [...new Set(daos.flatMap((dao) => dao.electorate?.sr_ids ?? []))].sort();
+    const {data} = useQuery({
+        queryKey: [...ROOT_KEY, "program-denoms", ...ids],
+        queryFn: async () => new Map((await Promise.all(ids.map(async (id): Promise<[string, string][]> => {
+            try {
+                return [[id, await stakingRewardDenom(id)]];
+            } catch {
+                return [];
+            }
+        }))).flat()),
+        enabled: ids.length > 0,
+        staleTime: STALE_TIME,
+    });
+
+    return ({electorate}) => {
+        const denoms = [electorate?.dr_denom, ...(electorate?.sr_ids ?? []).map((id) => data?.get(id))];
+        return [...new Set(denoms.filter((denom): denom is string => Boolean(denom)))];
+    };
+}
+
+/** The balances of a DAO's account, for a list of DAOs. */
+export function useDaoTreasury(address: string) {
+    const {view: {chain}} = useDaoReads();
+
+    return useQuery({
+        queryKey: [...ROOT_KEY, "treasury", address],
+        queryFn: () => chain.getBalances(address),
+        staleTime: STALE_TIME,
+        retry: RETRIES,
+    });
+}
+
+/** Reads everything about the site's DAOs that is on screen again (after a transaction). */
+export function useReloadDaos(): () => Promise<void> {
+    const queryClient = useQueryClient();
+
+    return useCallback(() => queryClient.invalidateQueries({queryKey: ROOT_KEY}), [queryClient]);
+}

@@ -3,6 +3,7 @@ import {type ReactNode, useEffect} from "react";
 import {render, screen, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
+import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {WalletState} from "@interchain-kit/core";
 import BigNumber from "bignumber.js";
 import type {Asset, DenomBranding} from "@bze/bze-ui-kit";
@@ -101,8 +102,11 @@ function renderPage(denom: string, asset: Asset | null = makeAsset(denom)) {
     useDenomParam.mockReturnValue(denom);
     useAsset.mockReturnValue({asset: asset ?? undefined, isLoading: false});
 
+    const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
     return render(<TokenPage/>, {
-        wrapper: ({children}: { children: ReactNode }) => <ChakraProvider value={defaultSystem}>{children}</ChakraProvider>,
+        wrapper: ({children}: { children: ReactNode }) => (
+            <QueryClientProvider client={client}><ChakraProvider value={defaultSystem}>{children}</ChakraProvider></QueryClientProvider>
+        ),
     });
 }
 

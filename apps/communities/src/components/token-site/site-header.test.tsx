@@ -102,7 +102,7 @@ describe("SiteHeader", () => {
 
     it("links back to the token page from an inner page and marks the current one", async () => {
         const user = userEvent.setup();
-        const sections = siteSections({denom: ASSET.denom, hasEarn: false, hasTrade: false, page: "inner"});
+        const sections = siteSections({denom: ASSET.denom, hasDao: false, hasEarn: false, hasTrade: false, page: "inner"});
         const {container} = renderHeader(ASSET, {sections, current: "activity", homeHref: "/token?denom=factory%2Fbze1owner%2Fupage"});
 
         expect(container.querySelector('header a[href="/token?denom=factory%2Fbze1owner%2Fupage"]')).toHaveTextContent("Page Token");
