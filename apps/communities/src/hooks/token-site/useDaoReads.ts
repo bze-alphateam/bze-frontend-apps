@@ -3,6 +3,7 @@
 import {createContext, createElement, type ReactNode, useCallback, useContext} from "react";
 import {useQuery, useQueryClient} from "@tanstack/react-query";
 import {
+    browserStorage,
     type Dao,
     type DaoBallot,
     type DaoSearchClient,
@@ -16,16 +17,20 @@ import {
     type DirectSubDaosServices,
     getTxEvents,
     getTxLanding,
+    type KeyValueStorage,
     liveDaoSearch,
     liveDaoViewDeps,
     liveNominationChain,
     liveProposalDeps,
     liveRelationDeps,
     liveSubDaoDeps,
+    liveTokenDaoSetupDeps,
     liveTreasuryScan,
     loadDaoExtras,
     loadDaoView,
+    loadPendingAt,
     loadSubDaoCounts,
+    loadTokenDaoSetup,
     loadVotingPower,
     type NominationChain,
     type Part,
@@ -33,6 +38,9 @@ import {
     type ProposalDeps,
     type RelationDeps,
     type SubDaoDeps,
+    type TokenDaoSetup,
+    type TokenDaoSetupDeps,
+    tokenDaoTxKey,
     type TreasuryScan,
 } from "@bze/bze-ui-kit";
 
@@ -64,6 +72,8 @@ export interface DaoReads {
     daoSearch: DaoSearchClient | null;
     /** What became of a transaction: whether it landed, and its events. */
     transactions: { landing: typeof getTxLanding; events: typeof getTxEvents };
+    /** What giving the token a DAO takes: the chain's limits, the token's staking and the DAO its admin may have created already. */
+    setup: TokenDaoSetupDeps;
 }
 
 export const liveDaoReads: DaoReads = {
@@ -84,6 +94,7 @@ export const liveDaoReads: DaoReads = {
     nominations: liveNominationChain,
     daoSearch: liveDaoSearch,
     transactions: {landing: getTxLanding, events: getTxEvents},
+    setup: liveTokenDaoSetupDeps,
 };
 
 const DaoReadsContext = createContext<DaoReads>(liveDaoReads);
@@ -264,6 +275,40 @@ export function useDaoTreasury(address: string) {
         staleTime: STALE_TIME,
         retry: RETRIES,
     });
+}
+
+const heldInPage = new Map<string, string>();
+
+/** Where the transactions that give a token its DAO are remembered: the browser's storage, else this page only. */
+export const setupStorage = (): KeyValueStorage => browserStorage() ?? {
+    getItem: (key) => heldInPage.get(key) ?? null,
+    setItem: (key, value) => void heldInPage.set(key, value),
+    removeItem: (key) => void heldInPage.delete(key),
+};
+
+export interface TokenDaoSetupState {
+    /** Undefined while it loads and when it could not be read. */
+    setup: TokenDaoSetup | undefined;
+    /** The last read failed: whether there is a DAO already is not known, whatever was read before. */
+    isError: boolean;
+    isFetching: boolean;
+    reload: () => Promise<unknown>;
+}
+
+/** Where the token's admin (`wallet`) stands with giving it a DAO. Only ever read for the admin. */
+export function useTokenDaoSetup(denom: string, wallet: string): TokenDaoSetupState {
+    const {setup: deps} = useDaoReads();
+    const {data, isError, isFetching, refetch} = useQuery<TokenDaoSetup>({
+        queryKey: [...ROOT_KEY, "setup", denom, wallet],
+        queryFn: () => loadTokenDaoSetup({denom, creator: wallet, sentHash: loadPendingAt(setupStorage(), tokenDaoTxKey(denom, wallet))?.hash ?? null}, deps),
+        // Read again on every page that shows it: staking or creating the DAO changes it.
+        staleTime: 0,
+        // Not when the wallet's window closes, in the middle of a form.
+        refetchOnWindowFocus: false,
+        retry: RETRIES,
+    });
+
+    return {setup: data, isError, isFetching, reload: refetch};
 }
 
 /** Reads everything about the site's DAOs that is on screen again (after a transaction). */

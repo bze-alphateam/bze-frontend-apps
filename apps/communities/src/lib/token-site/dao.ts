@@ -156,7 +156,7 @@ export type PrizeOf = (rewardId: string) => string | undefined;
  * Reward programs named together, by what they pay: "Fixed-term program (BZE)". The number stands in for a prize
  * that isn't known, and tells programs with the same prize apart: "Fixed-term program (BZE) #12".
  */
-export function programTitles(rewardIds: readonly string[], prizeOf?: PrizeOf): string[] {
+export function programTitles(rewardIds: readonly string[], prizeOf?: PrizeOf, named = (prize: string) => `Fixed-term program (${prize})`): string[] {
     const prizes = rewardIds.map((id) => prizeOf?.(id));
     return rewardIds.map((id, i) => {
         const n = Number(id);
@@ -164,14 +164,14 @@ export function programTitles(rewardIds: readonly string[], prizeOf?: PrizeOf): 
         const prize = prizes[i];
         if (!prize) return `Fixed-term program ${number}`;
         const shared = prizes.filter((other) => other === prize).length > 1;
-        return `Fixed-term program (${prize})${shared ? ` ${number}` : ""}`;
+        return `${named(prize)}${shared ? ` ${number}` : ""}`;
     });
 }
 
 /** The voting sources of a DAO as the token site's Stake section names them. */
-export function sourceTitles(sources: readonly StakeSource[], prizeOf?: PrizeOf): string[] {
+export function sourceTitles(sources: readonly ({ kind: "dr" } | { kind: "sr"; id: string })[], prizeOf?: PrizeOf, named?: (prize: string) => string): string[] {
     const programs = sources.flatMap((source) => (source.kind === "sr" ? [source.id] : []));
-    const titles = programTitles(programs, prizeOf);
+    const titles = programTitles(programs, prizeOf, named);
     return sources.map((source) => (source.kind === "dr" ? "Holders pool" : titles[programs.indexOf(source.id)]));
 }
 

@@ -39,10 +39,12 @@ export interface TokenDaoTarget {
     status?: string;
     /** The Proposals tab's page; the first one when absent. */
     page?: number;
+    /** The page where the token's admin gives it a DAO, instead of the DAO. */
+    create?: boolean;
 }
 
 /** The page of the token's DAO, or of one of the DAOs it runs. */
-export const tokenDaoPath = (denom: string, {dao, tab, proposal, propose, status, page}: TokenDaoTarget = {}): string =>
+export const tokenDaoPath = (denom: string, {dao, tab, proposal, propose, status, page, create}: TokenDaoTarget = {}): string =>
     withQuery(DAO_PATH, {
         [DENOM_PARAM]: denom,
         ...(dao ? {dao} : {}),
@@ -51,6 +53,7 @@ export const tokenDaoPath = (denom: string, {dao, tab, proposal, propose, status
         ...(propose ? {propose} : {}),
         ...(status ? {status} : {}),
         ...(page && page > 1 ? {page: String(page)} : {}),
+        ...(create ? {create: "new"} : {}),
     });
 
 /** A section of the token page from another page of the token site. */

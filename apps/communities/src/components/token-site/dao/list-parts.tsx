@@ -54,7 +54,7 @@ export function FilterSelect({label, value, options, onChange}: FilterSelectProp
     );
 }
 
-export function FilterSwitch({label, checked, onChange}: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+export function FilterSwitch({label, hideLabel, checked, onChange}: { label: string; /** The label is only its accessible name. */ hideLabel?: boolean; checked: boolean; onChange: (checked: boolean) => void }) {
     return (
         <Flex align="center" gap="10px" minH="44px" fontSize="14px">
             <chakra.button
@@ -87,7 +87,7 @@ export function FilterSwitch({label, checked, onChange}: { label: string; checke
                     transition="left 0.15s"
                 />
             </chakra.button>
-            <span aria-hidden="true">{label}</span>
+            {!hideLabel && <span aria-hidden="true">{label}</span>}
         </Flex>
     );
 }

@@ -46,6 +46,7 @@ import {
     daoSupplyOf,
     type CreateDaoContext,
     type CreateDaoDraft,
+    withExpedite,
 } from './create'
 import {validateDaoConfig} from './validate'
 import type {DaoStakeSource} from './create-sources'
@@ -871,5 +872,17 @@ describe('member CSV import', () => {
         expect(MEMBER_CSV_EXAMPLE.split('\n')[1]).toBe('address_1,name_1')
         expect(MEMBER_CSV_EXAMPLE).not.toMatch(/bze1/)
         expect(readMemberCsv(MEMBER_CSV_EXAMPLE).addresses).toEqual([])
+    })
+})
+
+describe('withExpedite', () => {
+    it('brings the hidden fields up to the normal vote before it shows them', () => {
+        const rules = {...presetRules('simple-majority'), quorumPct: '60', thresholdPct: '55', votingDays: '2', expeditedDays: '3', expediteQuorumPct: '40', expediteThresholdPct: '70'}
+        expect(withExpedite(rules, true)).toMatchObject({allowExpedite: true, expediteQuorumPct: '60', expediteThresholdPct: '70', expeditedDays: '2'})
+    })
+
+    it('keeps the fields when it is turned off', () => {
+        const rules = presetRules('token-community')
+        expect(withExpedite(rules, false)).toEqual({...rules, allowExpedite: false})
     })
 })

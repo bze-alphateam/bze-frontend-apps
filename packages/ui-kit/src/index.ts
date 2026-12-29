@@ -336,25 +336,30 @@ export {
 export {textCount} from './utils/text-count';
 export type {TextCount} from './utils/text-count';
 export {
-    CREATE_DAO_STEPS, DAO_RULE_PRESETS, presetRules, rulesToConfig, rulesFromConfig, freeProposalsWarning,
+    CREATE_DAO_STEPS, DAO_RULE_PRESETS, presetRules, rulesToConfig, rulesFromConfig, freeProposalsWarning, freeProposalsLine,
     initialDraft, restoreDraft, withPresetDeposit, describeProposalMoney, validateCreateDaoStep, firstInvalidStep, liveElectorateError, buildCreateDaoFromDraft,
     memberRows, parseMemberTokens, validMembers, validateDaoAdminAddress, daoCreationFeeText, daoFeeDestinationText, daoFeeDestinationTail, rulesSentence,
     CREATE_SUBDAO_STEPS, initialSubDaoDraft, subDaoHasNoVoters, withoutVotersDeposit, validateSubDaoStep, subDaoArgsFromDraft, rulesPresetName,
-    alignHiddenRules, daoRulesPresets, rulesPresetLabel, DAO_RULE_NAMES, daoSupplyOf, isRulesEdited
+    alignHiddenRules, daoRulesPresets, rulesPresetLabel, DAO_RULE_NAMES, daoSupplyOf, isRulesEdited, withExpedite, withFilledRules, rulesFieldErrors, rulesFieldErrorCount,
+    visibleRulesFields
 } from './utils/dao/create';
 export type {
     CreateDaoStep, CreateDaoDraft, CreateDaoPreset, CreateDaoLocked, CreateDaoContext, DaoRulesDraft, DaoRulePresetId, DaoAdminChoice, MemberRow, CreateDaoArgs,
-    DaoRulesPreset, DaoSupplyOf, DaoPresetMatchContext, DaoDurationUnit
+    DaoRulesPreset, DaoSupplyOf, DaoPresetMatchContext, DaoDurationUnit, DaoRulesField
 } from './utils/dao/create';
 export {
     daoSourceKey, daoSourceRows, toggleDaoSource, validateDaoSources, summarizeDaoElectorate, electorateStakingDenom
 } from './utils/dao/create-sources';
 export type {DaoStakeSource, DaoSourceRow, DaoElectorateSummary} from './utils/dao/create-sources';
+export {pickTokenElectorate, COMPOUNDED_LABEL} from './utils/dao/token-electorate';
+export type {TokenElectorate, TokenDaoParams, StakingRewardLike, ElectorateSource, IneligibleSource} from './utils/dao/token-electorate';
 export {daoCreatedFromEvents, readDaoCreated} from './utils/dao/created';
 export type {DaoCreated, FetchTxEvents} from './utils/dao/created';
 export {getDaoStakeSources, getTxEvents, getTxLanding} from './query/dao_sources';
 export type {TxLanding} from './query/dao_sources';
 export {useCreateDao} from './hooks/useCreateDao';
+export {useDaoCreationFee} from './hooks/useDaoCreationFee';
+export type {DaoCreationFee} from './hooks/useDaoCreationFee';
 export type {CreateDaoTx, CreateDaoStatus, UseCreateDaoDeps} from './hooks/useCreateDao';
 export {WizardStep, WizardBackButton, WizardChoiceCard, DaoVotersChoice} from './components/wizard-steps';
 export type {WizardStepProps, WizardStepState, WizardStepAction, DaoVoterKind} from './components/wizard-steps';
@@ -419,7 +424,7 @@ export { useDaoAdmin, useDaoAdmins } from './hooks/useDaoAdmin';
 export type { UseDaoAdminResult, UseDaoAdminsResult } from './hooks/useDaoAdmin';
 export { lookupDaoAdmin, daoOfAdminLookup, daoPageHref, defaultDaoAdminLookupServices, DAO_ADMIN_CACHE_TTL_SECONDS } from './utils/dao/admin-lookup';
 export type { DaoAdminLookup, DaoAdminLookupServices } from './utils/dao/admin-lookup';
-export { resolveTokenDao, defaultTokenDaoServices } from './utils/dao/token-dao';
+export { resolveTokenDao, resolveTokenVoters, defaultTokenDaoServices } from './utils/dao/token-dao';
 export type { TokenDao, TokenDaoServices } from './utils/dao/token-dao';
 export { loadDirectSubDaos, defaultDirectSubDaosServices } from './utils/dao/direct-sub-daos';
 export type { DirectSubDaosServices } from './utils/dao/direct-sub-daos';

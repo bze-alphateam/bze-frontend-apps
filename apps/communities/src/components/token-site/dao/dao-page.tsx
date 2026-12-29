@@ -18,6 +18,7 @@ import {Shimmer} from "../activity/parts";
 import {TokenSiteTheme, TsLink, ts} from "../kit";
 import {Muted, Unread} from "./bits";
 import {NewProposal} from "./composer/new-proposal";
+import {CreateDao} from "./create/create-dao";
 import {DaoHero} from "./dao-hero";
 import {Overview} from "./overview";
 import {NotThisDaosProposal, ProposalView} from "./proposal/proposal-view";
@@ -219,6 +220,7 @@ function DaoLoader({asset}: { asset: Asset }) {
     const own = tokenDao?.status === "qualifies" && (!kept || tokenDao.dao.id === kept.root.id) ? tokenDao.dao : undefined;
     const root = own ?? kept?.root;
 
+    if (params.get("create")) return <CreateDao asset={asset} tokenDao={tokenDao} onRetry={() => void reload()}/>;
     if (!root) {
         if (!tokenDao) return <PageSkeleton/>;
         if (tokenDao.status === "unknown") {
@@ -258,7 +260,10 @@ function DaoPageContent() {
     return <InnerSite denom={denom} current={DAO_SECTION_ID}>{(asset) => <DaoLoader asset={asset}/>}</InnerSite>;
 }
 
-/** `/token/dao?denom=&dao=&tab=&proposal=&propose=`: the token's DAO, one of the DAOs it runs, a proposal of either or a new one, inside the token's site. */
+/**
+ * `/token/dao?denom=&dao=&tab=&proposal=&propose=`: the token's DAO, one of the DAOs it runs, a proposal of either or a
+ * new one, inside the token's site. `&create=new`: where the token's admin gives it a DAO.
+ */
 export function DaoPage() {
     return (
         <Suspense fallback={<TokenSiteTheme kit={DEFAULT_DENOM_BRANDING}><div/></TokenSiteTheme>}>

@@ -184,6 +184,8 @@ export type {
 } from './lib/treasury-activity';
 export {checkTreasury, treasuryWarnings} from './lib/treasury-check';
 export type {TreasuryShortfall, TreasuryCheck, TreasuryCheckInput, TreasuryWarnings} from './lib/treasury-check';
+export {loadTokenDaoSetup, handOverTarget, buildChangeTokenAdminMsg, tokenDaoTxKey, tokenHandOverKey} from './lib/token-dao-setup';
+export type {TokenDaoSetup, TokenDaoSetupDeps} from './lib/token-dao-setup';
 export {ACTIONS_FAILED_TEXT, actionsFailed, plainSuccess} from './lib/tx-result';
 export {useActionFlow} from './hooks/useActionFlow';
 export type {ActionKind, FlowState, ActionFlowDeps, ActionFlow} from './hooks/useActionFlow';
@@ -200,6 +202,8 @@ export {PROPOSAL_POLL_MS, useProposalPage} from './hooks/useProposalPage';
 export type {ProposalPage as ProposalPageState} from './hooks/useProposalPage';
 export {useProposalSubmit} from './hooks/useProposalSubmit';
 export type {SignAndBroadcast, SubmitState, ProposalSubmitDeps} from './hooks/useProposalSubmit';
+export {useTokenHandOver} from './hooks/useTokenHandOver';
+export type {HandOverState, TokenHandOverDeps} from './hooks/useTokenHandOver';
 export {useProposerStatus} from './hooks/useProposerStatus';
 export {useRelations} from './hooks/useRelations';
 export type {FreshRelations} from './hooks/useRelations';
@@ -230,7 +234,7 @@ export {showLandedToast} from './lib/landed-toast';
 export type {LandedToaster} from './lib/landed-toast';
 export {
     liveDaoScan, liveDaoViewChain, liveDaoViewDeps, liveTreasuryScan, liveProposalChain, liveSubDaoLookup, liveProposalDeps, liveRelationChain,
-    liveSubDaoDeps, liveRelationDeps, liveTokenAdminChain, liveTokenAuthorities, liveNominationChain, liveDaoSearch,
+    liveSubDaoDeps, liveRelationDeps, liveTokenAdminChain, liveTokenAuthorities, liveNominationChain, liveDaoSearch, liveTokenDaoSetupDeps,
 } from './lib/dao-chain';
 export {useDaoCoinFormat} from './hooks/useDaoCoinFormat';
 export type {CoinKnowledge} from './hooks/useDaoCoinFormat';

@@ -16,6 +16,7 @@ import {featuredRow, isPositive, myVoteOn, openRows, treasuryText} from "@/lib/t
 import {Shimmer} from "../activity/parts";
 import {TsCard, TsLinkButton, TsSection, ts, tsContainer} from "../kit";
 import {ByWidth, Muted, StatTile, TextButton, TextLink, Unread} from "./bits";
+import {AdminOffer} from "./create/offer";
 import {NewProposalButton} from "./new-proposal-button";
 import {OpenProposal, RowAction} from "./proposal-row";
 import {useTreasuryView} from "./treasury-card";
@@ -110,7 +111,8 @@ interface DaoSectionProps {
 /**
  * The token's DAO on its page, for a DAO that is T's admin and whose voters are T's stakers: its open
  * proposals, the viewer's voting power, the treasury and the SubDAOs, with the way to its own page.
- * Nothing for a token without one, a retry when it could not be told.
+ * For a token without one: the way to create it for the token's admin, nothing for anyone else. A retry when it could
+ * not be told.
  */
 export function DaoSection({asset, tokenDao, onRetry}: DaoSectionProps) {
     if (tokenDao?.status === "unknown") {
@@ -120,6 +122,7 @@ export function DaoSection({asset, tokenDao, onRetry}: DaoSectionProps) {
             </Box>
         );
     }
+    if (tokenDao?.status === "none" && tokenDao.admin) return <AdminOffer asset={asset} admin={tokenDao.admin}/>;
     if (tokenDao?.status !== "qualifies") return null;
 
     return (

@@ -19,6 +19,7 @@ import {InnerHero} from "../../activity/inner-site";
 import {Shimmer} from "../../activity/parts";
 import {TsCard, TsDialog, ts, tsEyebrow} from "../../kit";
 import {DaoCard, Muted, TextButton, Unread} from "../bits";
+import {Columns} from "../columns";
 import type {DaoPageModel} from "../types";
 import {ActionEditor} from "./action-form";
 import {ActionList} from "./action-list";
@@ -32,14 +33,6 @@ const titleStyle = {
     m: "0", fontSize: {base: "28px", md: "36px"}, lineHeight: "1.1", fontWeight: 800, letterSpacing: "-0.02em", overflowWrap: "anywhere",
 } as const;
 const heroSpace = {pt: {base: "16px", md: "32px"}, pb: {base: "20px", md: "28px"}} as const;
-
-/** The form and what goes beside it; one column on a phone. */
-const Columns = ({main, aside}: { main: React.ReactNode; aside: React.ReactNode }) => (
-    <Flex wrap="wrap" align="flex-start" gap={{base: "16px", md: "20px"}}>
-        <Box flex="999 1 560px" minW="0" maxW="100%">{main}</Box>
-        <Box as="aside" flex="1 1 340px" minW="0" maxW="100%">{aside}</Box>
-    </Flex>
-);
 
 const backTo = ({asset, parent, view: {dao}}: DaoPageModel) => ({
     href: tokenDaoPath(asset.denom, {dao: parent && dao.id, tab: "proposals"}),

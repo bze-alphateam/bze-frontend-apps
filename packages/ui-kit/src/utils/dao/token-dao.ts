@@ -29,12 +29,13 @@ export const defaultTokenDaoServices: TokenDaoServices = {
  * - `unknown`: a read failed, so none of the above can be said. `dao` is set when only the voters are unread.
  */
 export type TokenDao =
-    | { status: 'none'; reason: 'not-factory' | 'no-admin' | 'not-a-dao' | 'unsupported'; dao?: undefined }
+    | { status: 'none'; reason: 'not-factory' | 'no-admin' | 'not-a-dao' | 'unsupported'; dao?: undefined; /** The account that is the token's admin, with `not-a-dao`. */ admin?: string }
     | { status: 'qualifies'; dao: Dao; reason?: undefined }
     | { status: 'admin-dao-other-voters'; dao: Dao; reason: 'member-list' | 'no-sources' | 'other-token' }
     | { status: 'unknown'; reason: 'admin-unread' | 'dao-unread' | 'sources-unread'; dao?: Dao }
 
-async function resolveVoters(denom: string, dao: Dao, services: TokenDaoServices): Promise<TokenDao> {
+/** Whether the voters of a DAO are the token's stakers, whoever the token's admin is: `qualifies`, `admin-dao-other-voters` or, when a source could not be read, `unknown`. */
+export async function resolveTokenVoters(denom: string, dao: Dao, services: Pick<TokenDaoServices, 'stakingRewardDenom'>): Promise<TokenDao> {
     if (dao.type !== 'DAO_TYPE_STAKE') return {status: 'admin-dao-other-voters', dao, reason: 'member-list'};
 
     const rewardIds = dao.electorate?.sr_ids ?? [];
@@ -74,7 +75,7 @@ export async function resolveTokenDao(denom: string, services: TokenDaoServices 
             ? {status: 'none', reason: 'unsupported'}
             : {status: 'unknown', reason: 'dao-unread'};
     }
-    if (!dao) return {status: 'none', reason: 'not-a-dao'};
+    if (!dao) return {status: 'none', reason: 'not-a-dao', admin};
 
-    return resolveVoters(denom, dao, services);
+    return resolveTokenVoters(denom, dao, services);
 }

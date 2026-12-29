@@ -3,10 +3,10 @@ import {render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {WalletState} from "@interchain-kit/core";
 import BigNumber from "bignumber.js";
-import type {TokenDao} from "@bze/bze-ui-kit";
+import type {TokenDao, TokenDaoSetupDeps} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
-import {ALPHA, ALPHA_ASSET, daoReads, daoWrapper, type DaoWorld, inHours, proposal, ROOT, WALLET} from "@/test-support/dao";
+import {ALPHA, ALPHA_ASSET, daoReads, daoWrapper, type DaoWorld, inHours, proposal, ROOT, STAKING, WALLET} from "@/test-support/dao";
 
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
@@ -39,6 +39,64 @@ beforeEach(() => {
     wallet = undefined;
     connect.mockReset();
     onRetry.mockReset();
+});
+
+describe("the offer to create the token's DAO", () => {
+    const NO_DAO: TokenDao = {status: "none", reason: "not-a-dao", admin: WALLET};
+    const CREATE_PAGE = `/token/dao?${new URLSearchParams({denom: ALPHA, create: "new"})}`;
+    const renderOffer = (setup: Partial<TokenDaoSetupDeps> = {}) => renderSection({reads: {setup: {...daoReads().setup, ...setup}}}, NO_DAO);
+
+    beforeEach(() => window.localStorage.clear());
+
+    it("is only made to the token's admin, and nothing is read for anyone else", () => {
+        const getSources = vi.fn(async () => STAKING);
+        for (const other of [undefined, "bze1someone"]) {
+            wallet = other;
+            const {container, unmount} = renderOffer({getSources});
+            expect(container.querySelector("section")).toBeNull();
+            unmount();
+        }
+        expect(getSources).not.toHaveBeenCalled();
+    });
+
+    it("leads the admin to the create page", async () => {
+        wallet = WALLET;
+        renderOffer();
+        expect(await screen.findByRole("heading", {name: "Create a DAO for ALPHA"})).toBeInTheDocument();
+        expect(screen.getByText("Let ALPHA's stakers decide by vote.")).toBeInTheDocument();
+        expect(screen.getByRole("link", {name: "Create a DAO"})).toHaveAttribute("href", CREATE_PAGE);
+        expect(screen.getByText("Only you see this: your wallet is ALPHA's admin.")).toBeInTheDocument();
+    });
+
+    it("asks for staking that locks long enough first", async () => {
+        wallet = WALLET;
+        renderOffer({getSources: async () => STAKING.slice(2)});
+        expect(await screen.findByText("First ALPHA needs a holders pool or program with an unlock time of 5 days or more.")).toBeInTheDocument();
+        expect(screen.getByRole("link", {name: "Go to Stake"})).toHaveAttribute("href", "#stake");
+    });
+
+    it("reminds of a DAO that was created and is not the admin yet", async () => {
+        wallet = WALLET;
+        renderOffer({
+            scan: {
+                filtersSupported: async () => "yes",
+                listDaos: async () => ({
+                    items: [{id: 7, name: ROOT.name, type: "stake", address: ROOT.address, admin: ROOT.admin, self_governed: true, created_time: null, proposals_open: 0}],
+                    next_cursor: null, supported: true, total: null,
+                }),
+            },
+            daoDetail: async () => ({creator: WALLET}),
+        });
+        expect(await screen.findByRole("heading", {name: "AlphaTeam Council is almost ready"})).toBeInTheDocument();
+        expect(screen.getByRole("link", {name: "Make it ALPHA's admin"})).toHaveAttribute("href", CREATE_PAGE);
+    });
+
+    it("says it couldn't tell rather than offer a second DAO", async () => {
+        wallet = WALLET;
+        renderOffer({daoDetail: async () => null, scan: {filtersSupported: async () => "unknown", listDaos: async () => { throw new Error("down"); }}});
+        expect(await screen.findByText("Couldn't load ALPHA's DAO.")).toBeInTheDocument();
+        expect(screen.queryByRole("link", {name: "Create a DAO"})).not.toBeInTheDocument();
+    });
 });
 
 describe("DaoSection", () => {
