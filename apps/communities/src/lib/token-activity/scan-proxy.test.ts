@@ -22,7 +22,16 @@ describe("createScanProxyHandler", () => {
         [`txs/${HASH}`, "", `/api/v1/txs/${HASH}`],
         ["txs", "?type=%2Fbze.rewards.MsgExitStaking&status=success&limit=100&evil=1", "/api/v1/txs?type=%2Fbze.rewards.MsgExitStaking&status=success&limit=100"],
         ["modules", "", "/api/v1/modules"],
-        ["daos", "?source=sr%2F1&source=dr%2Fubze&member=x&evil=1&limit=50", "/api/v1/daos?source=sr%2F1&source=dr%2Fubze&member=x&limit=50"],
+        ["daos", "?source=sr%2F1&source=dr%2Fubze&member=x&evil=1&limit=50", "/api/v1/daos?member=x&source=sr%2F1&source=dr%2Fubze&limit=50"],
+        ["daos", `?admin=${ADDRESS}&page=2&evil=1`, `/api/v1/daos?admin=${ADDRESS}&page=2`],
+        ["daos/7", "?evil=1", "/api/v1/daos/7"],
+        ["daos/7/proposals", "?status=active&page=2&limit=20", "/api/v1/daos/7/proposals?status=active&page=2&limit=20"],
+        ["dao-proposals/20", "", "/api/v1/dao-proposals/20"],
+        ["dao-proposals/20/votes", "?option=yes&page=1", "/api/v1/dao-proposals/20/votes?option=yes&page=1"],
+        ["dao-votes", `?voter=${ADDRESS}`, `/api/v1/dao-votes?voter=${ADDRESS}`],
+        ["blocks/1500", "?limit=5", "/api/v1/blocks/1500"],
+        [`accounts/${ADDRESS}/activity`, "?category=sent&incoming=true&page=1&limit=20", `/api/v1/accounts/${ADDRESS}/activity?category=sent&incoming=true&page=1&limit=20`],
+        [`accounts/${ADDRESS}/activity`, "?incoming=yes", `/api/v1/accounts/${ADDRESS}/activity`],
         ["dao-proposals", "?status=voting&cursor=abc&evil=1", "/api/v1/dao-proposals?status=voting&cursor=abc"],
     ])("forwards %s with its own parameters only", async (path, query, target) => {
         const fetcher = scan({});
@@ -31,7 +40,7 @@ describe("createScanProxyHandler", () => {
         expect(fetcher.mock.calls[0][0]).toBe(`https://scan.test${target}`);
     });
 
-    it.each(["blocks", "txs/xyz", "accounts/cosmos1abc", "token/transfers/extra", "registry/assets", "daos/1", "dao-proposals/1"])("refuses %s", async (path) => {
+    it.each(["blocks", "txs/xyz", "accounts/cosmos1abc", "token/transfers/extra", "registry/assets", "daos/abc", "dao-proposals/1/evil", "blocks/0"])("refuses %s", async (path) => {
         const fetcher = scan({});
         const response = await call(createScanProxyHandler({baseUrl: "https://scan.test", fetcher}), path);
 
