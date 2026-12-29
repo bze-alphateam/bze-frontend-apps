@@ -1,9 +1,9 @@
 'use client';
 
 import {useState} from 'react';
-import {Box, Button, Grid, HStack, Link, Stack, Text} from '@chakra-ui/react';
+import {Box, Button, Grid, HStack, Stack, Text} from '@chakra-ui/react';
 import {LuChevronDown, LuChevronUp, LuCoins, LuFileText, LuRefreshCw, LuSlidersHorizontal, LuCable, LuNewspaper, LuPuzzle, LuTriangleAlert, LuMessageSquareText} from 'react-icons/lu';
-import {AppLink, getExplorerAccountURL, getExplorerProposalURL, IconTile, plural, truncateAddress, type GovCoin, type GovProposal} from '@bze/bze-ui-kit';
+import {AppIconButton, AppLink, getExplorerAccountURL, getExplorerProposalURL, IconTile, plural, truncateAddress, type GovCoin, type GovProposal} from '@bze/bze-ui-kit';
 import {describeProposal, humanise, type Action, type Entry, type Part} from '@/lib/governance/describe';
 import {moduleName} from '@/lib/governance/describe/modules';
 import {coinText, coinsText, isOpen, type DenomResolver} from '@/lib/governance/details';
@@ -46,13 +46,14 @@ const Mono = ({children}: {children: React.ReactNode}) => (
 
 const BECH32 = /^bze1[02-9ac-hj-np-z]{38,58}$/;
 
-/** An explorer link for a bze1 address; anything else (the body is untrusted) as plain text. */
+/** A bze1 address with its Explorer link; anything else (the body is untrusted) as plain text. */
 function Address({address}: {address: string}) {
     if (!BECH32.test(address)) return <Mono>{address}</Mono>;
     return (
-        <Link href={getExplorerAccountURL(encodeURIComponent(address))} target="_blank" rel="noopener noreferrer" fontFamily="mono" color="hg.link" title={address}>
-            {truncateAddress(address)}
-        </Link>
+        <Text as="span" whiteSpace="nowrap">
+            <Text as="span" fontFamily="mono" color="fg" title={address}>{truncateAddress(address)}</Text>
+            <AppIconButton app="explorer" href={getExplorerAccountURL(encodeURIComponent(address))} aria-label={`View ${address} on Explorer`} size="2xs" />
+        </Text>
     );
 }
 

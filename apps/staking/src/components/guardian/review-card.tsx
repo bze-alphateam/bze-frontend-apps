@@ -4,7 +4,7 @@ import {useState} from 'react';
 import NextLink from 'next/link';
 import {Box, Button, chakra, Flex, Link} from '@chakra-ui/react';
 import {
-    getChainNativeAssetDenom, getExplorerProposalURL, hgVariant, Notice, useBalances, useBZETx, useGasPrice, useTxFeeDenom, type TxFailureDetails,
+    AppLink, getChainNativeAssetDenom, getExplorerProposalURL, hgVariant, Notice, useBalances, useBZETx, useGasPrice, useTxFeeDenom, type TxFailureDetails,
 } from '@bze/bze-ui-kit';
 import type {EncodeObject, StdFee} from '@bze/bzejs/types';
 import {GUARDIAN_MSG} from '@/lib/guardian/messages';
@@ -69,9 +69,10 @@ function Done({txHash, proposal}: {txHash?: string; proposal?: {id: string; voti
                     <NextLink href={`/governance/${proposal.id}`}>{`Open proposal #${proposal.id}: the vote is on`}</NextLink>
                 </Link>
             ) : (
-                <Link href={getExplorerProposalURL(proposal.id)} target="_blank" rel="noopener noreferrer" color="hg.link" fontWeight="600" data-testid="guardian-proposal-link">
-                    {`It waits in its deposit period until the deposits reach the minimum: see proposal #${proposal.id} on the explorer`}
-                </Link>
+                <span data-testid="guardian-proposal-link">
+                    {'It waits in its deposit period until the deposits reach the minimum. '}
+                    <AppLink app="explorer" href={getExplorerProposalURL(proposal.id)} aria-label={`View proposal #${proposal.id} on Explorer`}>Explorer</AppLink>
+                </span>
             )}
         </Notice>
     );

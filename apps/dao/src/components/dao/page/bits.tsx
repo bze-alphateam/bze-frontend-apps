@@ -2,8 +2,8 @@
 
 import {useState, type ReactNode} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
-import {LuCheck, LuCopy, LuExternalLink, LuInfo, LuTriangleAlert} from 'react-icons/lu';
-import {AppIcon, appAccentColor, useToast} from '@bze/bze-ui-kit';
+import {LuCheck, LuCopy, LuInfo, LuTriangleAlert} from 'react-icons/lu';
+import {useToast} from '@bze/bze-ui-kit';
 
 // The DAO page's own building blocks, with the board's values (cards, pills, label/value lists, notes).
 // The `Panel` / `Tag` / `AddressLine` of ./panel stay as they are: other pages use them.
@@ -183,29 +183,3 @@ export const CopyAddress = ({address, label = 'Copy address'}: {address: string;
         </chakra.button>
     );
 };
-
-/** A link out of the app (Explorer, Tx, Stake on DEX): the app's 16 px icon, the label in its accent, the arrow. */
-export const OutLink = ({href, tone = 'explorer', testId, children}: {href: string; tone?: 'explorer' | 'dex'; testId?: string; children: ReactNode}) => (
-    <chakra.a
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        display="inline-flex"
-        alignItems="center"
-        gap="6px"
-        px="6px"
-        py="4px"
-        borderRadius="6px"
-        fontSize="14px"
-        fontWeight="500"
-        whiteSpace="nowrap"
-        textDecoration="none"
-        color={appAccentColor(tone)}
-        _hover={{textDecoration: 'underline'}}
-        data-testid={testId}
-    >
-        <AppIcon app={tone} size={16} />
-        {children}
-        <LuExternalLink size={12} aria-hidden />
-    </chakra.a>
-);

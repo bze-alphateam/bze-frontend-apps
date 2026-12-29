@@ -1,9 +1,9 @@
 'use client';
 
 import {useState} from 'react';
-import {Box, chakra, Flex, Grid, IconButton, Link} from '@chakra-ui/react';
+import {Box, chakra, Flex, Grid, IconButton} from '@chakra-ui/react';
 import {LuCheck, LuCopy} from 'react-icons/lu';
-import {AppLink, getExplorerAccountURL, getExplorerProposalURL, truncateAddress, type GovParams, type GovProposal, type GovTally} from '@bze/bze-ui-kit';
+import {AppIconButton, AppLink, getExplorerAccountURL, getExplorerProposalURL, truncateAddress, type GovParams, type GovProposal, type GovTally} from '@bze/bze-ui-kit';
 import {coinsText, depositFate, timeline, type DenomResolver, type TimelineState} from '@/lib/governance/details';
 import {Panel} from './panel';
 
@@ -69,10 +69,9 @@ export function ProposalTimeline({proposal, tally, params, now, resolve}: Propos
                 <Box as="dd" m="0" textAlign="right">
                     {proposal.proposer ? (
                         <Flex justify="flex-end" align="center" gap="4px">
-                            <Link href={getExplorerAccountURL(proposal.proposer)} target="_blank" rel="noopener noreferrer" fontFamily="mono" color="hg.link" title={proposal.proposer}>
-                                {truncateAddress(proposal.proposer)}
-                            </Link>
+                            <chakra.span fontFamily="mono" title={proposal.proposer}>{truncateAddress(proposal.proposer)}</chakra.span>
                             <CopyAddress address={proposal.proposer} />
+                            <AppIconButton app="explorer" href={getExplorerAccountURL(proposal.proposer)} aria-label="View the proposer on Explorer" size="2xs" />
                         </Flex>
                     ) : (
                         <chakra.span color="fg.muted">Not recorded</chakra.span>

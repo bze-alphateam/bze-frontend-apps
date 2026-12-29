@@ -240,10 +240,11 @@ describe("MetadataCard", () => {
         await saveNewName("Tok Coin");
 
         const saved = screen.getByTestId("metadata-saved");
-        expect(saved).toHaveTextContent("Saved on-chain · View transaction");
-        const link = within(saved).getByRole("link", { name: "View transaction" });
+        expect(saved).toHaveTextContent("Saved on-chain · Explorer");
+        const link = within(saved).getByRole("link", { name: "View the transaction on Explorer" });
         expect(link.getAttribute("href")).toMatch(/\/txs\/HASH1$/);
         expect(link).toHaveAttribute("target", "_blank");
+        expect(link).toHaveAttribute("data-app", "explorer");
         // ui-kit's success toast is not switched off.
         expect(m.tx.mock.calls[0][1]).not.toHaveProperty("successToast", false);
         expect(m.tx.mock.calls[0][1]).not.toHaveProperty("toasts", false);

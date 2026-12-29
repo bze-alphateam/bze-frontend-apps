@@ -311,6 +311,9 @@ describe("TimelinePanel and MoneyPanel", () => {
         expect(items.map((i) => i.getAttribute("data-kind"))).toEqual(["submitted", "voting-end", "settle-next", "retry-until"]);
         expect(items[0]).toHaveTextContent("Submitted by bze1proposer");
         expect(within(items[0]).getByTestId("timeline-block")).toHaveTextContent("block 100");
+        const block = within(items[0]).getByRole("link", {name: /^View the (block|transaction) on Explorer$/});
+        expect(block).toHaveAttribute("target", "_blank");
+        expect(block).toHaveAttribute("data-app", "explorer");
         expect(items.map((i) => i.getAttribute("data-dot"))).toEqual(["done", "next", "later", "later"]);
         expect(items[2]).toHaveTextContent("Settled: counted, and if it passed its actions run");
         expect(items[2]).toHaveTextContent("From 30 Oct, 11:20 UTC, by anyone");

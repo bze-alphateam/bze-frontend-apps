@@ -43,7 +43,10 @@ describe("WhatItDoes — v8.3.0 messages", () => {
     it("links a real address and shows an untrusted one as plain text", () => {
         const adminOf = (new_admin: string) => proposal({ "@type": "/bze.tokenfactory.MsgSetDenomAdmin", denom: "factory/bze1x/HONEY", new_admin });
         const good = renderIt(adminOf("bze1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"));
-        expect(good.container.querySelector("a")).not.toBeNull();
+        const link = screen.getByRole("link", { name: "View bze1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq on Explorer" });
+        expect(link.getAttribute("href")).toMatch(/\/accounts\/bze1q+$/);
+        expect(link).toHaveAttribute("target", "_blank");
+        expect(link).toHaveAttribute("data-app", "explorer");
         good.unmount();
         const bad = renderIt(adminOf("../x?y=1"));
         expect(bad.container.querySelector("a")).toBeNull();

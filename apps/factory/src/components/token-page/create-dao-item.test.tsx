@@ -81,7 +81,11 @@ describe("Create a DAO row of the token page", () => {
         await waitFor(() => expect(screen.getAllByTestId("create-dao-voting")).toHaveLength(2));
         const [first, second] = screen.getAllByTestId("create-dao-voting");
         expect(first).toHaveTextContent("Voted by its stakers: DAO Honey Guild");
-        expect(within(first).getByRole("link", { name: "DAO Honey Guild" })).toHaveAttribute("href", "https://dao.getbze.com/dao/7");
+        const link = within(first).getByRole("link", { name: "Open DAO Honey Guild" });
+        expect(link).toHaveTextContent(/^DAO$/);
+        expect(link).toHaveAttribute("href", "https://dao.getbze.com/dao/7");
+        expect(link).toHaveAttribute("target", "_blank");
+        expect(link).toHaveAttribute("data-app", "dao");
         expect(second).toHaveTextContent("Voted by its stakers: DAO Hive");
         const row = screen.getByTestId("create-dao-item");
         expect(within(row).queryByRole("link", { name: "Create" })).not.toBeInTheDocument();

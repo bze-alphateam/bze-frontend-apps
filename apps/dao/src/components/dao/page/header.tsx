@@ -5,12 +5,12 @@ import NextLink from 'next/link';
 import {chakra, CloseButton, Dialog, Flex, Portal} from '@chakra-ui/react';
 import {LuArrowLeft} from 'react-icons/lu';
 import type {Dao} from '@bze/bze-ui-kit';
-import {getExplorerAccountURL, truncateAddress} from '@bze/bze-ui-kit';
+import {AppLink, getExplorerAccountURL, truncateAddress} from '@bze/bze-ui-kit';
 import {linkify} from '@/lib/dao-text';
 import {createdOnLine, descriptionOverflows} from '@/lib/dao-shell';
 import type {ScanDaoDetail} from '@/lib/dao-types';
 import {governedByLine} from '@/lib/home-list';
-import {CopyAddress, Eyebrow, Note, OutLink, Pill} from './bits';
+import {CopyAddress, Eyebrow, Note, Pill} from './bits';
 
 /** The pill of the header: who decides in the DAO. */
 export const governancePill = (type: Dao['type']): string => governedByLine(type === 'DAO_TYPE_STAKE' ? 'stake' : 'static_list');
@@ -111,7 +111,7 @@ export const DaoHeader = ({dao, extras}: DaoHeaderProps) => {
                         <chakra.span fontFamily="mono" fontSize="13px" color="hg.text.secondary" title={dao.address} minW="0">{truncateAddress(dao.address)}</chakra.span>
                         <CopyAddress address={dao.address} label="Copy the DAO address" />
                     </Flex>
-                    <OutLink href={getExplorerAccountURL(dao.address)} testId="dao-explorer">Explorer</OutLink>
+                    <span data-testid="dao-explorer"><AppLink app="explorer" href={getExplorerAccountURL(dao.address)}>Explorer</AppLink></span>
                 </Flex>
             </Flex>
             {extras.failed && (

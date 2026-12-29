@@ -11,9 +11,9 @@ import {loadSubDaoCounts, loadSubDaos, SUBDAO_PREVIEW, subDaoOpenText, type SubD
 import {daoTabHref} from '@/lib/dao-tabs';
 import type {ScanDaoDetail} from '@/lib/dao-types';
 import type {DaoView} from '@/lib/dao-view-loader';
-import {Card, CopyAddress, Eyebrow, OutLink, Pill} from './bits';
+import {Card, CopyAddress, Eyebrow, Pill} from './bits';
 import {AddressLine} from './panel';
-import {getExplorerAccountURL, truncateAddress} from '@bze/bze-ui-kit';
+import {AppLink, getExplorerAccountURL, truncateAddress} from '@bze/bze-ui-kit';
 import {governancePill} from './header';
 import {useCoinFormat} from './use-coin-format';
 
@@ -66,7 +66,7 @@ const AdminAccount = ({address, name, external}: {address: string; name: string 
         </chakra.strong>
         <Flex align="center" gap="2px">
             <CopyAddress address={address} label={`Copy address ${address}`} />
-            <OutLink href={getExplorerAccountURL(address)}>Explorer</OutLink>
+            <AppLink app="explorer" href={getExplorerAccountURL(address)}>Explorer</AppLink>
         </Flex>
         {external && <ExternalTag />}
     </Flex>

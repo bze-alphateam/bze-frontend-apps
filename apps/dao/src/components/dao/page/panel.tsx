@@ -2,8 +2,8 @@
 
 import {useState, type ReactNode} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
-import {LuCheck, LuCopy, LuExternalLink} from 'react-icons/lu';
-import {getExplorerAccountURL, HgCard, useToast, truncateAddress} from '@bze/bze-ui-kit';
+import {LuCheck, LuCopy} from 'react-icons/lu';
+import {AppIconButton, getExplorerAccountURL, HgCard, useToast, truncateAddress} from '@bze/bze-ui-kit';
 
 /** A titled card of the DAO page. */
 export const Panel = ({id, title, testId, children, aside}: {id: string; title: string; testId: string; children: ReactNode; aside?: ReactNode}) => (
@@ -78,9 +78,7 @@ export const AddressLine = ({address, name, full, testId}: {address: string; nam
             <chakra.button type="button" {...iconButton} onClick={copy} aria-label={`Copy address ${address}`}>
                 {copied ? <LuCheck size={14} aria-hidden /> : <LuCopy size={14} aria-hidden />}
             </chakra.button>
-            <chakra.a {...iconButton} href={getExplorerAccountURL(address)} target="_blank" rel="noopener noreferrer" aria-label={`Open ${address} in the explorer`}>
-                <LuExternalLink size={14} aria-hidden />
-            </chakra.a>
+            <AppIconButton app="explorer" href={getExplorerAccountURL(address)} aria-label={`View ${address} on Explorer`} size="2xs" />
         </Flex>
     );
 };

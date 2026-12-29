@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import NextLink from 'next/link'
 import { Link, Text, VStack } from '@chakra-ui/react'
 import {
+    AppLink,
     getDaoApp,
     prettyAmount,
     uAmountToBigNumberAmount,
@@ -117,8 +118,8 @@ export function CreateDaoItem({ asset, back, params, staking, denomReward, daoAd
                     {daoAdmin && <Text data-testid="create-dao-existing">{`This token is run by DAO ${daoAdmin.name}.`}</Text>}
                     {votingDaos.map(dao => (
                         <Text key={dao.id} data-testid="create-dao-voting">
-                            {'Voted by its stakers: '}
-                            <Link href={daoPageHref(getDaoApp().href, dao.id)} color="hg.link" fontWeight="600">{`DAO ${dao.name}`}</Link>
+                            {`Voted by its stakers: DAO ${dao.name} `}
+                            <AppLink app="dao" href={daoPageHref(getDaoApp().href, dao.id)} aria-label={`Open DAO ${dao.name}`}>DAO</AppLink>
                         </Text>
                     ))}
                     <Text>{electorate.live ? `${votersLine(electorate)} · total staked ${stakedText}` : nobodyStakesLine(ticker)}</Text>

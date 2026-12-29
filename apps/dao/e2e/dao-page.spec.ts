@@ -21,7 +21,7 @@ test.describe("a static-list DAO", () => {
         await expect(page.getByTestId("dao-created")).toHaveText(/^Created on .*2026$/);
         await expect(page.getByTestId("dao-address")).toHaveAttribute("data-address", DAO_TWO);
         await expect(page.getByTestId("dao-address")).toContainText(`${DAO_TWO.slice(0, 6)}…${DAO_TWO.slice(-5)}`);
-        await expect(page.getByTestId("dao-explorer")).toHaveAttribute("href", new RegExp(`/accounts/${DAO_TWO}$`));
+        await expect(page.getByTestId("dao-explorer").getByRole("link")).toHaveAttribute("href", new RegExp(`/accounts/${DAO_TWO}$`));
         await expect(page.getByTestId("dao-header")).not.toContainText("DAO #");
         await expect(page.getByTestId("dao-creator")).toHaveCount(0);
         await expect(page.getByTestId("proposals-counter")).toHaveText("1/3");
@@ -302,7 +302,7 @@ test.describe("a stake DAO", () => {
         await expect(page.getByTestId("total-power")).toContainText("Total voting power");
         await expect(page.getByTestId("total-power")).toContainText("BZE");
         await expect(page.getByTestId("total-power")).toContainText("excl. the DAO's own stake");
-        await expect(page.getByTestId("source-link")).toHaveAttribute("href", /\/staking\/details\?id=simple%3A000000000017$/);
+        await expect(page.getByTestId("source-link").getByRole("link")).toHaveAttribute("href", /\/staking\/details\?id=simple%3A000000000017$/);
         await expect(page.getByTestId("join-rules")).toHaveCount(0);
     });
 

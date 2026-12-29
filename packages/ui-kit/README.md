@@ -187,7 +187,7 @@ The Explorer entry links `NEXT_PUBLIC_EXPLORER_URL` unless `NEXT_PUBLIC_ECOSYSTE
 The navbar's **Apps** menu is `AppsMenu` (the entries come from `getEcosystemApps()`). Wherever a screen links another BZE app, use one of these two, never a plain, outlined or filled button, so every app looks and reads the same and the link never competes with the page's own actions:
 
 - `AppLink({ app, href, children })` — ghost (no border, no fill): the app's icon, the app's name in its accent, an external-link mark, new tab. Used everywhere: in sentences, link rows, cards, success screens and dialogs.
-- `AppIconButton({ app, href, 'aria-label' })` — the same, icon only, for rows with no room for a label (tx lists, hashes).
+- `AppIconButton({ app, href, 'aria-label', size })` — the same, icon only, for rows with no room for a label (tx lists, hashes). `size="2xs"` sits beside a value inside a line of text (an address, a DAO's name).
 
 Wording: the label is the app's name only ("Explorer", "DEX", "Staking", "Burner", "Communities"), also for a transaction on the Explorer; the surrounding heading or text says what the link is for. Toasts are not screens: the tx toast keeps its "View on Explorer" action. The icons (`AppIcon`) are copied from the branding repo `bze-alphateam/Official-BZEdge-Graphics` (`beezee/apps/<app>/icon/svg/`) into `src/components/app-identity/icon-data.ts`; the accents are `appIdentity` in `src/constants/app-identity.ts`.
 

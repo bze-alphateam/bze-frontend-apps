@@ -4,6 +4,7 @@ import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {DAO} from "@/test/composer-fixtures";
 import type {ProposerStatus} from "@/lib/propose/eligibility";
 import type {CostRow, Requirement} from "@/lib/propose/cost";
+import type {SubmitState} from "@/hooks/useProposalSubmit";
 import {SubmitArea} from "./submit-area";
 
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
@@ -16,7 +17,7 @@ const ROWS: CostRow[] = [
     {label: "Cost", value: "5 BZE", detail: "To the DAO's treasury"},
 ];
 
-const area = (over: {status?: ProposerStatus | null; wallet?: string | null; requirements?: Requirement[]; slots?: {open: number; max: number} | null; stakeHref?: string | null; stakeTicker?: string | null; rows?: CostRow[]} = {}) => render(
+const area = (over: {state?: SubmitState; status?: ProposerStatus | null; wallet?: string | null; requirements?: Requirement[]; slots?: {open: number; max: number} | null; stakeHref?: string | null; stakeTicker?: string | null; rows?: CostRow[]} = {}) => render(
     <ChakraProvider value={defaultSystem}>
         <SubmitArea
             dao={DAO}
@@ -25,7 +26,7 @@ const area = (over: {status?: ProposerStatus | null; wallet?: string | null; req
             ready
             short={false}
             problem={undefined}
-            state={{phase: "idle"}}
+            state={over.state ?? {phase: "idle"}}
             rows={over.rows ?? ROWS}
             requirements={over.requirements ?? [{denom: "ubze", needed: "9", balance: "12", short: false, missing: null}]}
             balancesKnown
@@ -95,7 +96,23 @@ describe("Before you submit", () => {
         expect(gate).toHaveTextContent("Only stakers can propose");
         expect(gate).toHaveTextContent("Stake HONEY in one of its rewards on the DEX, then propose from the next block on.");
         expect(gate).not.toHaveTextContent("Proposals here are for stakers.");
-        expect(within(gate).getByTestId("stake-on-dex")).toHaveAttribute("href", "https://dex.test/staking/details?id=simple%3A17");
+        const link = within(gate).getByRole("link", {name: "Stake on DEX"});
+        expect(link).toHaveAttribute("href", "https://dex.test/staking/details?id=simple%3A17");
+        expect(link).toHaveAttribute("target", "_blank");
+        expect(link).toHaveAttribute("data-app", "dex");
+    });
+
+    it.each<SubmitState>([
+        {phase: "failed", message: "It failed.", hash: "ABC123"},
+        {phase: "unconfirmed", message: "Not confirmed yet.", hash: "ABC123"},
+    ])("a transaction that is $phase: its hash, and the Explorer link beside it", (state) => {
+        area({state});
+        expect(screen.getByTestId("tx-hash")).toHaveTextContent("ABC123");
+        const link = screen.getByRole("link", {name: "View the transaction on Explorer"});
+        expect(link).toHaveTextContent(/^Explorer$/);
+        expect(link).toHaveAttribute("href", "https://explorer.test/tx/ABC123");
+        expect(link).toHaveAttribute("target", "_blank");
+        expect(link).toHaveAttribute("data-app", "explorer");
     });
 
     it("no voters and every slot in use are warnings with their titles", () => {

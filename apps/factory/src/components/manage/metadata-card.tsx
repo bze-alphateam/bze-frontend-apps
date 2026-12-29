@@ -7,7 +7,6 @@ import {
     Field,
     HStack,
     Input,
-    Link,
     Text,
     Textarea,
     VStack,
@@ -15,7 +14,7 @@ import {
 import { bze } from '@bze/bzejs'
 import type { MetadataSDKType } from '@bze/bzejs/cosmos/bank/v1beta1/bank'
 import { LuArrowRight, LuCircleCheck, LuLock, LuWallet } from 'react-icons/lu'
-import { Asset, HgCard, IconTile, Shimmer, getChainName, getExplorerTxURL, hgVariant } from '@bze/bze-ui-kit'
+import { AppLink, Asset, HgCard, IconTile, Shimmer, getChainName, getExplorerTxURL, hgVariant } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { useFactoryTx } from '@/hooks/useFactoryTx'
 import { WarningNote } from '@/components/guided/notes'
@@ -284,9 +283,7 @@ export function MetadataCard({
                         <LuCircleCheck size={14} />
                         <Text as="span" fontWeight="600">
                             {'Saved on-chain · '}
-                            <Link href={getExplorerTxURL(savedTxHash)} target="_blank" rel="noopener noreferrer" color="hg.link">
-                                View transaction
-                            </Link>
+                            <AppLink app="explorer" href={getExplorerTxURL(savedTxHash)} aria-label="View the transaction on Explorer">Explorer</AppLink>
                         </Text>
                     </HStack>
                 )}

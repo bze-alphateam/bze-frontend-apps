@@ -30,6 +30,12 @@ const created = { id: "9", address: "bze1newdao", txHash: "ABCD" };
 
 const wrapper = ({ children }: { children: ReactNode }) => <ChakraProvider value={defaultSystem}>{children}</ChakraProvider>;
 const recommendedCard = () => screen.getByRole("article", { name: "Recommended next" });
+/** A link to the DAO app: its address, a new tab, the app's own link style. */
+const expectDaoAppLink = (link: HTMLElement, href: string) => {
+    expect(link).toHaveAttribute("href", href);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("data-app", "dao");
+};
 const moreCards = () => within(screen.getByTestId("done-more"));
 
 beforeEach(() => {
@@ -48,8 +54,8 @@ describe("DaoDone (stakers DAO)", () => {
         await userEvent.click(within(recommendedCard()).getByRole("button", { name: "Hand HONEY to this DAO" }));
         expect(screen.getByTestId("transfer-dialog")).toHaveTextContent("bze1newdao");
 
-        expect(moreCards().getByRole("link", { name: "Open the DAO" })).toHaveAttribute("href", "https://dao.test/dao/9");
-        expect(moreCards().getByRole("link", { name: "Make a proposal" })).toHaveAttribute("href", "https://dao.test/dao/9/propose");
+        expectDaoAppLink(moreCards().getByRole("link", { name: "Open the DAO" }), "https://dao.test/dao/9");
+        expectDaoAppLink(moreCards().getByRole("link", { name: "Make a proposal" }), "https://dao.test/dao/9/propose");
         expect(screen.queryByRole("link", { name: "Fund the treasury" })).not.toBeInTheDocument();
         // the card replaces the small button that was in the text
         expect(screen.getAllByRole("button", { name: "Hand HONEY to this DAO" })).toHaveLength(1);
@@ -59,9 +65,9 @@ describe("DaoDone (stakers DAO)", () => {
         h.admin = "bze1someoneelse";
         render(<DaoDone asset={asset} created={created} />, { wrapper });
 
-        expect(within(recommendedCard()).getByRole("link", { name: "Open the DAO" })).toHaveAttribute("href", "https://dao.test/dao/9");
-        expect(moreCards().getByRole("link", { name: "Fund the treasury" })).toHaveAttribute("href", "https://dao.test/dao/9");
-        expect(moreCards().getByRole("link", { name: "Make a proposal" })).toHaveAttribute("href", "https://dao.test/dao/9/propose");
+        expectDaoAppLink(within(recommendedCard()).getByRole("link", { name: "Open the DAO" }), "https://dao.test/dao/9");
+        expectDaoAppLink(moreCards().getByRole("link", { name: "Fund the treasury" }), "https://dao.test/dao/9");
+        expectDaoAppLink(moreCards().getByRole("link", { name: "Make a proposal" }), "https://dao.test/dao/9/propose");
         expect(screen.queryByRole("button", { name: /Hand HONEY/ })).not.toBeInTheDocument();
     });
 });
@@ -71,9 +77,9 @@ describe("MemberDaoDone", () => {
         render(<MemberDaoDone created={created} />, { wrapper });
 
         expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your DAO is live.");
-        expect(within(recommendedCard()).getByRole("link", { name: "Open the DAO" })).toHaveAttribute("href", "https://dao.test/dao/9");
-        expect(moreCards().getByRole("link", { name: "Fund the treasury" })).toHaveAttribute("href", "https://dao.test/dao/9");
-        expect(moreCards().getByRole("link", { name: "Make a proposal" })).toHaveAttribute("href", "https://dao.test/dao/9/propose");
+        expectDaoAppLink(within(recommendedCard()).getByRole("link", { name: "Open the DAO" }), "https://dao.test/dao/9");
+        expectDaoAppLink(moreCards().getByRole("link", { name: "Fund the treasury" }), "https://dao.test/dao/9");
+        expectDaoAppLink(moreCards().getByRole("link", { name: "Make a proposal" }), "https://dao.test/dao/9/propose");
         expect(screen.queryByRole("button", { name: /to this DAO/ })).not.toBeInTheDocument();
     });
 

@@ -77,7 +77,7 @@ describe("Name and description row", () => {
         await userEvent.type(description, "Sweeter");
         await userEvent.click(row.getByRole("button", { name: "Review changes" }));
         await userEvent.click(row.getByRole("button", { name: "Save on-chain" }));
-        expect(row.getByTestId("metadata-saved")).toHaveTextContent("Saved on-chain · View transaction");
+        expect(row.getByTestId("metadata-saved")).toHaveTextContent("Saved on-chain · Explorer");
 
         await userEvent.click(row.getByRole("button", { name: "Close" }));
         await userEvent.click(row.getByRole("button", { name: "Edit" }));

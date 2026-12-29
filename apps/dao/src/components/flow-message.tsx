@@ -2,12 +2,17 @@
 
 import type {ReactNode} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
-import {getExplorerTxURL, Notice} from '@bze/bze-ui-kit';
+import {AppLink, getExplorerTxURL, Notice} from '@bze/bze-ui-kit';
 import type {ActionKind, FlowState} from '@/hooks/useActionFlow';
 
-/** A transaction's hash, linked to the explorer. */
+/** A transaction's hash and the app's one Explorer link. */
 export const TxLink = ({hash}: {hash: string}) => hash
-    ? <chakra.a href={getExplorerTxURL(hash)} target="_blank" rel="noreferrer" color="hg.link" fontWeight="600" overflowWrap="anywhere" data-testid="tx-hash">{hash}</chakra.a>
+    ? (
+        <>
+            <chakra.span fontWeight="600" overflowWrap="anywhere" data-testid="tx-hash">{hash}</chakra.span>{' '}
+            <AppLink app="explorer" href={getExplorerTxURL(hash)} aria-label="View the transaction on Explorer">Explorer</AppLink>
+        </>
+    )
     : null;
 
 /** A button that reads as a link. */

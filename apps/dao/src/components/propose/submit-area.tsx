@@ -3,9 +3,9 @@
 import type {ReactNode} from 'react';
 import NextLink from 'next/link';
 import {Button, chakra, Flex} from '@chakra-ui/react';
-import {LuExternalLink} from 'react-icons/lu';
-import {getExplorerTxURL, hgVariant, Notice} from '@bze/bze-ui-kit';
+import {AppLink, hgVariant, Notice} from '@bze/bze-ui-kit';
 import type {Dao, DaoCoin} from '@bze/bze-ui-kit';
+import {TxLink} from '@/components/flow-message';
 import {daoTabHref} from '@/lib/dao-tabs';
 import {LEDGER_NOTE} from '@/lib/ledger-note';
 import type {CostRow, Requirement} from '@/lib/propose/cost';
@@ -40,12 +40,6 @@ interface Props {
     onAllowResubmit: () => void;
 }
 
-const HashLink = ({hash}: {hash: string}) => (
-    <chakra.a href={getExplorerTxURL(hash)} target="_blank" rel="noopener noreferrer" color="hg.link" textDecoration="underline" overflowWrap="anywhere" data-testid="tx-hash">
-        {hash}
-    </chakra.a>
-);
-
 const Row = ({label, first, testId, desktopOnly, children}: {label: string; first: boolean; testId?: string; desktopOnly?: boolean; children: ReactNode}) => (
     <chakra.div display={desktopOnly ? {base: 'none', md: 'grid'} : 'grid'} gridTemplateColumns={{base: '1fr auto', md: '110px 1fr'}} gap="16px" py={{base: '6px', md: '7px'}} borderTopWidth={first ? '0' : '1px'} borderColor="hg.divider" data-testid={testId}>
         <chakra.dt fontSize="13px" color="fg.muted">{label}</chakra.dt>
@@ -74,9 +68,7 @@ export const SubmitArea = ({dao, wallet, status, ready, short, problem, state, r
                 testId="gate-not-a-voter"
                 title={block.title}
                 aside={status.cause === 'no-stake' && stakeHref ? (
-                    <chakra.a href={stakeHref} target="_blank" rel="noopener noreferrer" display="inline-flex" alignItems="center" gap="6px" fontSize="14px" fontWeight="500" color="hg.link" whiteSpace="nowrap" data-testid="stake-on-dex">
-                        Stake on DEX<LuExternalLink size={14} aria-hidden />
-                    </chakra.a>
+                    <span data-testid="stake-on-dex"><AppLink app="dex" href={stakeHref}>Stake on DEX</AppLink></span>
                 ) : undefined}
             >
                 {block.message}
@@ -146,7 +138,7 @@ export const SubmitArea = ({dao, wallet, status, ready, short, problem, state, r
             {state.phase === 'failed' && (
                 <Notice status="danger">
                     <span data-testid="submit-failed">{state.message}</span>
-                    {state.hash && <> Transaction <HashLink hash={state.hash} /></>}
+                    {state.hash && <> Transaction <TxLink hash={state.hash} /></>}
                 </Notice>
             )}
             {state.phase === 'unconfirmed' && (
@@ -154,7 +146,7 @@ export const SubmitArea = ({dao, wallet, status, ready, short, problem, state, r
                     <Notice status="warning">
                         <span>{state.message}</span>
                         {' '}The proposal may still be created: look for it in the DAO&apos;s proposals or in the explorer before submitting again.
-                        {state.hash ? <> Transaction <HashLink hash={state.hash} /></> : ' The transaction hash was not available.'}
+                        {state.hash ? <> Transaction <TxLink hash={state.hash} /></> : ' The transaction hash was not available.'}
                     </Notice>
                     {state.note && <chakra.p m="0" fontSize="13px" color="fg.muted" data-testid="submit-note">{state.note}</chakra.p>}
                     <Flex gap="16px" wrap="wrap" align="center">
