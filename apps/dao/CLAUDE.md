@@ -8,6 +8,13 @@ Next.js frontend for the BeeZee chain's x/dao module (chain v8.3.0). React 19, C
 
 All shared code comes from `@bze/bze-ui-kit` (the x/dao queries, message builders, validation and tally rules live in `query/dao.ts` and `utils/dao/`). Same shell as staking: an app-specific `AssetsProvider` extends the lib's base `AssetsContextType`, Hive Glow system with the DAO accent (`createHiveGlowSystem('dao')`), shared `AppHeader` with the one nav item "DAOs" (`/`). **There is no DAO creation in this app**: it happens in the Factory (`/dao/new`, ui-kit `CreateDaoFlow`, which stays in ui-kit); `/create` is a plain 404. The one exception is a **SubDAO**, created by a DAO: the `create-sub-dao` action (DAO UI round 3) opens `CreateDaoFlow` in its `subDao` mode in a dialog (`components/propose/sub-dao-dialog.tsx`).
 
+**The headless DAO logic lives in ui-kit** (`packages/ui-kit/src/dao/`, shared with the other apps that show a DAO): every `lib/…` or `hooks/…` file named below that is not under this app's `src/` is there, under the same name, and is imported from `@bze/bze-ui-kit`. This app keeps:
+
+- `lib/`: `dao-chain.ts` (the composition root: re-exports ui-kit's live collaborators, builds the home page's), the home list (`dao-loader`, `dao-cards`, `my-daos`, `staker-sources`, `home-list`, `home-query`), the routes (`dao-tabs`, `dao-tab-query` with `treasuryHref`, `shortcut-links`), `dao-actions` (feature flags), `dao-history-rows`, `admin/` (access, operations, pending, review), `scan-proxy`, `page-metadata`, `share-image`.
+- `hooks/`: the URL hooks, `useDaoList`, `useAdminFlow`, `useProposalRedirect`, `useBlockchainListener`, and `useLandedToast`.
+- Thin wiring of ui-kit's hooks to this app's wallet, toaster and assets: `useProposalActions` (`components/proposal/actions-slot.tsx`), `useCoinFormat`, `useActionContext`, `useLandedToast`. Tests mock `@bze/bze-ui-kit`'s wallet hooks, and such a mock never reaches code inside ui-kit: that is why the wiring stays here.
+- `src/test/` fixtures are a copy of ui-kit's `src/dao/test/` (ui-kit does not export test code).
+
 ```
 src/
   app/              # pages: `/` (home), `/dao/[id]` (the DAO page) and `/proposal/[id]` (the proposal page), `/dao/[id]/admin` (the admin console) + app/api/scan (proxy)
