@@ -8,7 +8,7 @@ import type {Asset, TokenDao} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
 import {type DaoReads, useDaoView} from "@/hooks/token-site/useDaoReads";
-import {activityRow, ALPHA, ALPHA_ASSET, CREW, daoReads, daoWrapper, type DaoWorld, GRANTS, NESTED, proposal, ROOT, STRANGER, WALLET} from "@/test-support/dao";
+import {activityRow, ALPHA, ALPHA_ASSET, CLAIMS, CREW, daoReads, daoWrapper, type DaoWorld, GRANTS, NESTED, proposal, ROOT, STRANGER, WALLET} from "@/test-support/dao";
 
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
@@ -154,7 +154,7 @@ describe("the DAO page of a token", () => {
     });
 
     it("keeps the page when parts fail, each with its own retry", async () => {
-        renderPage({}, {chain: {getBalances: down, getOpenProposals: down}, reads: {directSubDaos: {daosByAdmin: down}}});
+        renderPage({}, {chain: {getBalances: down, getOpenProposals: down}, reads: {directSubDaos: {daosByAdmin: down, consent: down}}});
         await title("AlphaTeam Council");
 
         expect(card("Treasury")).toHaveTextContent("Couldn't load the treasury.");
@@ -343,6 +343,90 @@ describe("the SubDAOs", () => {
         renderPage({dao: CREW.id}, {chain: {getController: down}});
 
         expect(await screen.findByText("Couldn't load this DAO.")).toBeInTheDocument();
+    });
+});
+
+describe("a DAO that only names the token's DAO as its admin", () => {
+    const daos = [ROOT, CREW, CLAIMS];
+
+    it("is not listed or counted", async () => {
+        renderPage({tab: "subdaos"}, {daos});
+
+        expect(await screen.findByRole("article", {name: CREW.name})).toBeInTheDocument();
+        expect(screen.queryByText(CLAIMS.name)).not.toBeInTheDocument();
+        expect(within(screen.getByRole("navigation", {name: "DAO"})).getByRole("link", {name: /SubDAOs/})).toHaveTextContent("SubDAOs1");
+    });
+
+    it.each<[string, Record<string, string>]>([["page", {}], ["proposal", {proposal: "31"}], ["composer", {propose: "new"}]])("has no %s on the token's site", async (_, extra) => {
+        wallet = WALLET;
+        renderPage({dao: CLAIMS.id, ...extra}, {daos, proposals: {[CLAIMS.id]: [proposal({id: "31", dao_id: CLAIMS.id, title: "Send it all"})]}});
+
+        expect(await title("This is not one of ALPHA's DAOs")).toBeInTheDocument();
+        expect(screen.queryByText(CLAIMS.name)).not.toBeInTheDocument();
+        expect(screen.queryByText("Send it all")).not.toBeInTheDocument();
+    });
+
+    it("brings nothing below it in either, nor a DAO that names a SubDAO", async () => {
+        const below = {...NESTED, admin: CLAIMS.address};
+        const {unmount} = renderPage({dao: below.id}, {daos: [...daos, below]});
+        expect(await title("This is not one of ALPHA's DAOs")).toBeInTheDocument();
+        unmount();
+
+        renderPage({dao: NESTED.id}, {creators: {[NESTED.id]: WALLET}});
+        expect(await title("This is not one of ALPHA's DAOs")).toBeInTheDocument();
+    });
+
+    it("is one of its SubDAOs once the DAO accepted it, whoever created it", async () => {
+        const accepted = {...CLAIMS, admin_seq: "4"};
+        const {unmount} = renderPage({tab: "subdaos"}, {daos: [ROOT, accepted]});
+        expect(await screen.findByRole("article", {name: CLAIMS.name})).toBeInTheDocument();
+        unmount();
+
+        renderPage({dao: CLAIMS.id}, {daos: [ROOT, accepted]});
+        expect(await title(CLAIMS.name)).toBeInTheDocument();
+    });
+
+    it("is gone again once it was handed away", async () => {
+        const gone = {...CLAIMS, admin: STRANGER.address, admin_seq: "5"};
+        renderPage({tab: "subdaos"}, {daos: [ROOT, CREW, STRANGER, gone]});
+        expect(await screen.findByRole("article", {name: CREW.name})).toBeInTheDocument();
+        expect(screen.queryByText(CLAIMS.name)).not.toBeInTheDocument();
+    });
+});
+
+describe("the SubDAOs while BZE Scan is down", () => {
+    /** Down until `up` is called. */
+    const failing = () => {
+        let isDown = true;
+        const real = daoReads().directSubDaos.consent;
+        const consent: DaoReads["directSubDaos"]["consent"] = async (dao, parent) => {
+            if (isDown) throw new Error("down");
+            return real(dao, parent);
+        };
+        return {directSubDaos: {...daoReads().directSubDaos, consent}, up: () => { isDown = false; }};
+    };
+
+    it("lists none of them and offers a retry", async () => {
+        const {directSubDaos, up} = failing();
+        renderPage({tab: "subdaos"}, {reads: {directSubDaos}});
+
+        expect(await screen.findByText("Couldn't load the SubDAOs.")).toBeInTheDocument();
+        expect(screen.queryByRole("article")).not.toBeInTheDocument();
+        up();
+        await userEvent.click(screen.getByRole("button", {name: "Retry"}));
+        expect(await screen.findByRole("article", {name: CREW.name})).toBeInTheDocument();
+    });
+
+    it("says it couldn't check a SubDAO, not that it isn't one", async () => {
+        const {directSubDaos, up} = failing();
+        renderPage({dao: CREW.id}, {reads: {directSubDaos}});
+
+        expect(await screen.findByText("Couldn't check if this is one of ALPHA's DAOs.")).toBeInTheDocument();
+        expect(screen.queryByText(CREW.name)).not.toBeInTheDocument();
+        expect(screen.queryByText("This is not one of ALPHA's DAOs")).not.toBeInTheDocument();
+        up();
+        await userEvent.click(screen.getByRole("button", {name: "Retry"}));
+        expect(await title(CREW.name)).toBeInTheDocument();
     });
 });
 

@@ -73,6 +73,10 @@ export {MIN_SEARCH, SEARCH_LIMIT, governedText, looksLikeAddress, nomineeDaoLine
 export type {FoundDao as DaoSearchMatch, DaoSearchAnswer, DaoSearchClient} from './lib/dao-search';
 export {proposalCounter, createdOnLine, descriptionOverflows} from './lib/dao-shell';
 export type {ProposalCounter} from './lib/dao-shell';
+export {createSubDaoConsent, consentedOnly, lineageConsented} from './lib/sub-dao-consent';
+export type {AdministeredDao, SubDaoConsent, SubDaoConsentScan, LineageServices} from './lib/sub-dao-consent';
+export {loadConsentedSubDaos} from './lib/consented-sub-daos';
+export type {ConsentedSubDaosServices} from './lib/consented-sub-daos';
 export {SUBDAO_PREVIEW, loadSubDaos, loadSubDaoCounts, subDaoOpenText} from './lib/dao-subdaos';
 export type {SubDaoDeps, SubDaoRow} from './lib/dao-subdaos';
 export {safeHttpUrl, linkify} from './lib/dao-text';
@@ -230,7 +234,7 @@ export {showLandedToast} from './lib/landed-toast';
 export type {LandedToaster} from './lib/landed-toast';
 export {
     liveDaoScan, liveDaoViewChain, liveDaoViewDeps, liveTreasuryScan, liveProposalChain, liveSubDaoLookup, liveProposalDeps, liveRelationChain,
-    liveSubDaoDeps, liveRelationDeps, liveTokenAdminChain, liveTokenAuthorities, liveNominationChain, liveDaoSearch,
+    liveSubDaoDeps, liveSubDaoConsent, liveConsentedSubDaos, liveRelationDeps, liveTokenAdminChain, liveTokenAuthorities, liveNominationChain, liveDaoSearch,
 } from './lib/dao-chain';
 export {useDaoCoinFormat} from './hooks/useDaoCoinFormat';
 export type {CoinKnowledge} from './hooks/useDaoCoinFormat';

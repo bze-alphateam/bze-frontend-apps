@@ -7,7 +7,7 @@ import BigNumber from "bignumber.js";
 import {type Asset, AssetsContext, type AssetsContextType, BRANDING_TEMPLATES, type Dao, DEFAULT_DENOM_BRANDING} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
-import {ALPHA, ALPHA_ASSET, CREW, daoReads, daoWrapper, type DaoWorld, proposal, ROOT, WALLET} from "@/test-support/dao";
+import {ALPHA, ALPHA_ASSET, CLAIMS, CREW, daoReads, daoWrapper, type DaoWorld, proposal, ROOT, WALLET} from "@/test-support/dao";
 
 const BZE_ASSET: Asset = {...ALPHA_ASSET, type: "native", denom: "ubze", name: "BeeZee", ticker: "BZE"};
 const HONEY_ASSET: Asset = {...ALPHA_ASSET, denom: "factory/bze1honey/uhoney", name: "Honey", ticker: "HONEY", verified: true};
@@ -327,6 +327,16 @@ describe("what the address starts with", () => {
         await user.click(manage.getByRole("button", {name: "Add to proposal"}));
 
         expect(screen.getByRole("group", {name: "Action 1"})).toHaveTextContent("As Alpha Dev Crew");
+    });
+
+    it("offers no action as a DAO that only names this one as its admin", async () => {
+        await open({propose: `manage-${CLAIMS.id}`}, {daos: [ROOT, CREW, CLAIMS]});
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+        await user.click(button("Add an action"));
+        const picker = await dialog("Add an action");
+        expect(picker).toHaveTextContent(CREW.name);
+        expect(picker).not.toHaveTextContent(CLAIMS.name);
     });
 
     it("says whose treasury a SubDAO's payment comes from", async () => {

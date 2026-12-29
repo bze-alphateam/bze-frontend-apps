@@ -2,7 +2,9 @@ import type {ReactNode} from "react";
 import BigNumber from "bignumber.js";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
-import type {Asset, Dao, DaoParams, DaoProposal, DaoProposalResponse, ProposalDeps, ScanActivity, StakeSource} from "@bze/bze-ui-kit";
+import {
+    type Asset, createSubDaoConsent, type Dao, type DaoParams, type DaoProposal, type DaoProposalResponse, type ProposalDeps, type ScanActivity, type StakeSource, type SubDaoConsentScan,
+} from "@bze/bze-ui-kit";
 
 import {type DaoReads, DaoReadsProvider} from "@/hooks/token-site/useDaoReads";
 import {TokenTxFeedProvider} from "@/hooks/token-site/useTokenLiveUpdates";
@@ -38,6 +40,8 @@ export const CREW = dao({id: "8", address: "bze1crewcrewcrewcrew", admin: ROOT.a
 export const GRANTS = dao({id: "9", address: "bze1grantsgrantsgrants", admin: ROOT.address, type: "DAO_TYPE_STAKE", name: "Alpha Grants", electorate: {sr_ids: [], dr_denom: ""}});
 /** One level further down: run by the crew. */
 export const NESTED = dao({id: "10", address: "bze1nestednestednested", admin: CREW.address, type: "DAO_TYPE_STATIC_LIST", name: "Alpha Servers", members: [WALLET]});
+/** Names the token's DAO as its admin, which never agreed: `WALLET` created it (see `DaoWorld.creators`). */
+export const CLAIMS = dao({id: "12", address: "bze1claimsclaimsclaims", admin: ROOT.address, type: "DAO_TYPE_STATIC_LIST", name: "Official ALPHA Fund", members: [WALLET]});
 /** Not below the token's DAO. */
 export const STRANGER = dao({id: "11", address: "bze1strangerstranger", admin: "bze1strangerstranger", type: "DAO_TYPE_STATIC_LIST", name: "Strangers Club", members: [WALLET]});
 
@@ -82,9 +86,29 @@ const unused = async (): Promise<never> => {
 
 const ALL = [ROOT, CREW, GRANTS, NESTED, STRANGER];
 
+/** A DAO's creation as BZE Scan keeps it: a proposal's settle, whose messages hold who created it. */
+const creationScan = (daos: Dao[], creators: Record<string, string>): SubDaoConsentScan => ({
+    history: async (id) => ({
+        items: [{
+            height: 90, tx_index: 0, msg_index: 0, seq: 0, type: "EventDaoCreated", attrs: {id}, tx_hash: "C".repeat(64), time: "2026-10-26T00:00:00Z",
+            message: {sender: WALLET, proposal_id: `90${id}`}, proposal_id: null,
+        }],
+        next_cursor: null,
+        total: 1,
+    }),
+    proposal: async (proposalId) => {
+        const created = daos.find((item) => `90${item.id}` === proposalId)!;
+        return {msgs: [{"@type": "/bze.dao.MsgCreateDao", creator: creators[created.id] ?? created.admin, admin: created.admin}]};
+    },
+});
+
 /** What the chain and BZE Scan answer; `over` replaces single reads. */
 export interface DaoWorld {
     daos: Dao[];
+    /** Who created a DAO, by its id; its admin when left out. */
+    creators: Record<string, string>;
+    /** Single reads of the DAOs' creations. */
+    creationScan: Partial<SubDaoConsentScan>;
     proposals: Record<string, DaoProposal[]>;
     power: Record<string, string>;
     ballots: Record<string, "YES" | "NO" | "ABSTAIN">;
@@ -98,7 +122,8 @@ export interface DaoWorld {
 }
 
 export function daoReads(over: Partial<DaoWorld> = {}): DaoReads {
-    const {daos = ALL, proposals = {[ROOT.id]: [proposal()]}, power = {}, ballots = {}, live = {}, proposalChain = {}, proposalScan = {}, chain = {}, reads = {}} = over;
+    const {daos = ALL, creators = {[CLAIMS.id]: WALLET}, proposals = {[ROOT.id]: [proposal()]}, power = {}, ballots = {}, live = {}, proposalChain = {}, proposalScan = {}, chain = {}, reads = {}} = over;
+    const consent = createSubDaoConsent({...creationScan(daos, creators), ...over.creationScan});
     const byAddress = (address: string) => daos.find((item) => item.address === address) ?? null;
     const pathOf = (from: Dao): string[] => {
         const path = [from.address];
@@ -138,7 +163,7 @@ export function daoReads(over: Partial<DaoWorld> = {}): DaoReads {
             },
             scan: {daoDetail: async () => null, history: unused, votesByVoter: unused} as never,
         },
-        directSubDaos: {daosByAdmin},
+        directSubDaos: {daosByAdmin, consent},
         subDaoCounts: {
             chain: {getDaosByAdmin: daosByAdmin},
             scan: {
@@ -178,6 +203,7 @@ export function daoReads(over: Partial<DaoWorld> = {}): DaoReads {
         stakingRewardDenom: async () => ALPHA,
         programPrizes: async () => new Map([["0012", "ubze"]]),
         relations: {
+            consent,
             chain: {
                 getDao,
                 getDaosByAdmin: daosByAdmin,

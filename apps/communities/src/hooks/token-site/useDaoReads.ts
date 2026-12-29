@@ -3,6 +3,7 @@
 import {createContext, createElement, type ReactNode, useCallback, useContext} from "react";
 import {useQuery, useQueryClient} from "@tanstack/react-query";
 import {
+    type ConsentedSubDaosServices,
     type Dao,
     type DaoBallot,
     type DaoSearchClient,
@@ -10,17 +11,17 @@ import {
     type DaoView,
     type DaoViewDeps,
     type DaoVotingPowerResponse,
-    defaultDirectSubDaosServices,
     defaultTokenDaoServices,
     getStakingRewards,
-    type DirectSubDaosServices,
     getTxEvents,
     getTxLanding,
+    liveConsentedSubDaos,
     liveDaoSearch,
     liveDaoViewDeps,
     liveNominationChain,
     liveProposalDeps,
     liveRelationDeps,
+    liveSubDaoConsent,
     liveSubDaoDeps,
     liveTreasuryScan,
     loadDaoExtras,
@@ -43,7 +44,8 @@ import {forgetPendingDenomAuthority} from "@/lib/token-site/denom-authority";
 /** Everything the DAO section and the DAO page read, injected so tests need no network. */
 export interface DaoReads {
     view: DaoViewDeps;
-    directSubDaos: DirectSubDaosServices;
+    /** The DAOs a DAO runs, and whether it created or accepted them: anyone can name it as an admin. */
+    directSubDaos: ConsentedSubDaosServices;
     /** The open proposals of the SubDAOs. */
     subDaoCounts: SubDaoDeps;
     /** The money that moved in and out of a treasury. */
@@ -73,14 +75,14 @@ export const liveDaoReads: DaoReads = {
         // list: a treasury that could not be read must not look empty.
         chain: {...liveDaoViewDeps.chain, getBalances: liveProposalDeps.treasury ?? liveDaoViewDeps.chain.getBalances},
     },
-    directSubDaos: defaultDirectSubDaosServices,
+    directSubDaos: liveConsentedSubDaos,
     subDaoCounts: liveSubDaoDeps,
     activity: liveTreasuryScan,
     proposals: liveProposalDeps,
     ballot: liveProposalDeps.chain.getBallot,
     stakingRewardDenom: defaultTokenDaoServices.stakingRewardDenom,
     programPrizes: async () => new Map((await getStakingRewards()).list.map((program) => [program.reward_id, program.prize_denom])),
-    relations: liveRelationDeps,
+    relations: {...liveRelationDeps, consent: liveSubDaoConsent},
     nominations: liveNominationChain,
     daoSearch: liveDaoSearch,
     transactions: {landing: getTxLanding, events: getTxEvents},
