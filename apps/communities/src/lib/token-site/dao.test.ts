@@ -62,7 +62,7 @@ describe("the open proposals", () => {
     });
 
     it("says when it ends and how the vote stands", () => {
-        expect(proposalLine(row(), "DAO_TYPE_STAKE", NOW)).toBe("Ends in 14 hours · 83.33% yes · 48% turnout");
+        expect(proposalLine(row(), "DAO_TYPE_STAKE", NOW)).toBe("Ends in 14 hours · 83.3% yes · 48% turnout");
         expect(proposalLine(row({votingEnd: "2026-12-29T09:00:00Z"}), "DAO_TYPE_STAKE", NOW)).toMatch(/^Voting ended · /);
     });
 
@@ -104,6 +104,10 @@ describe("the words of the numbers", () => {
     it("gives the share of the voting power, and none of nothing", () => {
         expect(powerShare("2500", "12500")).toBe("20%");
         expect(powerShare("0", "0")).toBeUndefined();
+    });
+
+    it.each([["1", "3", "33.3%"], ["8309", "10000", "83%"], ["9999", "10000", "99.9%"], ["5", "10000", "0.05%"], ["1", "1", "100%"]])("writes %s of %s as %s", (part, whole, share) => {
+        expect(powerShare(part, whole)).toBe(share);
     });
 
     it("names the voting sources as the Stake section does", () => {

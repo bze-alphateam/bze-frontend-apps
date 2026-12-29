@@ -2,7 +2,6 @@ import type {Metadata} from "next";
 
 import {DaoPage} from "@/components/token-site/dao/dao-page";
 import {isCommunitiesEnabled} from "@/lib/app-gate";
-import {tokenDaoPath} from "@/lib/token-activity/routes";
 import {restTokenHeadSource, tokenPageMetadata} from "@/lib/token-site/metadata";
 
 const one = (value: string | string[] | undefined): string => (Array.isArray(value) ? value[0] : value) ?? "";
@@ -15,10 +14,11 @@ export async function generateMetadata({searchParams}: {searchParams: Promise<{d
 
     const {denom, dao} = await searchParams;
     const first = one(denom);
+    const id = one(dao);
     return tokenPageMetadata(
         first || undefined,
         restTokenHeadSource(process.env.NEXT_PUBLIC_REST_ENDPOINT ?? ""),
-        {title: "DAO", path: tokenDaoPath(first, {dao: one(dao) || undefined})},
+        {title: "DAO", path: `/token/dao?${new URLSearchParams({denom: first, ...(id ? {dao: id} : {})})}`},
     );
 }
 

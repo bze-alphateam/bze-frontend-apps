@@ -76,6 +76,16 @@ export const openRows = (proposals: readonly DaoProposal[]): ProposalRow[] =>
 export const featuredRow = (rows: readonly ProposalRow[], nowMs: number): ProposalRow | undefined =>
     rows.find((row) => rowStatus(row, nowMs).key === "voting") ?? rows[0];
 
+/**
+ * A share at one decimal, still rounded down ("83.33%" is "83.3%"), as the token site writes them. A share
+ * under 0.1% keeps its second decimal, so it doesn't read as nothing.
+ */
+const oneDecimal = (share: string): string => {
+    const digits = /^(\d+)\.(\d)\d%$/.exec(share);
+    if (!digits || (digits[1] === "0" && digits[2] === "0")) return share;
+    return digits[2] === "0" ? `${digits[1]}%` : `${digits[1]}.${digits[2]}%`;
+};
+
 /** The line under a proposal's title: "Ends in 14 hours · 83.3% yes · 48% turnout", "Ends in 20 hours · 1 of 3 voted". */
 export function proposalLine(row: ProposalRow, type: DaoType, nowMs: number): string {
     const when = rowStatus(row, nowMs).key === "settle"
@@ -88,7 +98,7 @@ export function proposalLine(row: ProposalRow, type: DaoType, nowMs: number): st
         return `${when} · ${BigInt(yes) + BigInt(no) + BigInt(abstain)} of ${denominator} voted`;
     }
     const decided = BigInt(yes) + BigInt(no) > BigInt(0);
-    return [when, ...(decided ? [`${yesShare(row.tally)} yes`] : []), `${turnoutShare(row.tally)} turnout`].join(" · ");
+    return [when, ...(decided ? [`${oneDecimal(yesShare(row.tally))} yes`] : []), `${oneDecimal(turnoutShare(row.tally))} turnout`].join(" · ");
 }
 
 /** What the wallet did, or can do, on an open proposal. `unknown`: not read, so nothing is said. */
@@ -114,7 +124,7 @@ export const isPositive = (amount: string): boolean => /[1-9]/.test(amount);
 
 /** The wallet's share of the voting power ("20%"); undefined without any voting power to share. */
 export const powerShare = (current: string, total: string): string | undefined =>
-    isPositive(total) ? percentDown(current, total) : undefined;
+    isPositive(total) ? oneDecimal(percentDown(current, total)) : undefined;
 
 /** A treasury in one value: its USD total, the only token of an unpriced one ("2,000 ALPHA"), or "Empty". */
 export function treasuryText({rows, total}: Pick<TreasuryView, "rows" | "total">): string {

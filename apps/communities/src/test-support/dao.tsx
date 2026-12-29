@@ -38,7 +38,7 @@ export const GRANTS = dao({id: "9", address: "bze1grantsgrantsgrants", admin: RO
 /** One level further down: run by the crew. */
 export const NESTED = dao({id: "10", address: "bze1nestednestednested", admin: CREW.address, type: "DAO_TYPE_STATIC_LIST", name: "Alpha Servers", members: [WALLET]});
 /** Not below the token's DAO. */
-export const STRANGER = dao({id: "11", address: "bze1strangerstranger", admin: "bze1strangerstranger", type: "DAO_TYPE_STATIC_LIST", name: "Someone else", members: [WALLET]});
+export const STRANGER = dao({id: "11", address: "bze1strangerstranger", admin: "bze1strangerstranger", type: "DAO_TYPE_STATIC_LIST", name: "Strangers Club", members: [WALLET]});
 
 export const proposal = (over: Partial<DaoProposal> = {}): DaoProposal => ({
     id: "20", dao_id: ROOT.id, proposer: WALLET, title: "Sell some ALPHA", summary: "", msgs: [], expedited: true, status: "VOTING", submit_height: "100",

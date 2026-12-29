@@ -73,11 +73,11 @@ function NoVotersCard({parent}: Pick<DaoPageModel, "parent">) {
 
 function PowerCard({model, wallet, power}: { model: DaoPageModel; wallet: Wallet; power: MyPower }) {
     const coins = useCoinFormat();
-    const {asset, view} = model;
+    const {asset, view, parent, reload} = model;
     const {dao, openProposals, sources} = view;
     const proposals = openProposals.ok ? openProposals.value : [];
-    const denom = stakingDenomFor(sources.ok ? sources.value : [], proposals.map((p) => p.pinned_electorate));
-    const amount = (base: string) => (denom ? coins.amountOf(denom, base) : base);
+    // The token's own DAO always counts the token, also when its sources could not be read.
+    const denom = stakingDenomFor(sources.ok ? sources.value : [], proposals.map((p) => p.pinned_electorate)) ?? (parent ? undefined : asset.denom);
 
     if (!wallet.wallet) {
         return (
@@ -93,6 +93,12 @@ function PowerCard({model, wallet, power}: { model: DaoPageModel; wallet: Wallet
             </DaoCard>
         );
     }
+
+    // Without the token the stake is only a raw number, which means nothing to anyone.
+    if (dao.type === "DAO_TYPE_STAKE" && !denom) {
+        return <DaoCard title="Your voting power" featured><Unread what="your voting power" onRetry={reload}/></DaoCard>;
+    }
+    const amount = (base: string) => (denom ? coins.amountOf(denom, base) : "—");
 
     const mine = describeVotingPower(dao.type, power.power, (id) => proposals.find((p) => p.id === id)?.title, power.votedOn);
     const share = mine.stake && sources.ok && mine.role.active ? powerShare(mine.current, totalVotingPower(sources.value)) : undefined;
@@ -112,7 +118,7 @@ function PowerCard({model, wallet, power}: { model: DaoPageModel; wallet: Wallet
     return (
         <DaoCard title="Your voting power" featured aside={<DaoPill>{mine.role.label}</DaoPill>}>
             <BigValue>
-                {mine.stake ? `${amount(mine.current)}${denom ? ` ${coins.ticker(denom)}` : ""}` : mine.role.active ? "1 vote" : "No vote"}
+                {mine.stake && denom ? `${amount(mine.current)} ${coins.ticker(denom)}` : mine.role.active ? "1 vote" : "No vote"}
             </BigValue>
             {rows.length > 0 && <DaoRows rows={rows}/>}
             {mine.notes.map((note) => <Muted key={note}>{note}</Muted>)}

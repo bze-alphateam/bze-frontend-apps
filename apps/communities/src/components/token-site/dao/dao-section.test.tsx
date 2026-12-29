@@ -68,12 +68,26 @@ describe("DaoSection", () => {
 
         const open = screen.getByTestId("open-proposal");
         expect(open).toHaveTextContent("#20VotingExpedited");
-        expect(open).toHaveTextContent("Ends in 14 hours · 83.33% yes · 48% turnout");
+        expect(open).toHaveTextContent("Ends in 14 hours · 83.3% yes · 48% turnout");
         expect(within(open).getByRole("link", {name: "Sell some ALPHA"})).toHaveAttribute("href", DAO_PAGE);
         expect(within(open).getByRole("link", {name: "View"})).toHaveAttribute("href", DAO_PAGE);
 
         await userEvent.click(within(stat("power")).getByRole("button", {name: "Connect"}));
         expect(connect).toHaveBeenCalledTimes(1);
+    });
+
+    it("carries the DAO label and leads to the DAO page, last in the section on a phone", async () => {
+        renderSection();
+        const section = screen.getByRole("region", {name: "AlphaTeam Council"});
+
+        expect(within(section).getByText("DAO")).toBeInTheDocument();
+        const row = await screen.findByTestId("open-proposal");
+        // One beside the heading (from md), one under the content (a phone); CSS shows one of them.
+        const [beside, under, ...others] = within(section).getAllByRole("link", {name: "Open the DAO"});
+        expect(others).toEqual([]);
+        for (const link of [beside, under]) expect(link).toHaveAttribute("href", DAO_PAGE);
+        expect(beside.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(row.compareDocumentPosition(under) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it("shows a staker's power and that the vote is still to cast", async () => {
