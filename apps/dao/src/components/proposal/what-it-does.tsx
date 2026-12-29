@@ -149,9 +149,10 @@ export function TokenBody({action, facts, nameOf}: {action: TokenAction; facts?:
             {action.type === 'token_set_fees' && action.fees.communityPool && <AddressLine address={action.fees.communityPool} name={nameOf(action.fees.communityPool)} />}
             {action.type === 'token_set_metadata' && (
                 <>
-                    {/* the ready-made action never changes these two; a custom message can, and must not hide it */}
-                    {action.symbol && action.symbol !== action.token && <span>Symbol: <strong>{action.symbol}</strong></span>}
-                    {action.uri && <chakra.span overflowWrap="anywhere">URI: {action.uri}</chakra.span>}
+                    {/* it may change more than the two texts: everything it sets is said */}
+                    {!action.textsOnly && action.name && <span>Name: <strong>{action.name}</strong></span>}
+                    {!action.textsOnly && action.symbol && <span>Symbol: <strong>{action.symbol}</strong></span>}
+                    {!action.textsOnly && action.uri && <chakra.span overflowWrap="anywhere">URI: {action.uri}</chakra.span>}
                     {action.description
                         ? (
                             <chakra.details>

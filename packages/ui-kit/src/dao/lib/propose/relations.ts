@@ -1,6 +1,6 @@
 import type {Dao, DaoCoin} from '../../../types/dao';
 import {ScanUnavailableError, type ScanGetter} from '../dao-scan';
-import {loadAdminTokens, loadTokenAuthorities, type AdminToken, type TokenAdminChain} from '../dao-tokens';
+import {loadAdminTokens, loadTokenAuthorities, type AdminToken, type TokenAdminChain, type TokenAuthorities} from '../dao-tokens';
 import type {ElectorateOption, IncomingNomination, SubDao} from '../actions/types';
 import {isNominationStale, type NominationChain, type NominationDaoRef} from '../admin/nomination';
 
@@ -26,6 +26,8 @@ export interface RelationDeps {
     scan: RelationScan;
     /** Who administers the chain's factory tokens; left out, the relations carry no tokens. */
     tokens?: TokenAdminChain;
+    /** The remembered list of who administers what; left out, `tokens` is asked every time. */
+    authorities?: TokenAuthorities;
 }
 
 /**
@@ -118,7 +120,7 @@ export async function loadRelations(deps: RelationDeps, dao: Pick<Dao, 'address'
     const [subDaos, incoming, authorities] = await Promise.all([
         attempt(() => loadSubDaos(deps.chain, dao)),
         attempt(() => loadNominations(deps, dao, nominations)),
-        chain ? attempt(() => loadTokenAuthorities(chain)) : null,
+        chain ? attempt(() => (deps.authorities ? deps.authorities.load() : loadTokenAuthorities(chain))) : null,
     ]);
     const admins = [dao.address, ...(subDaos ?? []).map((s) => s.dao.address)];
     // the sources are for this DAO's electorate form; a stake sub-DAO carries its own

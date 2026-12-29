@@ -67,3 +67,33 @@ export function loadAdminTokens(chain: TokenAdminChain, authorities: readonly To
         return {...token, supply, fees};
     }));
 }
+
+/** The factory tokens and their admins, remembered for a short while: listing them asks the chain once per token. */
+export interface TokenAuthorities {
+    load(): Promise<TokenAuthority[]>;
+    /** Forgets the list: a transaction may have changed an admin, minting or the metadata. */
+    invalidate(): void;
+}
+
+/** How long the list is reused, in milliseconds. */
+const AUTHORITIES_TTL = 60_000;
+
+/** `read` behind a short memory. A read that is under way is shared; one that failed, or that was invalidated meanwhile, is not kept. */
+export function rememberAuthorities(read: () => Promise<TokenAuthority[]>, now: () => number = Date.now): TokenAuthorities {
+    let kept: {list: Promise<TokenAuthority[]>; until: number} | null = null;
+    return {
+        load() {
+            if (kept && now() < kept.until) return kept.list;
+            const entry = {list: read(), until: Infinity};
+            kept = entry;
+            entry.list.then(
+                () => { entry.until = now() + AUTHORITIES_TTL; },
+                () => { if (kept === entry) kept = null; },
+            );
+            return entry.list;
+        },
+        invalidate() {
+            kept = null;
+        },
+    };
+}

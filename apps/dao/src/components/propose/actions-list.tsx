@@ -4,7 +4,7 @@ import {useState} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
 import {LuArrowDown, LuArrowUp, LuTrash2} from 'react-icons/lu';
 import {
-    composeAction, availableActions, findAction, ACCEPT_ID, CREATE_SUB_DAO_ID, innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, tryDescribe, staleNominationText,
+    composeActions, contextAfter, tokenMetadataIn, availableActions, findAction, ACCEPT_ID, CREATE_SUB_DAO_ID, innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, tryDescribe, staleNominationText,
     groupOf, PICKER_GROUPS, pickerTestId, STALE_NOTE, startingFields, SUB_IDS, TOKEN_GROUP, tokenActionGroups, type DaoCoin, type ComposedAction, type ActionContext, type ActionDraft, type ActionEntry,
     type ActionFields, type StaleNomination,
 } from '@bze/bze-ui-kit';
@@ -157,7 +157,7 @@ const ActionRow = ({index, count, draft, composed, ctx, formatCoin, onChange, on
 
     // an untouched form is not an error yet
     const dirty = JSON.stringify(draft.fields) !== JSON.stringify(startingFields(entry, ctx, draft.fields.denom));
-    const read = composed?.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker) : null;
+    const read = composed?.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker, tokenMetadataIn(ctx)) : null;
 
     return (
         <chakra.li listStyleType="none" borderWidth="1px" borderColor="app.border" borderRadius="14px" p="14px" data-testid="action-row">
@@ -211,7 +211,7 @@ const InlineList = ({drafts, composed: given, ctx, maxActions, formatCoin, onCha
     const [picking, setPicking] = useState(false);
     // "Create a SubDAO" needs its wizard dialog, which only the staged list (composer, admin console) opens
     const entries = availableActions(ctx.dao, ctx).filter((e) => e.id !== CREATE_SUB_DAO_ID);
-    const composed = given ?? drafts.map((draft) => composeAction(draft, ctx, findAction));
+    const composed = given ?? composeActions(drafts, ctx, findAction);
     const full = drafts.length >= maxActions;
 
     const add = (type: string, preset: ActionFields = {}) => {
@@ -257,7 +257,7 @@ const InlineList = ({drafts, composed: given, ctx, maxActions, formatCoin, onCha
                             count={drafts.length}
                             draft={draft}
                             composed={composed.find((c) => c.key === draft.key)}
-                            ctx={ctx}
+                            ctx={contextAfter(composed.slice(0, i).flatMap((c) => (c.msg ? [c.msg] : [])), ctx)}
                             formatCoin={formatCoin}
                             onChange={(d) => onChange(drafts.map((x) => (x.key === d.key ? d : x)))}
                             onMove={(by) => move(i, by)}

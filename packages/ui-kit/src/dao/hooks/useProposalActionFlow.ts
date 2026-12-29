@@ -99,6 +99,9 @@ export interface ProposalActionsInput {
     onVoteOpen?: () => void;
 }
 
+/** Whether running the messages can change a factory token, also through an admin execute. */
+const changesTokens = (msgs: readonly unknown[]): boolean => JSON.stringify(msgs).includes('"/bze.tokenfactory.');
+
 const myVoteState = (wallet: string | null, mine: AsyncValue<MyVote>): MyVoteState => {
     if (!wallet) return {state: 'ok', ballot: null, eligibleWeight: null};
     if (mine.loading) return {state: 'loading'};
@@ -118,7 +121,11 @@ export function useProposalActionFlow(
     const {model} = data;
     const flow = useActionFlow({
         send: (msgs) => sendDaoTx(tx, msgs),
-        refresh,
+        // read again after every transaction that landed, also one found by "Check again"
+        refresh: () => {
+            if (changesTokens(model.msgs)) deps.tokensChanged?.();
+            return refresh();
+        },
         fingerprint,
         lookupTx,
         isGone: async () => (await deps.chain.getProposal(model.id)) === null,

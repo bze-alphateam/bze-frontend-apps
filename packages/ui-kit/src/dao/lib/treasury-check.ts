@@ -1,16 +1,18 @@
 import BigNumber from 'bignumber.js';
 import type {EncodeObject} from '@bze/bzejs/types';
 import type {DaoCoin, DaoParams, DaoProposalMessage} from '../../types/dao';
-import {CREATE_DAO_TYPE_URL, treasurySpend} from './actions/create-sub-dao';
+import {oneCoinOf} from '../../utils/coins';
+import {CREATE_DAO_TYPE_URL} from './actions/create-sub-dao';
 import {MSG_SEND_TYPE_URL} from './actions/pay';
+import {TOKEN_BURN_TYPE_URL, TOKEN_MINT_TYPE_URL, treasurySpend} from './actions/treasury';
 import {depositRefunded} from './proposal-money';
 import {snakeKeys, type ProposalModel} from './proposal-model';
 
 // What a proposal's actions take from the DAO's treasury when they run, against what the treasury holds now.
-// The amounts come from the composer's own rule (`treasurySpend`: the DAO's payments and the creation fee of
-// every SubDAO it creates). Only warnings are built on it: the chain decides at settle time.
+// The amounts come from the composer's own rule (`treasurySpend`: the DAO's payments and burns and the
+// creation fee of every SubDAO it creates, less what earlier actions mint). Only warnings are built on it: the chain decides at settle time.
 
-/** The x/dao messages a DAO runs on itself: they move no tokens out of its treasury. */
+/** The x/dao messages a DAO runs on itself and what it changes as a token's admin: they move nothing into or out of its treasury. */
 const SPENDS_NOTHING: readonly string[] = [
     '/bze.dao.MsgUpdateDaoConfig',
     '/bze.dao.MsgUpdateMetadata',
@@ -19,9 +21,13 @@ const SPENDS_NOTHING: readonly string[] = [
     '/bze.dao.MsgNominateAdmin',
     '/bze.dao.MsgWithdrawAdminNomination',
     '/bze.dao.MsgAcceptAdminNomination',
+    '/bze.tokenfactory.MsgDisableMinting',
+    '/bze.tokenfactory.MsgSetDenomMetadata',
+    '/bze.tokenfactory.MsgSetDenomConfig',
+    '/bze.tokenfactory.MsgChangeAdmin',
 ];
 
-/** One token the treasury holds too little of: what the actions take, what it holds now, and what is missing (base units; a kept deposit on its way in is not missing). */
+/** One token the treasury holds too little of: what the actions take (less what earlier ones mint), what it holds now, and what is missing (base units; a kept deposit on its way in is not missing). */
 export interface TreasuryShortfall {
     denom: string;
     needed: string;
@@ -29,13 +35,20 @@ export interface TreasuryShortfall {
     short: string;
 }
 
+export interface MoveCounts {
+    payments: number;
+    creations: number;
+    burns: number;
+    mints: number;
+}
+
 export type TreasuryCheck =
     /** A message, the DAO's account, the params or the balance could not be read: nothing can be said. */
     | {state: 'unknown'}
     /** The treasury holds what the actions take (`spend` may be empty: they take nothing). */
     | {state: 'covered'; spend: DaoCoin[]}
-    /** At least one token is short; `payments` / `creations` count the messages that take from the treasury. */
-    | {state: 'short'; spend: DaoCoin[]; shortfalls: TreasuryShortfall[]; payments: number; creations: number};
+    /** At least one token is short; the counts are the messages that move tokens out of the treasury, and the mints. */
+    | {state: 'short'; spend: DaoCoin[]; shortfalls: TreasuryShortfall[]} & MoveCounts;
 
 export interface TreasuryCheckInput {
     msgs: readonly DaoProposalMessage[];
@@ -82,9 +95,9 @@ function depositIntoTreasury(p: TreasuryCheckInput['proposal']): DaoCoin | null 
     return denom && DIGITS.test(amount) ? {denom, amount} : null;
 }
 
-type Read = {kind: 'spend'; msg: EncodeObject; what: 'payment' | 'creation'} | {kind: 'none'} | {kind: 'unknown'};
+type Read = {kind: 'move'; msg: EncodeObject; what: keyof MoveCounts} | {kind: 'none'} | {kind: 'unknown'};
 
-/** One proposal message as the composer builds it (`EncodeObject`), when it takes from the treasury. */
+/** One proposal message as the composer builds it (`EncodeObject`), when it moves the treasury's tokens. */
 function readMessage(msg: DaoProposalMessage, dao: string, params: TreasuryCheckInput['params']): Read {
     const typeUrl = typeof msg['@type'] === 'string' ? msg['@type'] : '';
     const body = snakeKeys(msg as Record<string, unknown>);
@@ -95,13 +108,18 @@ function readMessage(msg: DaoProposalMessage, dao: string, params: TreasuryCheck
         if (!from || !amount) return {kind: 'unknown'};
         // a send from any other account takes nothing from this treasury (the chain refuses its signer)
         if (from.toLowerCase() !== dao.toLowerCase()) return {kind: 'none'};
-        return {kind: 'spend', what: 'payment', msg: {typeUrl, value: {fromAddress: from, amount}}};
+        return {kind: 'move', what: 'payments', msg: {typeUrl, value: {fromAddress: from, amount}}};
     }
     if (typeUrl === CREATE_DAO_TYPE_URL) {
         const creator = typeof body.creator === 'string' ? body.creator : '';
         // the fee is the module's at settle time: without the params, or for a creator that is not this DAO, nothing is known
         if (!params || !DIGITS.test(params.dao_creation_fee?.amount ?? '') || creator.toLowerCase() !== dao.toLowerCase()) return {kind: 'unknown'};
-        return {kind: 'spend', what: 'creation', msg: {typeUrl, value: {creator}}};
+        return {kind: 'move', what: 'creations', msg: {typeUrl, value: {creator}}};
+    }
+    if (typeUrl === TOKEN_BURN_TYPE_URL || typeUrl === TOKEN_MINT_TYPE_URL) {
+        const creator = typeof body.creator === 'string' ? body.creator : '';
+        if (!oneCoinOf(body.coins) || creator.toLowerCase() !== dao.toLowerCase()) return {kind: 'unknown'};
+        return {kind: 'move', what: typeUrl === TOKEN_BURN_TYPE_URL ? 'burns' : 'mints', msg: {typeUrl, value: {creator, coins: body.coins}}};
     }
     // anything else (an admin execute, a custom message) may move funds in ways not read here
     return {kind: 'unknown'};
@@ -114,21 +132,19 @@ function readMessage(msg: DaoProposalMessage, dao: string, params: TreasuryCheck
  */
 export function checkTreasury({msgs, daoAddress, treasury, params, proposal}: TreasuryCheckInput): TreasuryCheck {
     if (!daoAddress || treasury === null) return {state: 'unknown'};
-    const spending: EncodeObject[] = [];
-    let payments = 0;
-    let creations = 0;
+    const moves: EncodeObject[] = [];
+    const counts: MoveCounts = {payments: 0, creations: 0, burns: 0, mints: 0};
     for (const msg of msgs) {
         const read = readMessage(msg, daoAddress, params);
         if (read.kind === 'unknown') return {state: 'unknown'};
-        if (read.kind === 'spend') {
-            spending.push(read.msg);
-            if (read.what === 'payment') payments++;
-            else creations++;
+        if (read.kind === 'move') {
+            moves.push(read.msg);
+            counts[read.what]++;
         }
     }
     if (treasury.some((c) => !DIGITS.test(c.amount))) return {state: 'unknown'};
 
-    const spend = treasurySpend(spending, {
+    const spend = treasurySpend(moves, {
         dao: {address: daoAddress},
         params: {dao_creation_fee: params?.dao_creation_fee ?? {denom: '', amount: '0'}},
     });
@@ -142,7 +158,7 @@ export function checkTreasury({msgs, daoAddress, treasury, params, proposal}: Tr
         const available = deposit && deposit.denom === denom ? held.plus(deposit.amount) : held;
         if (needed.gt(available)) shortfalls.push({denom, needed: needed.toFixed(0), held: held.toFixed(0), short: needed.minus(available).toFixed(0)});
     }
-    return shortfalls.length > 0 ? {state: 'short', spend, shortfalls, payments, creations} : {state: 'covered', spend};
+    return shortfalls.length > 0 ? {state: 'short', spend, shortfalls, ...counts} : {state: 'covered', spend};
 }
 
 /** "47.5 BZE and 2 USDC" */
@@ -165,15 +181,19 @@ export function treasuryWarnings(check: TreasuryCheck, format: (coin: DaoCoin) =
     if (check.state !== 'short') return {settle: '', retry: ''};
     const held = listOf(check.shortfalls.map((s) => format({denom: s.denom, amount: s.held})));
     const needed = listOf(check.shortfalls.map((s) => format({denom: s.denom, amount: s.needed})));
-    const fails = check.creations === 0
-        ? check.payments === 1 ? 'the payment fails' : 'the payments fail'
-        : check.payments === 0 && check.creations === 1 ? 'creating the SubDAO fails' : 'its actions fail';
+    const {payments, creations, burns, mints} = check;
+    const fails = creations === 0 && burns === 0
+        ? payments === 1 ? 'the payment fails' : 'the payments fail'
+        : payments === 0 && burns === 0 && creations === 1 ? 'creating the SubDAO fails'
+            : payments === 0 && creations === 0 ? burns === 1 ? 'the burn fails' : 'the burns fail' : 'its actions fail';
+    // a burn is not a payment, and with a mint the amount is what is left to cover
+    const takes = burns + mints > 0 ? 'needs' : 'pays';
     const retry = retryClosed && retryUntil
         ? `It can't be retried: the retry window closed on ${retryUntil}.`
         : `It can be retried ${retryUntil ? `until ${retryUntil}` : 'until the retry deadline'} once the treasury has the funds.`;
     const ofEach = listOf(check.shortfalls.map((s) => `${format({denom: s.denom, amount: s.held})} of the ${format({denom: s.denom, amount: s.needed})}`));
     return {
-        settle: `The treasury holds ${held}${check.shortfalls.length > 1 ? ',' : ''} and this proposal pays ${needed}. Settling now records the result, but ${fails}. ${retry}`,
-        retry: `The treasury still holds only ${ofEach} this pays, so a retry now fails again and you pay the fee for nothing.`,
+        settle: `The treasury holds ${held}${check.shortfalls.length > 1 ? ',' : ''} and this proposal ${takes} ${needed}. Settling now records the result, but ${fails}. ${retry}`,
+        retry: `The treasury still holds only ${ofEach} this ${takes}, so a retry now fails again and you pay the fee for nothing.`,
     };
 }

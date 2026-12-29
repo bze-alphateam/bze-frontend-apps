@@ -23,7 +23,7 @@ export interface FeeSettings {
 export const DEFAULT_FEE_SETTINGS: FeeSettings = { communityPool: '', transferFeePct: '0', gasSurchargePct: '0' }
 
 /** Why a rate field can't be used ('' when it can): required, plain number, 0–max %, at most 2 decimals. */
-export function rateError(input: string, maxPct: number, label: string): string {
+function rateError(input: string, maxPct: number, label: string): string {
     const trimmed = input.trim()
     if (!trimmed) return `${label} is required. Use 0 for none.`
     if (!/^\d+(\.\d+)?$/.test(trimmed)) return 'Enter a number, like 1 or 0.5.'

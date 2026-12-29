@@ -2,7 +2,7 @@ import BigNumber from 'bignumber.js';
 import type {EncodeObject} from '@bze/bzejs/types';
 import type {DaoCoin, DaoProposalMessage} from '../../../types/dao';
 import {msgValueToJson} from '../../../utils/signing_client_setup';
-import {describeMessage, type MsgAction} from '../proposal-describe';
+import {describeMessage, type DescribeContext, type MsgAction} from '../proposal-describe';
 import type {PinnedConfig} from '../proposal-model';
 import type {ActionContext} from '../actions/types';
 
@@ -39,20 +39,20 @@ function asRest(json: Record<string, unknown>): Record<string, unknown> {
  * value is written back as the JSON the chain stores and handed to the proposal page's describers
  * (BFE-373), so what is reviewed before signing is what is shown afterwards. A message that cannot be
  * read back stays raw JSON of its own bytes, never silently dropped. `tickerOf` names the token of a
- * token message (left out, its denom is shortened).
+ * token message (left out, its denom is shortened), `metadataOf` is what a token's metadata is now.
  */
-export function describeBuilt(msg: EncodeObject, dao: ActionContext['dao'], formatCoin: (coin: DaoCoin) => string, subDaos: ActionContext['subDaos'] = null, tickerOf?: (denom: string) => string): MsgAction {
+export function describeBuilt(msg: EncodeObject, dao: ActionContext['dao'], formatCoin: (coin: DaoCoin) => string, subDaos: ActionContext['subDaos'] = null, tickerOf?: (denom: string) => string, metadataOf?: DescribeContext['metadataOf']): MsgAction {
     const json: DaoProposalMessage = {'@type': msg.typeUrl, ...asRest(msgValueToJson(msg.typeUrl, msg.value))};
     const beforeOf = (daoId: string): PinnedConfig | null => (subDaos?.find((s) => s.dao.id === daoId)?.dao.config as PinnedConfig | undefined) ?? null;
-    return describeMessage(json, {daoAddress: dao.address, before: dao.config as PinnedConfig, formatCoin, beforeOf, tickerOf});
+    return describeMessage(json, {daoAddress: dao.address, before: dao.config as PinnedConfig, formatCoin, beforeOf, tickerOf, metadataOf});
 }
 
 export type Described = {ok: true; action: MsgAction} | {ok: false; error: string};
 
 /** `describeBuilt` that reports a message it cannot read back instead of throwing. */
-export function tryDescribe(msg: EncodeObject, dao: ActionContext['dao'], formatCoin: (coin: DaoCoin) => string, subDaos: ActionContext['subDaos'] = null, tickerOf?: (denom: string) => string): Described {
+export function tryDescribe(msg: EncodeObject, dao: ActionContext['dao'], formatCoin: (coin: DaoCoin) => string, subDaos: ActionContext['subDaos'] = null, tickerOf?: (denom: string) => string, metadataOf?: DescribeContext['metadataOf']): Described {
     try {
-        return {ok: true, action: describeBuilt(msg, dao, formatCoin, subDaos, tickerOf)};
+        return {ok: true, action: describeBuilt(msg, dao, formatCoin, subDaos, tickerOf, metadataOf)};
     } catch (e) {
         return {ok: false, error: (e as Error).message};
     }
@@ -79,10 +79,10 @@ export interface DescribedAll {
 }
 
 /** Describes every message that would be signed; none is left out. */
-export function describeAll(msgs: EncodeObject[], dao: ActionContext['dao'], formatCoin: (coin: DaoCoin) => string, subDaos: ActionContext['subDaos'] = null, tickerOf?: (denom: string) => string): DescribedAll {
+export function describeAll(msgs: EncodeObject[], dao: ActionContext['dao'], formatCoin: (coin: DaoCoin) => string, subDaos: ActionContext['subDaos'] = null, tickerOf?: (denom: string) => string, metadataOf?: DescribeContext['metadataOf']): DescribedAll {
     let unreadable = 0;
     const actions = msgs.map((msg) => {
-        const read = tryDescribe(msg, dao, formatCoin, subDaos, tickerOf);
+        const read = tryDescribe(msg, dao, formatCoin, subDaos, tickerOf, metadataOf);
         if (read.ok) return read.action;
         unreadable += 1;
         return rawAction(msg);

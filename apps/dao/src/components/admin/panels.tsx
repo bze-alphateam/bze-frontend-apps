@@ -6,7 +6,7 @@ import {Button, chakra, Flex, Input} from '@chakra-ui/react';
 import {LuCheck, LuKeyRound} from 'react-icons/lu';
 import {
     truncateAddress, buildAcceptAdminNominationMsg, buildAdminExecuteMsg, buildNominateAdminMsg, buildWithdrawAdminNominationMsg, hgVariant, Notice, Shimmer,
-    useAsync, composeAdminActions, nominateEntry, withdrawEntry, findAction, isNominationStale, waitingForDaoText, describeAll, type Dao, type ActionKind,
+    useAsync, composeAdminActions, nominateEntry, withdrawEntry, findAction, isNominationStale, waitingForDaoText, describeAll, tokenMetadataIn, type Dao, type ActionKind,
     type ActionDraft, type NominationChain, type DaoView, type Relations,
 } from '@bze/bze-ui-kit';
 import type {EncodeObject} from '@bze/bzejs/types';
@@ -132,7 +132,7 @@ export const ExecutePanel = ({view, relations, wallet, locked, onSend}: OpProps 
         return <Notice status="warning">The rules of the chain did not load, so actions cannot be checked right now. Reload the page to try again.</Notice>;
     }
 
-    const read = describeAll(composition.actions.flatMap((a) => (a.msg ? [a.msg] : [])), dao, coins.exact, ctx.subDaos, ctx.ticker);
+    const read = describeAll(composition.actions.flatMap((a) => (a.msg ? [a.msg] : [])), dao, coins.exact, ctx.subDaos, ctx.ticker, tokenMetadataIn(ctx));
     const ready = composition.ready && read.unreadable === 0;
     const problem = composition.error ?? (read.unreadable > 0 ? 'Some actions could not be read back, so they are not sent: actions are only sent when everything that is signed can be shown.' : undefined);
     const message = ready ? buildAdminExecuteMsg({admin: wallet, daoId: dao.id, msgs: composition.msgs}) : null;

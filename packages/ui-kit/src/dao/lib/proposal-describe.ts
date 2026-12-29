@@ -1,8 +1,10 @@
 import BigNumber from 'bignumber.js';
-import {parseCoins} from '../../utils/coins';
+import type {MetadataSDKType} from '@bze/bzejs/cosmos/bank/v1beta1/bank';
+import {oneCoinOf} from '../../utils/coins';
 import {ratioAtomics} from '../../utils/dao/tally';
 import {rulesPresetName} from '../../utils/dao/create';
 import {truncateDenom} from '../../utils/denom';
+import {onlyTextsChange} from '../../utils/token/metadata';
 import {ratioToPct, type FeeSettings} from '../../utils/token/fees';
 import type {DaoCoin, DaoProposalMessage, DaoType} from '../../types/dao';
 import {MAX_EXECUTION_DEPTH} from './actions/execution';
@@ -55,7 +57,8 @@ export type MsgAction =
     /** The token's three fee settings, all replaced (the rates as percents). */
     | {type: 'token_set_fees'; denom: string; token: string; fees: FeeSettings}
     /** The token's whole metadata is replaced by these values. `uri` is untrusted text: shown, never loaded or linked. */
-    | {type: 'token_set_metadata'; denom: string; token: string; name: string; symbol: string; description: string; uri: string}
+    /** `textsOnly`: compared with what the token has now, only its name and description change. Left out, it may change more, or what it has now is not known. */
+    | {type: 'token_set_metadata'; denom: string; token: string; name: string; symbol: string; description: string; uri: string; textsOnly?: true}
     | {type: 'other'; typeUrl: string; title: string; json: string};
 
 export interface DescribeContext {
@@ -68,6 +71,8 @@ export interface DescribeContext {
     beforeOf?: (daoId: string) => PinnedConfig | null;
     /** A token's ticker by denom, for the token messages and a Denom Reward source; left out, the denom is shortened. */
     tickerOf?: (denom: string) => string;
+    /** The metadata a token has now, by denom, to tell what a message that replaces it changes; null or undefined when it is not known. */
+    metadataOf?: (denom: string) => MetadataSDKType | null | undefined;
 }
 
 /** Nested `MsgAdminExecute` stop being read here at the chain's own depth limit; deeper ones are raw JSON. */
@@ -88,16 +93,17 @@ const coinsOf = (v: unknown): DaoCoin[] =>
             : []))
         : [];
 
-/** The one coin of a tokenfactory `coins` string ("5000factory/bze1…/honey"); null when it is not exactly one valid coin. */
-function oneCoinOf(v: unknown): DaoCoin | null {
-    if (typeof v !== 'string') return null;
-    try {
-        const parsed = parseCoins(v);
-        return parsed.length === 1 ? parsed[0] : null;
-    } catch {
-        return null;
-    }
-}
+/** A metadata message's fields; one left out is the chain's default. */
+const metadataFrom = (m: Record<string, unknown>): MetadataSDKType => ({
+    name: str(m.name),
+    symbol: str(m.symbol),
+    description: str(m.description),
+    base: str(m.base),
+    display: str(m.display),
+    uri: str(m.uri),
+    uri_hash: str(m.uri_hash),
+    denom_units: (Array.isArray(m.denom_units) ? m.denom_units.filter(isObject) : []).map((u) => ({denom: str(u.denom), exponent: Number(u.exponent ?? 0), aliases: strings(u.aliases)})),
+});
 
 /** A chain ratio ("0.010000000000000000") as a percent ("1"); null when it is not one. */
 const percentOf = (v: unknown): string | null => (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v) ? ratioToPct(new BigNumber(v)) : null);
@@ -334,12 +340,13 @@ export function describeMessage(msg: DaoProposalMessage, ctx: DescribeContext, d
         case '/bze.tokenfactory.MsgSetDenomMetadata': {
             const m = field(body, 'metadata');
             if (!isObject(m)) return raw();
-            const metadata = snakeKeys(m);
-            const denom = str(metadata.base);
+            const metadata = metadataFrom(snakeKeys(m));
+            const denom = metadata.base;
             if (!denom) return raw();
+            const current = ctx.metadataOf?.(denom);
             return {
-                type: 'token_set_metadata', denom, token: tickerOf(denom), name: str(metadata.name), symbol: str(metadata.symbol),
-                description: str(metadata.description), uri: str(metadata.uri),
+                type: 'token_set_metadata', denom, token: tickerOf(denom), name: metadata.name, symbol: metadata.symbol,
+                description: metadata.description, uri: metadata.uri, ...(current && onlyTextsChange(current, metadata) ? {textsOnly: true as const} : {}),
             };
         }
         case '/bze.dao.MsgAdminExecute': {
@@ -371,4 +378,10 @@ export function daoIdsOf(actions: readonly MsgAction[]): string[] {
     };
     actions.forEach(visit);
     return ids;
+}
+
+/** The tokens whose metadata the actions replace, once each. */
+export function metadataDenomsOf(actions: readonly MsgAction[]): string[] {
+    const denoms = actions.flatMap((a): string[] => (a.type === 'token_set_metadata' ? [a.denom] : a.type === 'admin_execute' ? metadataDenomsOf(a.actions) : []));
+    return [...new Set(denoms)];
 }

@@ -45,3 +45,14 @@ export const parseCoins = (input: string): Coin[] => {
             };
         });
 };
+
+/** The one coin of a coins string ("5000factory/bze1…/honey"); null when it is not exactly one valid coin. */
+export const oneCoinOf = (input: unknown): Coin | null => {
+    if (typeof input !== "string") return null;
+    try {
+        const parsed = parseCoins(input);
+        return parsed.length === 1 ? parsed[0] : null;
+    } catch {
+        return null;
+    }
+};

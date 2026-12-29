@@ -7,7 +7,7 @@ import {LuArrowLeft, LuClock} from 'react-icons/lu';
 import {useChain} from '@interchain-kit/react';
 import {
     AppLink, daoFeeDestinationText, getChainName, getExplorerBaseURL, HeroGlow, NotFoundCard, PageContainer, PageState, Shimmer, truncateAddress, useAssets, useAsync,
-    useNow, useProposalPage, daoIdsOf, describeMessages, loadDaoRefs, loadMyVote, loadStaleAccepts, RETRY_OFF, staleRetryText, proposalFingerprint, settleKind,
+    useNow, useProposalPage, daoIdsOf, describeMessages, metadataDenomsOf, loadDaoRefs, loadMyVote, loadStaleAccepts, RETRY_OFF, staleRetryText, proposalFingerprint, settleKind,
     findCreatedSubDaos, proposalSubDaos, deadlineOf, headerClock, pagePill, retryUntil, checkTreasury, treasuryWarnings, type ProposalDeps,
     type ProposalPageData, type StaleAccept,
 } from '@bze/bze-ui-kit';
@@ -115,7 +115,16 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, polls, 
     const [voteOpens, setVoteOpens] = useState(0);
     const mine = useAsync(wallet ? `${model.id}:${wallet}:${model.status}:${version}` : null, () => loadMyVote(deps, model, wallet as string), polls + voteOpens);
     const dao = data.dao.ok ? data.dao.value : null;
-    const actions = describeMessages(model.msgs, {daoAddress: dao?.address ?? null, before: model.config, formatCoin: coins.format, tickerOf: coins.ticker});
+    const describe = {daoAddress: dao?.address ?? null, before: model.config, formatCoin: coins.format, tickerOf: coins.ticker};
+    const asSent = describeMessages(model.msgs, describe);
+    // what a metadata message changes is told from what the token has now: once it ran, that is the message's own
+    const readMetadata = deps.tokenMetadata;
+    const metadataDenoms = model.status === 'VOTING' || model.status === 'EXECUTION_FAILED' ? metadataDenomsOf(asSent) : [];
+    const metadata = useAsync(
+        readMetadata && metadataDenoms.length > 0 ? `${model.id}:metadata:${metadataDenoms.join(',')}:${model.status}` : null,
+        async () => new Map(await Promise.all(metadataDenoms.map(async (denom) => [denom, await readMetadata!(denom)] as const))),
+    );
+    const actions = metadata.data ? describeMessages(model.msgs, {...describe, metadataOf: (denom) => metadata.data?.get(denom)}) : asSent;
     // the DAOs the actions name by number (a SubDAO, a nominating DAO) are named from the chain; the DAO itself is already known
     const otherIds = daoIdsOf(actions).filter((id) => id !== model.daoId);
     const refs = useAsync(otherIds.length > 0 ? `${model.id}:${otherIds.join(',')}` : null, () => loadDaoRefs(deps, otherIds));

@@ -223,8 +223,8 @@ const SUMMARY: Record<MsgAction['type'], string> = {
     token_burn: 'Burn tokens',
     token_disable_minting: 'Turn off minting for good',
     token_set_fees: "Change a token's fees",
-    token_set_metadata: "Change a token's name and description",
+    token_set_metadata: "Change a token's metadata",
     other: 'Other action',
 };
 
-const summaryOf = (action: MsgAction): string => (action.type === 'other' ? action.title : action.type === 'nominate_admin' && action.toVoters ? `${nominateEntry.label} to its own voters` : SUMMARY[action.type]);
+const summaryOf = (action: MsgAction): string => (action.type === 'other' ? action.title : action.type === 'token_set_metadata' && action.textsOnly ? "Change a token's name and description" : action.type === 'nominate_admin' && action.toVoters ? `${nominateEntry.label} to its own voters` : SUMMARY[action.type]);
