@@ -27,6 +27,9 @@ import {createRelationScan, type RelationChain, type RelationDeps} from './propo
 import type {SubDaoDeps} from './dao-subdaos';
 import {createDaoSearch, type DaoSearchClient} from './dao-search';
 import type {SubDaoLookup} from './sub-dao-created';
+import {createSubDaoConsent, type SubDaoConsent} from './sub-dao-consent';
+import type {ConsentedSubDaosServices} from './consented-sub-daos';
+import {defaultDirectSubDaosServices} from '../../utils/dao/direct-sub-daos';
 
 /** Scan's DAO list, one client for everything that reads it: it remembers once whether Scan runs its filters. */
 export const liveDaoScan: DaoScanClient = createDaoScanClient(browserScanGetter);
@@ -219,6 +222,15 @@ export const liveSubDaoDeps: SubDaoDeps = {
     chain: {getDaosByAdmin: (admin, pageKey) => liveRelationChain.getDaosByAdmin(admin, pageKey)},
     scan: liveDaoScan,
 };
+
+/** Whether a DAO's admin created or accepted it; one for every page, so a creation is read once. */
+export const liveSubDaoConsent: SubDaoConsent = createSubDaoConsent({
+    history: liveDaoViewDeps.scan.history,
+    proposal: (id) => liveProposalScan.detail(id),
+});
+
+/** The sub-DAOs a DAO created or accepted. */
+export const liveConsentedSubDaos: ConsentedSubDaosServices = {...defaultDirectSubDaosServices, consent: liveSubDaoConsent};
 
 export const liveRelationDeps: RelationDeps = {
     chain: liveRelationChain,

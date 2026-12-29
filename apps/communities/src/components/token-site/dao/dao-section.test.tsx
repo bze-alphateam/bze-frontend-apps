@@ -6,7 +6,7 @@ import BigNumber from "bignumber.js";
 import type {TokenDao} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
-import {ALPHA, ALPHA_ASSET, daoReads, daoWrapper, type DaoWorld, inHours, proposal, ROOT, WALLET} from "@/test-support/dao";
+import {ALPHA, ALPHA_ASSET, CLAIMS, CREW, daoReads, daoWrapper, type DaoWorld, inHours, proposal, ROOT, WALLET} from "@/test-support/dao";
 
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
@@ -147,12 +147,22 @@ describe("DaoSection", () => {
 
     it("never writes a failed read as zero or empty", async () => {
         const down = async (): Promise<never> => { throw new Error("down"); };
-        renderSection({chain: {getBalances: down, getOpenProposals: down}, reads: {directSubDaos: {daosByAdmin: down}}});
+        renderSection({chain: {getBalances: down, getOpenProposals: down}, reads: {directSubDaos: {daosByAdmin: down, consent: down}}});
 
         await waitFor(() => expect(stat("treasury")).toHaveTextContent("Treasury—Couldn't load"));
         expect(stat("open")).toHaveTextContent("Open proposals—Couldn't load");
         await waitFor(() => expect(stat("subdaos")).toHaveTextContent("SubDAOs—Couldn't load"));
         expect(screen.queryByText("No open proposals")).not.toBeInTheDocument();
+    });
+
+    it("counts only the SubDAOs the DAO created or accepted", async () => {
+        renderSection({daos: [ROOT, CREW, CLAIMS]});
+        await waitFor(() => expect(stat("subdaos")).toHaveTextContent("SubDAOs1"));
+    });
+
+    it("has no count, never all of them, while BZE Scan can't tell", async () => {
+        renderSection({creationScan: {history: async () => { throw new Error("down"); }}});
+        await waitFor(() => expect(stat("subdaos")).toHaveTextContent("SubDAOs—Couldn't load"));
     });
 
     it("offers a retry when the DAO itself can no longer be read", async () => {

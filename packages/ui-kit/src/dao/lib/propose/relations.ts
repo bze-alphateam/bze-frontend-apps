@@ -2,6 +2,7 @@ import type {Dao, DaoCoin} from '../../../types/dao';
 import {ScanUnavailableError, type ScanGetter} from '../dao-scan';
 import {loadAdminTokens, loadTokenAuthorities, type AdminToken, type TokenAdminChain, type TokenAuthorities, type TokenAuthority} from '../dao-tokens';
 import type {ElectorateOption, IncomingNomination, SubDao} from '../actions/types';
+import {consentedOnly, type SubDaoConsent} from '../sub-dao-consent';
 import {isNominationStale, type NominationChain, type NominationDaoRef} from '../admin/nomination';
 
 /** The chain reads that tell the composer how this DAO relates to others. Injected, so the loader needs no network. */
@@ -28,6 +29,8 @@ export interface RelationDeps {
     tokens?: TokenAdminChain;
     /** The remembered list of who administers what; left out, `tokens` is asked every time. */
     authorities?: TokenAuthorities;
+    /** Keeps only the sub-DAOs this DAO created or accepted; left out, every DAO that names it as its admin is one. */
+    consent?: SubDaoConsent;
 }
 
 /**
@@ -55,14 +58,15 @@ const MAX_TREASURIES = 50;
 
 const attempt = <T,>(read: () => Promise<T>): Promise<T | null> => read().then((value) => value, () => null);
 
-async function loadSubDaos(chain: RelationChain, dao: Pick<Dao, 'address'>): Promise<SubDao[] | null> {
+async function loadSubDaos({chain, consent}: Pick<RelationDeps, 'chain' | 'consent'>, dao: Pick<Dao, 'address'>): Promise<SubDao[] | null> {
     const found: Dao[] = [];
     let key: string | null = null;
     for (let page = 0; page < MAX_SUB_PAGES; page++) {
         const result: {items: Dao[]; nextKey: string | null} = await chain.getDaosByAdmin(dao.address, key);
         found.push(...result.items);
         if (!result.nextKey) {
-            const subs = found.filter((d) => d.address !== dao.address && d.admin === dao.address);
+            const listed = found.filter((d) => d.address !== dao.address && d.admin === dao.address);
+            const subs = consent ? await consentedOnly(listed, dao.address, consent) : listed;
             return Promise.all(subs.map(async (sub, i): Promise<SubDao> => ({
                 dao: sub,
                 treasury: i < MAX_TREASURIES ? await attempt(() => chain.getBalances(sub.address)) : null,
@@ -127,7 +131,7 @@ export const reloadTokens = async (deps: RelationDeps, dao: Pick<Dao, 'address'>
  */
 export async function loadRelations(deps: RelationDeps, dao: Pick<Dao, 'address' | 'type'>, nominations?: NominationChain): Promise<Relations> {
     const [subDaos, incoming, authorities] = await Promise.all([
-        attempt(() => loadSubDaos(deps.chain, dao)),
+        attempt(() => loadSubDaos(deps, dao)),
         attempt(() => loadNominations(deps, dao, nominations)),
         attempt(() => authoritiesOf(deps)),
     ]);
