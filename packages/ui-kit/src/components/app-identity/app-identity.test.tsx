@@ -82,6 +82,14 @@ describe('AppIconButton', () => {
         expect(within(link).getByTestId('app-icon')).toBeTruthy();
         expect(rulesOf(link)).not.toMatch(/border-color:\s*#/i);
     });
+
+    it('has a 2xs size with a smaller icon, for use inside a line of text', () => {
+        render(<AppIconButton app="dao" href="https://dao.getbze.com/dao/3" aria-label="Open DAO Club" size="2xs" />, { wrapper });
+        const link = screen.getByRole('link', { name: 'Open DAO Club' });
+        expect(link.getAttribute('href')).toBe('https://dao.getbze.com/dao/3');
+        expect(link.getAttribute('data-app')).toBe('dao');
+        expect(within(link).getByTestId('app-icon').querySelector('svg')?.getAttribute('width')).toBe('14');
+    });
 });
 
 describe('AppLink', () => {
