@@ -1,7 +1,8 @@
 'use client';
 
 import {
-    gasState, getChainNativeAssetDenom, useBalance, useProposalActionFlow, useSDKTx, useToast, useTxFeeDenom, type ProposalActions, type ProposalActionsInput,
+    gasState, getChainNativeAssetDenom, getTxLanding, useBalance, useProposalActionFlow, useSDKTx, useToast, useTxFeeDenom, type ProposalActions,
+    type ProposalActionsInput,
 } from '@bze/bze-ui-kit';
 
 export type {DialogHead, ProposalActions, ProposalActionsInput, ProposalDialog} from '@bze/bze-ui-kit';
@@ -15,5 +16,5 @@ export function useProposalActions(input: ProposalActionsInput): ProposalActions
     const native = useBalance(getChainNativeAssetDenom());
     const feeToken = useBalance(fee.denom);
     const gas = gasState({loading: fee.isLoading || native.isLoading || feeToken.isLoading, nativeEmpty: native.balance.amount.isZero(), feeTokenEmpty: feeToken.balance.amount.isZero()});
-    return useProposalActionFlow(input, {tx, progress: progressTrack, toast, gas});
+    return useProposalActionFlow({...input, lookupTx: input.lookupTx ?? getTxLanding}, {tx, progress: progressTrack, toast, gas});
 }
