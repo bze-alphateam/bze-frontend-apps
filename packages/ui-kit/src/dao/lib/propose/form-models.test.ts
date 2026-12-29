@@ -67,7 +67,7 @@ describe("the lists of the forms", () => {
     });
 
     it("offers a token action for the tokens it applies to, and tells two with the same ticker apart", () => {
-        const twin = `factory/${OTHER}/alpha`;
+        const twin = `factory/${OTHER}/alpha2`;
         const ctx = tokenCtx({tokens: [tokenWith(), tokenWith({denom: twin})]});
         const choices = tokenChoices(TOKEN_MINT_ID, ctx);
         expect(choices.map((c) => c.denom)).toEqual([ALPHA, twin]);
