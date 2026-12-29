@@ -97,7 +97,8 @@ describe("the Token group of the picker", () => {
         render(<Harness ctx={tokenCtx({tokens: [tokenWith(), beta()]})} staged={false} onDrafts={onDrafts} />);
         const groups = within(await openPicker()).getAllByTestId("picker-group-token");
         fireEvent.click(within(groups[1]).getByTestId("add-token-metadata"));
-        expect(onDrafts.mock.lastCall?.[0]).toMatchObject([{type: "token-metadata", fields: {denom: BETA, name: "Beta"}}]);
+        expect(onDrafts.mock.lastCall?.[0]).toMatchObject([{type: "token-metadata", fields: {denom: BETA}}]);
+        expect(screen.getByTestId("token-name")).toHaveValue("Beta");
     });
 });
 
@@ -203,6 +204,54 @@ describe("the token forms", () => {
         commit();
         expect(title()).toBe("Change ALPHA's fees");
         expect(detail()).toBe("Transfer fee 0% → 1%");
+    });
+
+    it("a second fees action starts from the first one's values, and follows it when it is moved or removed", async () => {
+        render(<Harness ctx={tokenCtx()} />);
+        await choose("token-fees");
+        type("token-transfer-fee", "1");
+        commit();
+        await choose("token-fees");
+        expect(screen.getByTestId("token-transfer-fee")).toHaveValue("1");
+        type("token-gas-surcharge", "50");
+        commit();
+        const details = () => screen.getAllByTestId("action-preview").map((e) => e.textContent);
+        expect(details()).toEqual(["Transfer fee 0% → 1%", "Gas surcharge 0% → 50%"]);
+        // the second one first: each still changes its own setting only
+        fireEvent.click(screen.getAllByTestId("action-move-up")[1]);
+        expect(details()).toEqual(["Gas surcharge 0% → 50%", "Transfer fee 0% → 1%"]);
+        // without the transfer fee action nothing of it is left
+        fireEvent.click(screen.getAllByTestId("action-remove")[1]);
+        expect(details()).toEqual(["Gas surcharge 0% → 50%"]);
+        fireEvent.click(screen.getByTestId("action-edit"));
+        expect(screen.getByTestId("token-transfer-fee")).toHaveValue("0");
+        expect(screen.getByTestId("token-gas-surcharge")).toHaveValue("50");
+    });
+
+    it("what an earlier action ends is not offered any more, and is refused when it is moved before", async () => {
+        render(<Harness ctx={tokenCtx()} />);
+        await choose("token-mint");
+        type("token-amount", "5");
+        commit();
+        await choose("token-stop-minting");
+        commit();
+        expect(within(await openPicker()).queryByTestId("add-token-mint")).toBeNull();
+        fireEvent.click(within(screen.getByTestId("action-picker")).getByRole("button", {name: "Close"}));
+        await waitFor(() => expect(screen.queryByTestId("action-picker")).toBeNull());
+        fireEvent.click(screen.getAllByTestId("action-move-up")[1]);
+        expect(within(screen.getAllByTestId("action-row")[1]).getByTestId("action-error")).toHaveTextContent("An earlier action turns off minting ALPHA for good.");
+    });
+
+    it("an open form follows the token: an untouched value is the new one, a typed one stays", async () => {
+        const {rerender} = render(<Harness ctx={tokenCtx()} />);
+        await choose("token-fees");
+        type("token-gas-surcharge", "50");
+        const {fees} = tokenWith();
+        rerender(<Harness ctx={tokenCtx({tokens: [tokenWith({fees: {...fees!, transferFee: fees!.transferFee.plus("0.01")}})]})} />);
+        expect(screen.getByTestId("token-transfer-fee")).toHaveValue("1");
+        expect(screen.getByTestId("token-gas-surcharge")).toHaveValue("50");
+        commit();
+        expect(detail()).toBe("Gas surcharge 0% → 50%");
     });
 
     it("transfer and renounce the token's admin", async () => {
