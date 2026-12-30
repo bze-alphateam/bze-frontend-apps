@@ -149,7 +149,7 @@ function AdminCreate({asset, wallet, onFinished, onAdminChanged}: AdminCreatePro
     if (!sending && !voters.live) {
         return (
             <Message asset={asset}>
-                <StateCard {...nobodyStakes(ticker)}>
+                <StateCard {...nobodyStakes(denom, ticker, setup)}>
                     <TsLinkButton href={tokenSectionPath(denom, "stake")}>{`Stake ${ticker}`}</TsLinkButton>
                 </StateCard>
             </Message>

@@ -98,13 +98,17 @@ const withoutTicker = (amount: string): string => amount.split(" ")[0];
 function shortfalls({check}: ProposalComposer, formatCoin: SubmitCardProps["formatCoin"]): string[] {
     const treasury = check?.ctx.treasury;
     if (!check || !treasury) return [];
-    return treasuryUse(builtMsgs(check.composition.actions), check.ctx).flatMap(({denom, paid, minted, needed}) => {
+    return treasuryUse(builtMsgs(check.composition.actions), check.ctx).flatMap(({denom, paid, minted, covered, needed}) => {
         const held = treasury.find((coin) => coin.denom === denom)?.amount ?? "0";
         const short = BigInt(needed) - BigInt(held);
         if (short <= BigInt(0)) return [];
         const coin = (amount: string) => formatCoin({denom, amount});
-        const plus = BigInt(minted) > BigInt(0) ? `, plus ${withoutTicker(coin(minted))} minted here` : "";
-        return [`Spends ${coin(paid)}. The treasury holds ${coin(held)}${plus}. Short by ${coin(short.toString())}.`];
+        // a mint that comes after the spending covers none of it
+        let mint = "";
+        if (BigInt(covered) > BigInt(0)) {
+            mint = covered === minted ? `, plus ${withoutTicker(coin(minted))} minted here` : `; ${coin(covered)} of the mint helps cover it`;
+        }
+        return [`Spends ${coin(paid)}. The treasury holds ${coin(held)}${mint}. Short by ${coin(short.toString())}.`];
     });
 }
 

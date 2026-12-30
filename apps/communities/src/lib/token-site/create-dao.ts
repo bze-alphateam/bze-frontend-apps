@@ -51,14 +51,23 @@ function pick(denom: string, sources: readonly DaoStakeSource[], params: Sources
     });
 }
 
-/** What is said while T can vote but nothing of it is staked yet. */
-export const nobodyStakes = (ticker: string): { title: string; text: string } => ({
-    title: `Nobody stakes ${ticker} yet`,
-    text: `Someone has to stake ${ticker} before a DAO can start.`,
-});
-
 /** "5 days or more", the shortest unlock time of a DAO's voters. */
 export const longEnough = (days: number): string => `${days} ${plural(days, "day", "days")} or more`;
+
+/** What is said while T has staking that can vote and nothing is staked in it; T may still be staked where it can't. */
+export function nobodyStakes(denom: string, ticker: string, {sources, params}: Sources): { title: string; text: string } {
+    const own = sources.filter((source) => source.stakingDenom === denom);
+    if (!own.some((source) => isPositive(source.staked))) {
+        return {title: `Nobody stakes ${ticker} yet`, text: `Someone has to stake ${ticker} before a DAO can start.`};
+    }
+    const days = params.min_electorate_lock_days;
+    const voting = own.filter((source) => source.lock >= days);
+    const places = [
+        ...(voting.some((source) => source.kind === "dr") ? ["the holders pool"] : []),
+        ...(voting.some((source) => source.kind === "sr") ? [`a program with an unlock time of ${longEnough(days)}`] : []),
+    ];
+    return {title: `No ${ticker} is staked where it can vote yet`, text: `Stake ${ticker} in ${places.join(" or ")} before a DAO can start.`};
+}
 
 export interface VoterOption {
     key: string;

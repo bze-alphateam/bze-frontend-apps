@@ -40,7 +40,7 @@ export const NomineeField = ({value, onChange, inputStyle, placeholder = 'Search
             <Flex direction="column" gap="8px" w="100%" data-testid="nominee-picked">
                 <Flex align="center" gap="12px" px="14px" py="10px" borderRadius="12px" borderWidth="1px" borderColor="app.border" bg="hg.inset" minW="0">
                     <Flex direction="column" gap="2px" minW="0" flex="1">
-                        {/* weight 900 ("bolder" under a bold label) has no working font face here and falls back to a serif */}
+                        {/* not 900: the wallet kit stylesheet's Inter face at that weight fails to load and the text turns serif */}
                         <chakra.strong fontWeight="700" fontSize="15px" overflowWrap="anywhere" data-testid="nominee-picked-name">{dao.name}</chakra.strong>
                         <chakra.span fontFamily="mono" fontSize="13px" color="hg.text.secondary" title={dao.address}>{truncateAddress(dao.address)}</chakra.span>
                     </Flex>

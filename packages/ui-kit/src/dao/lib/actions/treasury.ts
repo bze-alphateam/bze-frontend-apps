@@ -43,13 +43,15 @@ function movesOf(msg: EncodeObject, {dao, params}: TreasuryOwner): {denom: strin
     }
 }
 
-/** One token the list takes from the treasury, in base units; `paid - minted = needed`. */
+/** One token the list takes from the treasury, in base units; `paid - covered = needed`. */
 export interface TreasuryUse {
     denom: string;
     /** Everything the actions take: payments, burns and SubDAO creation fees. */
     paid: string;
-    /** What of that is covered by what earlier actions mint. */
+    /** Everything the list mints of it. */
     minted: string;
+    /** What of `paid` the mints cover: at most `minted`, less when some come too late. */
+    covered: string;
     /** What the treasury must hold before the list runs. */
     needed: string;
 }
@@ -65,9 +67,10 @@ export function treasuryUse(msgs: readonly EncodeObject[], owner: TreasuryOwner)
         if (out.gt(0)) paid.set(denom, (paid.get(denom) ?? new BigNumber(0)).plus(out));
         if (now.gt(needed.get(denom) ?? 0)) needed.set(denom, now);
     }
+    const minted = new Map(mintedBy(msgs, owner).map((c) => [c.denom, c.amount]));
     return [...needed].map(([denom, amount]) => {
         const all = paid.get(denom) ?? amount;
-        return {denom, paid: all.toFixed(0), minted: all.minus(amount).toFixed(0), needed: amount.toFixed(0)};
+        return {denom, paid: all.toFixed(0), minted: minted.get(denom) ?? '0', covered: all.minus(amount).toFixed(0), needed: amount.toFixed(0)};
     });
 }
 

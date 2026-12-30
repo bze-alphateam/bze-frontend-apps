@@ -458,14 +458,33 @@ describe("before you submit", () => {
 });
 
 describe("a payment from tokens partly minted here", () => {
+    const pay = async (amount: string) => {
+        await pick("Pay from the treasury");
+        await user.type(screen.getByRole("textbox", {name: "Amount"}), amount);
+        await paste(screen.getByRole("textbox", {name: "To"}), TO);
+        await user.click(button("Add to proposal"));
+    };
+
     it("says what is paid, held, minted and missing", async () => {
         await open();
         await mint("1000");
-        await pick("Pay from the treasury");
-        await user.type(screen.getByRole("textbox", {name: "Amount"}), "20000");
-        await paste(screen.getByRole("textbox", {name: "To"}), TO);
-        await user.click(button("Add to proposal"));
+        await pay("20000");
         expect(aside()).toHaveTextContent("Spends 20,000 ALPHA. The treasury holds 15,000 ALPHA, plus 1,000 minted here. Short by 4,000 ALPHA.");
+    });
+
+    it("leaves out a mint that comes after the payment", async () => {
+        await open();
+        await pay("20000");
+        await mint("1000");
+        expect(aside()).toHaveTextContent("Spends 20,000 ALPHA. The treasury holds 15,000 ALPHA. Short by 5,000 ALPHA.");
+    });
+
+    it("says how much of a mint helps when only a later payment can use it", async () => {
+        await open();
+        await pay("20000");
+        await mint("1000");
+        await pay("500");
+        expect(aside()).toHaveTextContent("Spends 20,500 ALPHA. The treasury holds 15,000 ALPHA; 500 ALPHA of the mint helps cover it. Short by 5,000 ALPHA.");
     });
 });
 

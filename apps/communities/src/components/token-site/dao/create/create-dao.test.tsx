@@ -562,6 +562,7 @@ describe("who can create it, and when", () => {
         ["for a token another DAO runs", () => { tokenDao = {status: "admin-dao-other-voters", dao: ROOT, reason: "member-list"}; }, "AlphaTeam Council runs ALPHA", "Back to ALPHA"],
         ["with nothing long enough to vote with", () => { chain = {getSources: async () => STAKING.slice(2)}; }, "ALPHA can't vote yet", "Go to Stake"],
         ["with nothing staked", () => { chain = {getSources: async () => [STAKING[1]]}; }, "Nobody stakes ALPHA yet", "Stake ALPHA"],
+        ["with stake only where it can't vote", () => { chain = {getSources: async () => [STAKING[1], STAKING[2]]}; }, "No ALPHA is staked where it can vote yet", "Stake ALPHA"],
     ])("has no form %s", async (_, arrange, title, link) => {
         arrange();
         open();

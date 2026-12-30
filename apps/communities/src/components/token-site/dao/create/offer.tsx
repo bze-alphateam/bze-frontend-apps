@@ -60,7 +60,7 @@ function Offer({asset: {denom, ticker}, wallet, onTokenPage}: OfferProps) {
             };
         }
         if (!voters.live) {
-            return {...nobodyStakes(ticker), action: <TsLinkButton href={stakePath}>{`Stake ${ticker}`}</TsLinkButton>};
+            return {...nobodyStakes(denom, ticker, setup), action: <TsLinkButton href={stakePath}>{`Stake ${ticker}`}</TsLinkButton>};
         }
         return {
             title: `Create a DAO for ${ticker}`,

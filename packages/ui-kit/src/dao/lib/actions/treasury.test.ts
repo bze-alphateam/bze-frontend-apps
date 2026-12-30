@@ -38,11 +38,15 @@ describe("treasuryUse", () => {
     const use = (...msgs: Parameters<typeof treasuryUse>[0]) => treasuryUse(msgs, {dao: DAO, params: PARAMS});
 
     it("splits what is needed into what is paid and what an earlier mint covers", () => {
-        expect(use(mint("1000"), send("20000"))).toEqual([{denom: ALPHA, paid: "20000", minted: "1000", needed: "19000"}]);
+        expect(use(mint("1000"), send("20000"))).toEqual([{denom: ALPHA, paid: "20000", minted: "1000", covered: "1000", needed: "19000"}]);
+    });
+
+    it("covers only what is spent after a mint", () => {
+        expect(use(send("20000"), mint("1000"), send("500"))).toEqual([{denom: ALPHA, paid: "20500", minted: "1000", covered: "500", needed: "20000"}]);
     });
 
     it("counts no mint that comes after the payment", () => {
-        expect(use(send("20000"), mint("1000"))).toEqual([{denom: ALPHA, paid: "20000", minted: "0", needed: "20000"}]);
+        expect(use(send("20000"), mint("1000"))).toEqual([{denom: ALPHA, paid: "20000", minted: "1000", covered: "0", needed: "20000"}]);
     });
 });
 

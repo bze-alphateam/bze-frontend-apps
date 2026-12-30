@@ -1,6 +1,6 @@
 import type {ReactNode} from "react";
 import {beforeEach, describe, expect, it, vi} from "vitest";
-import {render, screen, waitFor, within} from "@testing-library/react";
+import {act, render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {WalletState} from "@interchain-kit/core";
 import BigNumber from "bignumber.js";
@@ -8,7 +8,7 @@ import {type Asset, ScanNotFoundError, type TokenDao} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
 import {type DaoReads, useDaoView} from "@/hooks/token-site/useDaoReads";
-import {activityRow, ALPHA, ALPHA_ASSET, CLAIMS, CREW, daoReads, daoWrapper, type DaoWorld, GRANTS, NESTED, proposal, ROOT, STRANGER, WALLET} from "@/test-support/dao";
+import {activityRow, ALPHA, ALPHA_ASSET, CLAIMS, CREW, daoReads, daoWrapper, type DaoWorld, GRANTS, NESTED, proposal, ROOT, STAKING, STRANGER, WALLET} from "@/test-support/dao";
 
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
@@ -547,9 +547,13 @@ describe("a token without a DAO to show", () => {
     it("offers nothing to anyone else", async () => {
         wallet = "bze1someone";
         tokenDao = {status: "none", reason: "not-a-dao", admin: WALLET};
-        renderPage();
+        const getSources = vi.fn(async () => STAKING);
+        renderPage({}, {reads: {setup: {...daoReads().setup, getSources}}});
 
         expect(await title("ALPHA has no DAO")).toBeInTheDocument();
+        // Time for an offer's reads to settle, were one mounted.
+        await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+        expect(getSources).not.toHaveBeenCalled();
         expect(screen.queryByTestId("dao-offer")).not.toBeInTheDocument();
     });
 
