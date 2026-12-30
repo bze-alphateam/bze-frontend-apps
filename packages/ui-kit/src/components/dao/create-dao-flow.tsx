@@ -380,7 +380,7 @@ const SubDaoWizard = (props: FlowBaseProps & {subDao: SubDaoMode; services: Crea
                 <Flex direction="column" gap="6px" p="16px" borderRadius="hg.md" bg="hg.inset" data-testid="review-fee">
                     <chakra.span fontSize="14px" data-testid="fee-amount">
                         {hasFee
-                            ? <>{`Paid from ${parent.name}'s treasury${subDao.runsNow ? ' now' : ''}: `}<strong>{feeAmount}</strong>{`, ${destination}`}</>
+                            ? <>{`Paid from the treasury of ${parent.name}${subDao.runsNow ? ' now' : ''}: `}<strong>{feeAmount}</strong>{`, ${destination}`}</>
                             : 'No creation fee'}
                     </chakra.span>
                     {hasFee && (
@@ -614,7 +614,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
             {subDao && (
                 <Flex align="center" gap="10px" p="10px 14px" borderRadius="hg.md" bg="hg.inset" borderWidth="1px" borderColor="hg.hairline" fontSize="14px" data-testid="subdao-run-by">
                     <chakra.span>Run by <strong>{parentName}</strong></chakra.span>
-                    <InfoTip label="About Run by" align="start" testId="subdao-run-by-tip">{`${parentName}'s proposals act for it, without its own vote. Hand it to its voters later from Manage.`}</InfoTip>
+                    <InfoTip label="About Run by" align="start" testId="subdao-run-by-tip">{`Proposals of ${parentName} act for it, without its own vote. Hand it to its voters later from Manage.`}</InfoTip>
                 </Flex>
             )}
             {foldedCount >= 2 && !expanded && (

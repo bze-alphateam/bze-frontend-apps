@@ -3,7 +3,7 @@
 import React from "react";
 import {chakra, Flex} from "@chakra-ui/react";
 import {
-    builtMsgs, type Dao, type DaoCoin, LEDGER_NOTE, membersCount, type ProposalComposer, type ProposerStatus, treasurySpend,
+    builtMsgs, type Dao, type DaoCoin, LEDGER_NOTE, membersCount, type ProposalComposer, type ProposerStatus, treasuryUse,
 } from "@bze/bze-ui-kit";
 
 import {TsButton, TsLink, TsNotice} from "../../kit";
@@ -41,7 +41,7 @@ function gateOf(status: ProposerStatus | null, {dao, composer: {slots}, stake}: 
     }
     if (status?.kind !== "not-a-voter") return null;
     if (status.cause === "not-member") {
-        return <Said title="Only members can propose"><span>{`This wallet is not one of ${dao.name}'s ${membersCount(dao.members.length)}.`}</span></Said>;
+        return <Said title="Only members can propose"><span>{`${dao.name} has ${membersCount(dao.members.length)}. This wallet is not one of them.`}</span></Said>;
     }
     return (
         <Said title="Only stakers can propose">
@@ -94,15 +94,21 @@ function Attempt({denom, composer: {state, checkLanding, allowResubmit}, proposa
 /** The number of an amount whose token is named right after it. */
 const withoutTicker = (amount: string): string => amount.split(" ")[0];
 
-/** What the actions take from the treasury above what it holds, a sentence per token; said while the rest is still being filled in. */
+/** What the actions take from the treasury above what it holds, a line per token; said while the rest is still being filled in. */
 function shortfalls({check}: ProposalComposer, formatCoin: SubmitCardProps["formatCoin"]): string[] {
     const treasury = check?.ctx.treasury;
     if (!check || !treasury) return [];
-    return treasurySpend(builtMsgs(check.composition.actions), check.ctx).flatMap((spend) => {
-        const held = treasury.find((coin) => coin.denom === spend.denom)?.amount ?? "0";
-        return BigInt(spend.amount) > BigInt(held)
-            ? [`It holds ${formatCoin({denom: spend.denom, amount: held})}. These actions need ${formatCoin(spend)}.`]
-            : [];
+    return treasuryUse(builtMsgs(check.composition.actions), check.ctx).flatMap(({denom, paid, minted, covered, needed}) => {
+        const held = treasury.find((coin) => coin.denom === denom)?.amount ?? "0";
+        const short = BigInt(needed) - BigInt(held);
+        if (short <= BigInt(0)) return [];
+        const coin = (amount: string) => formatCoin({denom, amount});
+        // a mint that comes after the spending covers none of it
+        let mint = "";
+        if (BigInt(covered) > BigInt(0)) {
+            mint = covered === minted ? `, plus ${withoutTicker(coin(minted))} minted here` : `; ${coin(covered)} of the mint helps cover it`;
+        }
+        return [`Spends ${coin(paid)}. The treasury holds ${coin(held)}${mint}. Short by ${coin(short.toString())}.`];
     });
 }
 

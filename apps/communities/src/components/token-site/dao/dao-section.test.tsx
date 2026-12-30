@@ -75,6 +75,23 @@ describe("the offer to create the token's DAO", () => {
         expect(screen.getByRole("link", {name: "Go to Stake"})).toHaveAttribute("href", "#stake");
     });
 
+    it("asks for a first stake while nobody stakes the token", async () => {
+        wallet = WALLET;
+        renderOffer({getSources: async () => [STAKING[1]]});
+        expect(await screen.findByRole("heading", {name: "Nobody stakes ALPHA yet"})).toBeInTheDocument();
+        expect(screen.getByText("Someone has to stake ALPHA before a DAO can start.")).toBeInTheDocument();
+        expect(screen.getByRole("link", {name: "Stake ALPHA"})).toHaveAttribute("href", "#stake");
+        expect(screen.queryByRole("link", {name: "Create a DAO"})).not.toBeInTheDocument();
+    });
+
+    it("says where to stake when the only stake can't vote", async () => {
+        wallet = WALLET;
+        renderOffer({getSources: async () => [STAKING[1], STAKING[2]]});
+        expect(await screen.findByRole("heading", {name: "No ALPHA is staked where it can vote yet"})).toBeInTheDocument();
+        expect(screen.getByText("Stake ALPHA in a program with an unlock time of 5 days or more before a DAO can start.")).toBeInTheDocument();
+        expect(screen.getByRole("link", {name: "Stake ALPHA"})).toHaveAttribute("href", "#stake");
+    });
+
     it("reminds of a DAO that was created and is not the admin yet", async () => {
         wallet = WALLET;
         renderOffer({

@@ -526,6 +526,15 @@ describe("what comes after the vote", () => {
         await waitFor(() => expect(sentTypes()).toEqual([["MsgCancelProposal"]]));
     });
 
+    it("says in one line when the deposit comes back and where it goes otherwise", async () => {
+        await renderProposal({
+            pinned_config: {...ROOT.config, deposit_refund_policy: "ONLY_PASSED", kept_deposit_destination: "TREASURY"},
+            pinned_deposit: {denom: ALPHA, amount: "50000000000"},
+        });
+
+        expect(card("Deposit and cost")).toHaveTextContent("Deposit50,000 ALPHARefunded only if it passes · else to the treasury");
+    });
+
     it("says how a finished one ended and offers to clean it up", async () => {
         wallet = WALLET;
         await renderProposal({status: "REJECTED", yes: "1000000000", no: "5000000000", voting_end: inHours(-2000), submit_time: inHours(-2100)});

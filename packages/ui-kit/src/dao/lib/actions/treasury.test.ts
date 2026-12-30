@@ -4,7 +4,7 @@ import {composeProposal} from "../propose/compose";
 import {composeActions} from "./compose-action";
 import {findAction} from "./registry";
 import {composeAdminActions, innerToField, subContext} from "./sub-dao";
-import {contextAfter, treasurySpend} from "./treasury";
+import {contextAfter, treasurySpend, treasuryUse} from "./treasury";
 import type {ActionContext, ActionDraft} from "./types";
 
 let keys = 0;
@@ -29,6 +29,24 @@ describe("treasurySpend", () => {
         expect(spend(msg("MsgMint", "1000"), msg("MsgBurn", "600"))).toEqual([]);
         expect(spend(msg("MsgMint", "1000"), msg("MsgBurn", "1600"))).toEqual([{denom: ALPHA, amount: "600"}]);
         expect(spend(msg("MsgBurn", "600"), msg("MsgMint", "1000"))).toEqual([{denom: ALPHA, amount: "600"}]);
+    });
+});
+
+describe("treasuryUse", () => {
+    const mint = (amount: string) => ({typeUrl: "/bze.tokenfactory.MsgMint", value: {creator: DAO.address, coins: `${amount}${ALPHA}`}});
+    const send = (amount: string) => ({typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: {fromAddress: DAO.address, amount: [{denom: ALPHA, amount}]}});
+    const use = (...msgs: Parameters<typeof treasuryUse>[0]) => treasuryUse(msgs, {dao: DAO, params: PARAMS});
+
+    it("splits what is needed into what is paid and what an earlier mint covers", () => {
+        expect(use(mint("1000"), send("20000"))).toEqual([{denom: ALPHA, paid: "20000", minted: "1000", covered: "1000", needed: "19000"}]);
+    });
+
+    it("covers only what is spent after a mint", () => {
+        expect(use(send("20000"), mint("1000"), send("500"))).toEqual([{denom: ALPHA, paid: "20500", minted: "1000", covered: "500", needed: "20000"}]);
+    });
+
+    it("counts no mint that comes after the payment", () => {
+        expect(use(send("20000"), mint("1000"))).toEqual([{denom: ALPHA, paid: "20000", minted: "1000", covered: "0", needed: "20000"}]);
     });
 });
 

@@ -5,7 +5,8 @@ export type {NomineeRules} from './lib/actions/admin';
 export {parseTokenAmount} from './lib/actions/amount';
 export type {ParsedAmount} from './lib/actions/amount';
 export {composeAction, composeActions} from './lib/actions/compose-action';
-export {contextAfter, treasurySpend} from './lib/actions/treasury';
+export {contextAfter, treasurySpend, treasuryUse} from './lib/actions/treasury';
+export type {TreasuryUse} from './lib/actions/treasury';
 export type {ComposedAction, FindAction} from './lib/actions/compose-action';
 export {
     CREATE_SUB_DAO_ID, CREATE_DAO_TYPE_URL, draftFromField, subDaoFields, creationFeeText, createSubDaoEntry,
@@ -155,7 +156,7 @@ export {composeProposal} from './lib/propose/compose';
 export type {ComposerInput, Composition} from './lib/propose/compose';
 export {sizeLine, pickerSubtitle, acceptLine, isTokenAction, tokenDenomOf, tokenTitle, tokenDetail, cardDetail} from './lib/propose/composer-text';
 export type {TokenAction, Segment, CardTextContext} from './lib/propose/composer-text';
-export {summarizeCost, costRows} from './lib/propose/cost';
+export {summarizeCost, costRows, depositDetail} from './lib/propose/cost';
 export type {Requirement, CostSummary, CostRow} from './lib/propose/cost';
 export {describeBuilt, tryDescribe, describeAll} from './lib/propose/describe';
 export type {Described, DescribedAll} from './lib/propose/describe';

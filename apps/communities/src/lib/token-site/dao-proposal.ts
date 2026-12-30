@@ -201,7 +201,7 @@ function actionWords(action: MsgAction, ctx: ActionContext, before: readonly Msg
         }
         case "nominate_admin":
             if (action.toVoters) return {title: `Give ${whose(action.daoId)} to its own voters`, lines: ["No outside account controls it then"]};
-            return {title: `Nominate ${action.nominee ? who(action.nominee) : "nobody"} as ${whose(action.daoId)}'s admin`, lines: ["They have to accept"]};
+            return {title: `Nominate ${action.nominee ? who(action.nominee) : "nobody"} as admin of ${whose(action.daoId)}`, lines: ["They have to accept"]};
         case "withdraw_nomination":
             return {title: `Withdraw the admin nomination${action.daoId && action.daoId !== ctx.daoId ? ` of ${daoLabel(action.daoId, ctx)}` : ""}`, lines: []};
         case "accept_admin":

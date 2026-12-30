@@ -337,7 +337,7 @@ describe("the picker dialog", () => {
         expect(drafts).toEqual([expect.objectContaining({type: "accept-nomination", fields: {daoId: "9"}})]);
         const row = screen.getByTestId("action-row");
         expect(within(row).getByTestId("action-card-title")).toHaveTextContent("Become the admin of Wax Works");
-        expect(within(row).getByTestId("action-preview")).toHaveTextContent("Founders's proposals will act for Wax Works, its treasury included.");
+        expect(within(row).getByTestId("action-preview")).toHaveTextContent("Proposals of Founders will act for Wax Works, its treasury included.");
         expect(within(row).queryByTestId("action-edit")).toBeNull();
         expect(within(row).getByTestId("action-remove")).toBeInTheDocument();
         expect(within(row).queryByTestId("action-warning")).toBeNull();

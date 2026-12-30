@@ -19,6 +19,7 @@ import {TokenSiteTheme, TsLink, ts} from "../kit";
 import {Muted, Unread} from "./bits";
 import {NewProposal} from "./composer/new-proposal";
 import {CreateDao} from "./create/create-dao";
+import {AdminOffer} from "./create/offer";
 import {DaoHero} from "./dao-hero";
 import {Overview} from "./overview";
 import {NotThisDaosProposal, ProposalView} from "./proposal/proposal-view";
@@ -241,7 +242,11 @@ function DaoLoader({asset}: { asset: Asset }) {
                 </DaoMessage>
             );
         }
-        return <DaoMessage back={back} title={`${asset.ticker} has no DAO`}/>;
+        return (
+            <DaoMessage back={back} title={`${asset.ticker} has no DAO`}>
+                {tokenDao.status === "none" && tokenDao.admin && <AdminOffer asset={asset} admin={tokenDao.admin}/>}
+            </DaoMessage>
+        );
     }
 
     const asked = params.get("dao");

@@ -2,7 +2,7 @@
 
 import React from "react";
 import {Box, chakra} from "@chakra-ui/react";
-import {buildTimeline, type DaoCoin, dayOf, formatRelative, moneyRows, type ProposalPageData} from "@bze/bze-ui-kit";
+import {buildTimeline, type DaoCoin, dayOf, depositDetail, formatRelative, moneyRows, type ProposalPageData} from "@bze/bze-ui-kit";
 
 import {tokenTxPath} from "@/lib/token-activity/routes";
 import {stepLabel, stepLine, timelineSteps} from "@/lib/token-site/dao-proposal";
@@ -70,9 +70,9 @@ interface MoneyCardProps {
 export function MoneyCard({data: {model}, daoAddress, formatCoin}: MoneyCardProps) {
     const {rows, note} = moneyRows(model, formatCoin, daoAddress);
     const value = (id: string) => rows.find((row) => row.testId === id)?.value;
-    const [passes, fails] = [value("deposit-if-passes"), value("deposit-rule")];
     const fate = value("deposit-released")
-        ?? (!passes ? fails : model.config?.deposit_refund_policy === "ALWAYS" ? "Always refunded" : `If it passes: ${passes}. If it doesn't: ${fails}.`);
+        // while it votes, in the composer's words; the rows are there only when the rules are known
+        ?? (value("deposit-if-passes") && model.config ? depositDetail(model.config) : value("deposit-rule"));
     const cost = rows.find((row) => row.testId === "money-cost");
     const deposit = value("money-deposit");
     const shown: DaoRow[] = [

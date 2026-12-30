@@ -43,20 +43,44 @@ function movesOf(msg: EncodeObject, {dao, params}: TreasuryOwner): {denom: strin
     }
 }
 
+/** One token the list takes from the treasury, in base units; `paid - covered = needed`. */
+export interface TreasuryUse {
+    denom: string;
+    /** Everything the actions take: payments, burns and SubDAO creation fees. */
+    paid: string;
+    /** Everything the list mints of it. */
+    minted: string;
+    /** What of `paid` the mints cover: at most `minted`, less when some come too late. */
+    covered: string;
+    /** What the treasury must hold before the list runs. */
+    needed: string;
+}
+
+/** `treasurySpend` with what it is made of; only the tokens the treasury must hold some of. */
+export function treasuryUse(msgs: readonly EncodeObject[], owner: TreasuryOwner): TreasuryUse[] {
+    const net = new Map<string, BigNumber>();
+    const paid = new Map<string, BigNumber>();
+    const needed = new Map<string, BigNumber>();
+    for (const {denom, out} of msgs.flatMap((msg) => movesOf(msg, owner))) {
+        const now = (net.get(denom) ?? new BigNumber(0)).plus(out);
+        net.set(denom, now);
+        if (out.gt(0)) paid.set(denom, (paid.get(denom) ?? new BigNumber(0)).plus(out));
+        if (now.gt(needed.get(denom) ?? 0)) needed.set(denom, now);
+    }
+    const minted = new Map(mintedBy(msgs, owner).map((c) => [c.denom, c.amount]));
+    return [...needed].map(([denom, amount]) => {
+        const all = paid.get(denom) ?? amount;
+        return {denom, paid: all.toFixed(0), minted: minted.get(denom) ?? '0', covered: all.minus(amount).toFixed(0), needed: amount.toFixed(0)};
+    });
+}
+
 /**
  * What the treasury must hold, per token, before the list runs: the DAO's own payments and burns, and the creation
  * fee of every SubDAO it creates, less what the actions before each of them mint. The SubDAO wizard adds its own
  * fee to this to warn about a short treasury.
  */
 export function treasurySpend(msgs: readonly EncodeObject[], owner: TreasuryOwner): DaoCoin[] {
-    const taken = new Map<string, BigNumber>();
-    const needed = new Map<string, BigNumber>();
-    for (const {denom, out} of msgs.flatMap((msg) => movesOf(msg, owner))) {
-        const now = (taken.get(denom) ?? new BigNumber(0)).plus(out);
-        taken.set(denom, now);
-        if (now.gt(needed.get(denom) ?? 0)) needed.set(denom, now);
-    }
-    return [...needed].map(([denom, amount]) => ({denom, amount: amount.toFixed(0)}));
+    return treasuryUse(msgs, owner).map(({denom, needed}) => ({denom, amount: needed}));
 }
 
 /** What the list mints into the treasury, per token. */

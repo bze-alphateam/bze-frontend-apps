@@ -252,7 +252,7 @@ function Body({action, ctx, after = null, outcome, created}: {
             const parent = ctx.nameOf(action.parent) ?? truncateAddress(action.parent);
             if (outcome?.state === 'executed') {
                 return (
-                    <span data-testid="sub-dao-created">{created ? `Now listed under SubDAOs on ${parent}'s Overview.` : `Find it under SubDAOs on ${parent}'s Overview.`}</span>
+                    <span data-testid="sub-dao-created">{created ? `Now listed under SubDAOs on the Overview of ${parent}.` : `Find it under SubDAOs on the Overview of ${parent}.`}</span>
                 );
             }
             return (
@@ -303,7 +303,7 @@ const AcceptCard = ({action, ctx, executed, stale}: {action: Extract<MsgAction, 
                 <chakra.strong fontSize="15px" color="fg" data-testid="action-title">{`Become the admin of ${nominating}`}</chakra.strong>
                 {stale && <Pill tone="neutral" testId="accept-stale">Stale</Pill>}
             </Flex>
-            <span data-testid="accept-line">{stale ? `${nominee}'s proposals would act for ${nominating}, its treasury included.` : acceptLine(nominee, nominating)}</span>
+            <span data-testid="accept-line">{stale ? `Proposals of ${nominee} would act for ${nominating}, its treasury included.` : acceptLine(nominee, nominating)}</span>
         </>
     );
 };

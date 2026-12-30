@@ -10,7 +10,7 @@ import {tokenPagePath} from "@/hooks/useNavigation";
 import {useConnectedWallet} from "@/hooks/token-site/useConnectedWallet";
 import {useDaoReads, useTokenDaoSetup} from "@/hooks/token-site/useDaoReads";
 import {tokenDaoPath, tokenSectionPath} from "@/lib/token-activity/routes";
-import {type CreateStep, longEnough, startingVoters} from "@/lib/token-site/create-dao";
+import {type CreateStep, longEnough, nobodyStakes, startingVoters} from "@/lib/token-site/create-dao";
 
 import {Shimmer} from "../../activity/parts";
 import {TsButton, TsDialog, TsLinkButton} from "../../kit";
@@ -149,7 +149,7 @@ function AdminCreate({asset, wallet, onFinished, onAdminChanged}: AdminCreatePro
     if (!sending && !voters.live) {
         return (
             <Message asset={asset}>
-                <StateCard title={`Nobody stakes ${ticker} yet`} text={`Someone has to stake ${ticker} before a DAO can start.`}>
+                <StateCard {...nobodyStakes(denom, ticker, setup)}>
                     <TsLinkButton href={tokenSectionPath(denom, "stake")}>{`Stake ${ticker}`}</TsLinkButton>
                 </StateCard>
             </Message>

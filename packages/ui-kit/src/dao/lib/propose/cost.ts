@@ -1,5 +1,5 @@
 import BigNumber from 'bignumber.js';
-import type {DaoCoin, DaoConfig, DaoFundsDestination} from '../../../types/dao';
+import type {DaoCoin, DaoConfig, DaoDepositRefundPolicy, DaoFundsDestination} from '../../../types/dao';
 
 export interface Requirement {
     denom: string;
@@ -55,8 +55,9 @@ export interface CostRow {
 const COST_TO: Partial<Record<DaoFundsDestination, string>> = {BURN: 'Burned', TREASURY: "To the DAO's treasury"};
 const KEPT_TO: Partial<Record<DaoFundsDestination, string>> = {BURN: 'burned', TREASURY: 'to the treasury'};
 
-function depositDetail(config: Pick<DaoConfig, 'deposit_refund_policy' | 'kept_deposit_destination'>): string | undefined {
-    const kept = KEPT_TO[config.kept_deposit_destination];
+/** When the deposit comes back and where a kept one goes, in one line; undefined for a policy with no words. */
+export function depositDetail(config: {deposit_refund_policy: DaoDepositRefundPolicy | null; kept_deposit_destination: DaoFundsDestination | null}): string | undefined {
+    const kept = config.kept_deposit_destination ? KEPT_TO[config.kept_deposit_destination] : undefined;
     switch (config.deposit_refund_policy) {
         case 'ALWAYS': return 'Always refunded';
         case 'ONLY_PASSED': return `Refunded only if it passes${kept ? ` · else ${kept}` : ''}`;

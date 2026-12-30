@@ -142,7 +142,7 @@ describe("what passing it does right away", () => {
         expect(items({type: "admin_execute", daoId: "8", actions: [fees(TO)]})).toEqual([expect.stringMatching(/^As Alpha Dev Crew: change ALPHA's fees\. Community pool: bze1.*ayee$/)]);
         expect(items({type: "token_change_admin", denom: ALPHA, token: "ALPHA", newAdmin: TO})).toEqual([expect.stringMatching(/^Make bze1.*ayee the admin of ALPHA$/)]);
         expect(items({type: "token_mint", coin: {denom: ALPHA, amount: "5"}, to: "bze1crew", subDao: "8"})).toEqual(["Mint 5 ALPHA to Alpha Dev Crew"]);
-        expect(items({type: "nominate_admin", daoId: "8", nominee: TO, toVoters: false} as MsgAction)).toEqual([expect.stringMatching(/^Nominate bze1.*ayee as Alpha Dev Crew's admin$/)]);
+        expect(items({type: "nominate_admin", daoId: "8", nominee: TO, toVoters: false} as MsgAction)).toEqual([expect.stringMatching(/^Nominate bze1.*ayee as admin of Alpha Dev Crew$/)]);
         expect(items({type: "update_electorate", srIds: [], drDenom: ALPHA, drToken: "ALPHA"})).toEqual(["Change who votes: Holders pool"]);
     });
 

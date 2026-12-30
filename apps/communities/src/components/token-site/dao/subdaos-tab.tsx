@@ -63,7 +63,7 @@ export function SubDaosTab({model, subDaos, isError, onRetry}: SubDaosProps) {
         <>
             <Flex wrap="wrap" align="center" justify="space-between" gap="12px 16px" mb="16px">
                 <chakra.p hideBelow={none ? undefined : "md"} m="0" color={ts.muted}>
-                    {none ? `${dao.name} runs no SubDAOs.` : `${dao.name}'s proposals can act for these DAOs.`}
+                    {none ? `${dao.name} runs no SubDAOs.` : `Proposals of ${dao.name} can act for these DAOs.`}
                 </chakra.p>
                 {proposes && (
                     <NewProposalButton denom={asset.denom} dao={own} start={SUB_DAO_START} w={{base: "100%", md: "auto"}}>Propose a new SubDAO</NewProposalButton>
