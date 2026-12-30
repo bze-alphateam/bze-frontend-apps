@@ -135,7 +135,7 @@ export function acceptShortcutDraft(nominatingId: string, incoming: readonly Inc
 export const acceptTitle = (nominating: string): string => `Accept the admin role of ${nominating}`;
 
 /** The info toast once an accept link filled the form (once per load). */
-export const acceptPrefilledToast = (nominating: string): string => `Form prefilled to accept ${nominating}'s nomination. Review it and submit.`;
+export const acceptPrefilledToast = (nominating: string): string => `Form prefilled to accept the nomination from ${nominating}. Review it and submit.`;
 
 // ---- the link the composer was opened with ----
 

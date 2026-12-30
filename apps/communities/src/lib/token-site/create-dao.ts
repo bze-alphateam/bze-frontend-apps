@@ -51,6 +51,12 @@ function pick(denom: string, sources: readonly DaoStakeSource[], params: Sources
     });
 }
 
+/** What is said while T can vote but nothing of it is staked yet. */
+export const nobodyStakes = (ticker: string): { title: string; text: string } => ({
+    title: `Nobody stakes ${ticker} yet`,
+    text: `Someone has to stake ${ticker} before a DAO can start.`,
+});
+
 /** "5 days or more", the shortest unlock time of a DAO's voters. */
 export const longEnough = (days: number): string => `${days} ${plural(days, "day", "days")} or more`;
 

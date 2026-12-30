@@ -389,7 +389,7 @@ describe("accepting a nomination", () => {
             expect(screen.getByTestId("proposal-title")).toHaveValue("Accept the admin role of Pollen Fund");
             expect(screen.queryByTestId("action-edit")).toBeNull();
             await toastedOnce();
-            expect(toast.info).toHaveBeenCalledWith("Form prefilled to accept Pollen Fund's nomination. Review it and submit.");
+            expect(toast.info).toHaveBeenCalledWith("Form prefilled to accept the nomination from Pollen Fund. Review it and submit.");
             // the link has done its work: the query is dropped, without a navigation
             await linkEffectsDone(() => expect(window.location.search).toBe(""));
             expect(window.location.pathname).toBe("/dao/4/propose");

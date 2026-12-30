@@ -26,8 +26,8 @@ export function pickerSubtitle(dao: Pick<Dao, 'name' | 'type' | 'admin' | 'addre
     return `${dao.name} · ${type} · ${dao.admin === dao.address ? 'governs itself' : 'has an admin'}`;
 }
 
-/** What accepting another DAO's nomination means, in the one line of its cards (F7): "<Y>'s proposals will act for <X>, its treasury included." */
-export const acceptLine = (nominee: string, nominating: string): string => `${nominee}'s proposals will act for ${nominating}, its treasury included.`;
+/** What accepting another DAO's nomination means, in the one line of its cards (F7): "Proposals of <Y> will act for <X>, its treasury included." */
+export const acceptLine = (nominee: string, nominating: string): string => `Proposals of ${nominee} will act for ${nominating}, its treasury included.`;
 
 export type TokenAction = Extract<MsgAction, {type: 'token_change_admin' | 'token_mint' | 'token_burn' | 'token_disable_minting' | 'token_set_fees' | 'token_set_branding' | 'token_set_metadata'}>;
 

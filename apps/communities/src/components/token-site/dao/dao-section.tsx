@@ -122,7 +122,7 @@ export function DaoSection({asset, tokenDao, onRetry}: DaoSectionProps) {
             </Box>
         );
     }
-    if (tokenDao?.status === "none" && tokenDao.admin) return <AdminOffer asset={asset} admin={tokenDao.admin}/>;
+    if (tokenDao?.status === "none" && tokenDao.admin) return <AdminOffer asset={asset} admin={tokenDao.admin} onTokenPage/>;
     if (tokenDao?.status !== "qualifies") return null;
 
     return (

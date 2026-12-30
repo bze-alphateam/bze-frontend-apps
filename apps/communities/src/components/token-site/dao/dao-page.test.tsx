@@ -535,6 +535,24 @@ describe("a token without a DAO to show", () => {
         expect(await title("ALPHA has no DAO")).toBeInTheDocument();
     });
 
+    it("offers the token's admin to create one", async () => {
+        wallet = WALLET;
+        tokenDao = {status: "none", reason: "not-a-dao", admin: WALLET};
+        renderPage();
+
+        expect(await title("ALPHA has no DAO")).toBeInTheDocument();
+        expect(await screen.findByRole("link", {name: "Create a DAO"})).toHaveAttribute("href", path({create: "new"}));
+    });
+
+    it("offers nothing to anyone else", async () => {
+        wallet = "bze1someone";
+        tokenDao = {status: "none", reason: "not-a-dao", admin: WALLET};
+        renderPage();
+
+        expect(await title("ALPHA has no DAO")).toBeInTheDocument();
+        expect(screen.queryByTestId("dao-offer")).not.toBeInTheDocument();
+    });
+
     it("never says so after a failed read", async () => {
         tokenDao = {status: "unknown", reason: "admin-unread"};
         renderPage();

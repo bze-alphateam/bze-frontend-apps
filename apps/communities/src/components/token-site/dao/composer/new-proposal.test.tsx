@@ -453,7 +453,19 @@ describe("before you submit", () => {
         await user.type(screen.getByRole("textbox", {name: "Amount"}), "20000");
         await paste(screen.getByRole("textbox", {name: "To"}), TO);
         await user.click(button("Add to proposal"));
-        expect(aside()).toHaveTextContent("It holds 15,000 ALPHA. These actions need 20,000 ALPHA.");
+        expect(aside()).toHaveTextContent("Spends 20,000 ALPHA. The treasury holds 15,000 ALPHA. Short by 5,000 ALPHA.");
+    });
+});
+
+describe("a payment from tokens partly minted here", () => {
+    it("says what is paid, held, minted and missing", async () => {
+        await open();
+        await mint("1000");
+        await pick("Pay from the treasury");
+        await user.type(screen.getByRole("textbox", {name: "Amount"}), "20000");
+        await paste(screen.getByRole("textbox", {name: "To"}), TO);
+        await user.click(button("Add to proposal"));
+        expect(aside()).toHaveTextContent("Spends 20,000 ALPHA. The treasury holds 15,000 ALPHA, plus 1,000 minted here. Short by 4,000 ALPHA.");
     });
 });
 

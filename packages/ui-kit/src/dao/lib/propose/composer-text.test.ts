@@ -52,7 +52,7 @@ describe("cardDetail", () => {
         expect(plain(cardDetail({type: "update_electorate", srIds: ["1"], drDenom: "", drToken: ""}, ctx))).toBe("Votes with *1 Simple reward*");
     });
     it("names DAOs, never numbers them", () => {
-        expect(plain(cardDetail({type: "accept_admin", daoId: "9", nominee: DAO_ADDRESS}, ctx))).toBe("Founders's proposals will act for Pollen Fund, its treasury included.");
+        expect(plain(cardDetail({type: "accept_admin", daoId: "9", nominee: DAO_ADDRESS}, ctx))).toBe("Proposals of Founders will act for Pollen Fund, its treasury included.");
         expect(plain(cardDetail({type: "admin_execute", daoId: "9", actions: [{type: "withdraw_nomination", daoId: "9"}]}, ctx))).toBe("*1 action* as Pollen Fund");
     });
     it("a rules change lists what changes", () => {

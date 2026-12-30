@@ -40,7 +40,8 @@ export const NomineeField = ({value, onChange, inputStyle, placeholder = 'Search
             <Flex direction="column" gap="8px" w="100%" data-testid="nominee-picked">
                 <Flex align="center" gap="12px" px="14px" py="10px" borderRadius="12px" borderWidth="1px" borderColor="app.border" bg="hg.inset" minW="0">
                     <Flex direction="column" gap="2px" minW="0" flex="1">
-                        <chakra.strong fontSize="15px" overflowWrap="anywhere" data-testid="nominee-picked-name">{dao.name}</chakra.strong>
+                        {/* weight 900 ("bolder" under a bold label) has no working font face here and falls back to a serif */}
+                        <chakra.strong fontWeight="700" fontSize="15px" overflowWrap="anywhere" data-testid="nominee-picked-name">{dao.name}</chakra.strong>
                         <chakra.span fontFamily="mono" fontSize="13px" color="hg.text.secondary" title={dao.address}>{truncateAddress(dao.address)}</chakra.span>
                     </Flex>
                     <CloseButton size="sm" aria-label="Clear the nominee" onClick={clear} data-testid="nominee-clear" />
@@ -74,7 +75,7 @@ export const NomineeField = ({value, onChange, inputStyle, placeholder = 'Search
                                 bg="transparent" cursor="pointer" _hover={{bg: 'hg.hoverFill'}} onClick={() => pick(d.address)} data-testid={`nominee-result-${d.id}`}
                             >
                                 <Flex direction="column" gap="2px" minW="0">
-                                    <chakra.strong fontSize="14px" overflowWrap="anywhere">{d.name}</chakra.strong>
+                                    <chakra.strong fontWeight="700" fontSize="14px" overflowWrap="anywhere">{d.name}</chakra.strong>
                                     <chakra.span fontSize="12px" color="hg.text.faint">{d.governed}</chakra.span>
                                 </Flex>
                                 <chakra.span fontFamily="mono" fontSize="12px" color="hg.text.secondary" flex="none" title={d.address}>{truncateAddress(d.address)}</chakra.span>

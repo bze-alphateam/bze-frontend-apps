@@ -159,7 +159,7 @@ describe("the Propose accepting link", () => {
 
     it("words the title and the toast as the board does", () => {
         expect(acceptTitle("Wax Works")).toBe("Accept the admin role of Wax Works");
-        expect(acceptPrefilledToast("Wax Works")).toBe("Form prefilled to accept Wax Works's nomination. Review it and submit.");
+        expect(acceptPrefilledToast("Wax Works")).toBe("Form prefilled to accept the nomination from Wax Works. Review it and submit.");
     });
 });
 

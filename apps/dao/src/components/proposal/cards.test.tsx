@@ -227,7 +227,7 @@ describe("WhatItDoes", () => {
         it("before it runs: Become the admin of <X>, and what that means in one line", () => {
             wrap(<WhatItDoes actions={[accept]} raw={[]} memberCount={null} voting status="VOTING" {...named} />);
             expect(screen.getByTestId("action-title")).toHaveTextContent("Become the admin of Wax Works");
-            expect(screen.getByTestId("accept-line")).toHaveTextContent("Hive Council's proposals will act for Wax Works, its treasury included.");
+            expect(screen.getByTestId("accept-line")).toHaveTextContent("Proposals of Hive Council will act for Wax Works, its treasury included.");
             expect(screen.getByTestId("action")).not.toHaveTextContent(/1135|stale/i);
         });
 
@@ -242,7 +242,7 @@ describe("WhatItDoes", () => {
         it("a nomination that went out of date: a Stale pill, and what it would have done", () => {
             wrap(<WhatItDoes actions={[accept]} raw={[]} memberCount={null} voting={false} status="EXPIRED" staleAccepts={new Map([["9", {parent: {id: "12", name: "Meadow DAO"}, changed: {id: "12", name: "Meadow DAO"}}]])} {...named} />);
             expect(screen.getByTestId("accept-stale")).toHaveTextContent("Stale");
-            expect(screen.getByTestId("accept-line")).toHaveTextContent("Hive Council's proposals would act for Wax Works, its treasury included.");
+            expect(screen.getByTestId("accept-line")).toHaveTextContent("Proposals of Hive Council would act for Wax Works, its treasury included.");
         });
     });
 
@@ -285,11 +285,11 @@ describe("WhatItDoes: a SubDAO", () => {
         expect(within(first).getByTestId("action-title")).toHaveTextContent("Created SubDAO Bounty Board");
         expect(within(first).getByTestId("created-sub-dao-link")).toHaveAttribute("href", "/dao/21");
         expect(within(first).getByTestId("sub-dao-done")).toHaveTextContent("Done");
-        expect(within(first).getByTestId("sub-dao-created")).toHaveTextContent("Now listed under SubDAOs on Hive Council's Overview.");
+        expect(within(first).getByTestId("sub-dao-created")).toHaveTextContent("Now listed under SubDAOs on the Overview of Hive Council.");
         // the second one could not be found: no link
         expect(within(last).getByTestId("action-title")).toHaveTextContent("Created SubDAO Grants Desk");
         expect(within(last).queryByTestId("created-sub-dao-link")).toBeNull();
-        expect(within(last).getByTestId("sub-dao-created")).toHaveTextContent("Find it under SubDAOs on Hive Council's Overview.");
+        expect(within(last).getByTestId("sub-dao-created")).toHaveTextContent("Find it under SubDAOs on the Overview of Hive Council.");
     });
 
     it("when it failed: Not run", () => {
