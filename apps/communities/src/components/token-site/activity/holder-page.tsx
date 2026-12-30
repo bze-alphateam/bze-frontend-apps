@@ -68,7 +68,7 @@ function PositionRow({position, asset}: { position: StakePosition; asset: Asset 
     const unlocking = position.unlocking.gt(0) ? `${amountOf(position.unlocking, asset)} unlocking` : "nothing unlocking";
 
     return (
-        <chakra.div display="grid" gridTemplateColumns="minmax(0, 1fr) auto" gap="4px 12px" py="12px" borderTopWidth="1px" borderTopStyle="solid" borderTopColor={ts.border} data-testid="holder-position">
+        <chakra.div display="grid" gridTemplateColumns="auto auto" gap="4px 12px" py="12px" borderTopWidth="1px" borderTopStyle="solid" borderTopColor={ts.border} data-testid="holder-position">
             <chakra.span fontSize="16px" fontWeight={600}>{name}</chakra.span>
             <chakra.span fontSize="16px" fontWeight={700} fontVariantNumeric="tabular-nums" textAlign="right">{amountOf(position.staked, asset)}</chakra.span>
             <chakra.span fontSize="14px" color={ts.muted}>{note}</chakra.span>

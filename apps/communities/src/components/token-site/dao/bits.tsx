@@ -124,9 +124,9 @@ export function DaoRows({rows}: { rows: DaoRow[] }) {
     return (
         <chakra.dl m="0" fontVariantNumeric="tabular-nums" css={{"& > * + *": {borderTop: `1px solid ${ts.border}`}}}>
             {rows.map((row) => (
-                <chakra.div key={row.id} data-testid={`dao-row-${row.id}`} display="grid" gridTemplateColumns="minmax(0, 1fr) auto" gap="4px 16px" py="9px" fontSize="14px">
+                <chakra.div key={row.id} data-testid={`dao-row-${row.id}`} display="grid" gridTemplateColumns="auto auto" gap="4px 16px" py="9px" fontSize="14px">
                     <chakra.dt color={ts.muted} minW="0">{row.label}</chakra.dt>
-                    <chakra.dd m="0" textAlign="right" fontWeight={600} overflowWrap="anywhere">
+                    <chakra.dd m="0" justifySelf="end" textAlign="right" fontWeight={600} overflowWrap="anywhere">
                         {row.value}
                         {row.sub && <Muted display="block" fontWeight={400}>{row.sub}</Muted>}
                     </chakra.dd>
