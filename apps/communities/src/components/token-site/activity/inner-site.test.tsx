@@ -12,6 +12,8 @@ vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
 }));
 vi.mock("@/hooks/token-site/useTokenBrandKit", () => ({useTokenBrandKit: () => DEFAULT_DENOM_BRANDING}));
 vi.mock("@/hooks/token-site/useEarnOpportunities", () => ({useEarnOpportunities: () => ({opportunities: [], isLoading: false})}));
+const useTokenDao = vi.fn();
+vi.mock("@/hooks/token-site/useTokenDao", () => ({useTokenDao: (denom?: string) => useTokenDao(denom)}));
 vi.mock("@/hooks/token-site/useTokenFeeMode", () => ({TokenFeeModeProvider: ({children}: { children: ReactNode }) => <>{children}</>}));
 vi.mock("@/hooks/token-site/useTokenWallet", () => ({TokenWalletProvider: ({children}: { children: ReactNode }) => <>{children}</>}));
 vi.mock("@/hooks/useNavigation", () => ({
@@ -20,7 +22,11 @@ vi.mock("@/hooks/useNavigation", () => ({
 }));
 vi.mock("@/components/ui/color-mode", () => ({useColorMode: () => ({colorMode: "dark", setColorMode: vi.fn(), toggleColorMode: vi.fn()})}));
 // The frame's own chrome is covered by the token page tests.
-vi.mock("../site-header", () => ({SiteHeader: () => <header/>}));
+vi.mock("../site-header", () => ({
+    SiteHeader: ({sections, current}: { sections: { id: string; label: string }[]; current?: string }) => (
+        <header>{sections.map(({id, label}) => <span key={id} aria-current={id === current ? "page" : undefined}>{label}</span>)}</header>
+    ),
+}));
 vi.mock("../site-footer", () => ({SiteFooter: () => <footer/>}));
 vi.mock("../wallet", () => ({WalletDrawer: () => null}));
 vi.mock("@/components/ui/navigation/navbar", () => ({TopNavBar: () => <nav aria-label="BeeZee top bar"/>}));
@@ -36,7 +42,10 @@ const renderSite = () => render(
     </ChakraProvider>,
 );
 
-beforeEach(() => useAsset.mockReset());
+beforeEach(() => {
+    useAsset.mockReset();
+    useTokenDao.mockReset().mockReturnValue({tokenDao: {status: "none", reason: "not-a-dao"}, isLoading: false, reload: vi.fn()});
+});
 
 describe("InnerSite", () => {
     it("keeps showing a known token while the wallet balances reload", () => {
@@ -45,6 +54,20 @@ describe("InnerSite", () => {
 
         expect(screen.getByText("Activity of INR")).toBeInTheDocument();
         expect(screen.queryByTestId("token-site-loading")).not.toBeInTheDocument();
+    });
+
+    it("links the DAO after Stake only for a token whose stakers vote in its DAO", () => {
+        useAsset.mockReturnValue({asset: ASSET, isLoading: false});
+        const {unmount} = renderSite();
+        expect(screen.queryByText("DAO")).not.toBeInTheDocument();
+        expect(screen.getByText("Activity")).toHaveAttribute("aria-current", "page");
+        unmount();
+
+        useTokenDao.mockReturnValue({tokenDao: {status: "qualifies", dao: {id: "7"}}, isLoading: false, reload: vi.fn()});
+        render(<ChakraProvider value={defaultSystem}><InnerSite denom={DENOM} current="dao">{() => null}</InnerSite></ChakraProvider>);
+
+        expect(screen.getByText("Stake").nextElementSibling).toHaveTextContent("DAO");
+        expect(screen.getByText("DAO")).toHaveAttribute("aria-current", "page");
     });
 
     it("shows the loading state, not \"Token not found\", while the assets load", () => {

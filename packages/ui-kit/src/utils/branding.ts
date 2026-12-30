@@ -1,5 +1,5 @@
 import {BRANDING_COLOR_KEYS, BRANDING_FONTS, BRANDING_PALETTES, BrandingFont} from "../constants/branding";
-import type {BrandingColorKey, BrandingPalette, DenomBranding} from "../types/branding";
+import type {BrandingColorKey, BrandingColors, BrandingPalette, DenomBranding} from "../types/branding";
 
 // Same patterns as the chain (x/tokenfactory/types/denom_branding.go).
 const BRANDING_FONT_REGEX = /^[a-z0-9-]{1,32}$/;
@@ -52,6 +52,37 @@ export function validateDenomBranding(branding: DenomBranding): Partial<Record<B
     }
 
     return errors;
+}
+
+/**
+ * A kit rebuilt from untrusted JSON (a node's answer, a proposal's message) with only the fields we
+ * know, or `null` when any of them breaks the chain's rules. The values end up in CSS, so the JSON is
+ * not trusted blindly.
+ */
+export function readDenomBranding(raw: unknown): DenomBranding | null {
+    const kit = raw as Partial<Record<keyof DenomBranding, unknown>> | null | undefined;
+    if (!kit || typeof kit.font !== 'string' || !isValidBrandingFont(kit.font)) {
+        return null;
+    }
+
+    const result = {font: kit.font} as DenomBranding;
+    for (const palette of BRANDING_PALETTES) {
+        const colors = kit[palette] as Partial<Record<keyof BrandingColors, unknown>> | null | undefined;
+        if (!colors) {
+            return null;
+        }
+        const read = {} as BrandingColors;
+        for (const key of BRANDING_COLOR_KEYS) {
+            const value = colors[key];
+            if (typeof value !== 'string' || !isValidBrandingColor(value)) {
+                return null;
+            }
+            read[key] = value;
+        }
+        result[palette] = read;
+    }
+
+    return result;
 }
 
 /** WCAG relative luminance of a `#rrggbb` colour. */

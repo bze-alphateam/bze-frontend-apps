@@ -3,7 +3,7 @@ import {describe, expect, it, vi} from "vitest";
 import {act, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
-import type {DaoVotingPowerResponse} from "@bze/bze-ui-kit";
+import {dexSourceHref, type DaoVotingPowerResponse, type DaoViewDeps, type MyVotes, type StakeSource} from "@bze/bze-ui-kit";
 
 // prices: 1 BZE = $0.04, HONEY has none
 vi.mock("@bze/bze-ui-kit", async (importActual) => ({
@@ -23,10 +23,8 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     }),
 }));
 
-import {OTHER, WALLET} from "@/test/composer-fixtures";
+import {OTHER, PARAMS, WALLET} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
-import type {DaoViewDeps, MyVotes} from "@/lib/dao-view-loader";
-import type {StakeSource} from "@/lib/dao-voters";
 import {MyPower} from "./my-power";
 import {TreasuryPanel} from "./panels";
 import {VotersPanel} from "./voters-panels";
@@ -118,8 +116,10 @@ describe("Treasury", () => {
 });
 
 describe("Who votes", () => {
+    const params = {ok: true as const, value: PARAMS};
+
     it("a member list: the Member list pill, the count line, one row per member with 'You' on the wallet's", () => {
-        wrap(<VotersPanel dao={pageDao()} sources={{ok: true, value: []}} nameOf={(a) => (a === OTHER ? "Ana · builder" : undefined)} wallet={WALLET} />);
+        wrap(<VotersPanel dao={pageDao()} params={params} sources={{ok: true, value: []}} nameOf={(a) => (a === OTHER ? "Ana · builder" : undefined)} wallet={WALLET} />);
         expect(screen.getByTestId("voters-kind")).toHaveTextContent("Member list");
         expect(screen.getByTestId("member-count")).toHaveTextContent("2 members · one vote each");
         const [mine, other] = screen.getAllByTestId("member");
@@ -130,28 +130,28 @@ describe("Who votes", () => {
     });
 
     it("an empty member list is the 'Empty electorate' note, with the admin clause only when there is an admin", () => {
-        const {unmount} = wrap(<VotersPanel dao={pageDao({members: []})} sources={{ok: true, value: []}} nameOf={() => undefined} />);
+        const {unmount} = wrap(<VotersPanel dao={pageDao({members: []})} params={params} sources={{ok: true, value: []}} nameOf={() => undefined} />);
         expect(screen.getByTestId("no-voters")).toHaveAttribute("role", "note");
         expect(screen.getByTestId("no-voters")).toHaveTextContent("Empty electorate");
-        expect(screen.getByTestId("no-voters")).toHaveTextContent("No voters yet. This member list is empty, so nobody can vote.");
+        expect(screen.getByTestId("no-voters")).toHaveTextContent("This member list is empty, so nobody can vote.");
         unmount();
-        wrap(<VotersPanel dao={pageDao({members: [], admin: OTHER})} sources={{ok: true, value: []}} nameOf={() => undefined} />);
-        expect(screen.getByTestId("no-voters")).toHaveTextContent("No voters yet. This DAO has an admin and no members. Its admin sets it up; nobody can vote until it adds members.");
+        wrap(<VotersPanel dao={pageDao({members: [], admin: OTHER})} params={params} sources={{ok: true, value: []}} nameOf={() => undefined} />);
+        expect(screen.getByTestId("no-voters")).toHaveTextContent("This DAO has no members. Nobody can vote until its admin adds members.");
     });
 
     it("stakers with no stake in any reward: D3's note, with the admin clause only when there is an admin", () => {
         const stake = (over = {}) => pageDao({type: "DAO_TYPE_STAKE", members: [], ...over});
-        const {unmount} = wrap(<VotersPanel dao={stake({admin: OTHER})} sources={{ok: true, value: []}} nameOf={() => undefined} />);
-        expect(screen.getByTestId("no-voters")).toHaveTextContent("No voters yet. This DAO has an admin and no staking rewards with stake in them. Its admin sets it up; nobody can vote until someone stakes.");
+        const {unmount} = wrap(<VotersPanel dao={stake({admin: OTHER})} params={params} sources={{ok: true, value: []}} nameOf={() => undefined} />);
+        expect(screen.getByTestId("no-voters")).toHaveTextContent("This DAO has no staking rewards with stake in them. Its admin sets it up; nobody can vote until someone stakes.");
         unmount();
         // a source with nothing staked counts as empty too; a self-owned DAO gets no admin clause
         const empty: StakeSource[] = [{kind: "dr", stakingDenom: "uhoney", lockDays: 7, staked: "0", own: "0"}];
-        const again = wrap(<VotersPanel dao={stake()} sources={{ok: true, value: empty}} nameOf={() => undefined} />);
-        expect(screen.getByTestId("no-voters")).toHaveTextContent("No voters yet. This DAO has no staking rewards with stake in them; nobody can vote until someone stakes.");
+        const again = wrap(<VotersPanel dao={stake()} params={params} sources={{ok: true, value: empty}} nameOf={() => undefined} />);
+        expect(screen.getByTestId("no-voters")).toHaveTextContent("This DAO has no staking rewards with stake in them; nobody can vote until someone stakes.");
         expect(screen.getByTestId("no-voters")).not.toHaveTextContent("admin");
         again.unmount();
         const staked: StakeSource[] = [{kind: "dr", stakingDenom: "uhoney", lockDays: 7, staked: "5", own: "0"}];
-        wrap(<VotersPanel dao={stake()} sources={{ok: true, value: staked}} nameOf={() => undefined} />);
+        wrap(<VotersPanel dao={stake()} params={params} sources={{ok: true, value: staked}} nameOf={() => undefined} />);
         expect(screen.queryByTestId("no-voters")).toBeNull();
     });
 
@@ -160,19 +160,66 @@ describe("Who votes", () => {
             {kind: "dr", stakingDenom: "uhoney", lockDays: 7, staked: "1906000000000", own: "0"},
             {kind: "sr", id: "000000000012", stakingDenom: "uhoney", lockDays: 14, staked: "1412500000000", own: "0"},
         ];
-        wrap(<VotersPanel dao={pageDao({type: "DAO_TYPE_STAKE", members: []})} sources={{ok: true, value: sources}} nameOf={() => undefined} />);
+        wrap(<VotersPanel dao={pageDao({type: "DAO_TYPE_STAKE", members: []})} params={params} sources={{ok: true, value: sources}} nameOf={() => undefined} />);
         expect(screen.getByTestId("voters-kind")).toHaveTextContent("Stakers");
-        expect(screen.getByTestId("voters-panel")).toHaveTextContent("Anyone staking HONEY in these rewards. Voting power = stake.");
+        expect(screen.getByTestId("voters-panel")).not.toHaveTextContent(/Anyone staking|Voting power = stake/);
         const [dr, sr] = screen.getAllByTestId("source-row");
         expect(dr).toHaveTextContent("Compounded reward");
         expect(dr).toHaveTextContent("HONEY · 7-day unstaking lock");
         expect(within(dr).getByTestId("source-staked")).toHaveTextContent("1,906,000 HONEY");
         expect(sr).toHaveTextContent("Simple reward #12");
-        expect(within(sr).getByTestId("source-link")).toHaveAttribute("href", "https://dex.example/staking/details?id=simple%3A000000000012");
-        expect(screen.getByTestId("total-power")).toHaveTextContent("Total voting power3,318,500 HONEY(the DAO's own stake never counts)");
+        const link = within(within(sr).getByTestId("source-link")).getByTestId("app-link");
+        expect(link).toHaveTextContent("Stake on DEX");
+        expect(link).toHaveAttribute("href", "https://dex.example/staking/details?id=simple%3A000000000012");
+        expect(link).toHaveAttribute("target", "_blank");
+        expect(link).toHaveAttribute("data-app", "dex");
+        expect(screen.getByTestId("total-power")).toHaveTextContent("Total voting power3,318,500 HONEYexcl. the DAO's own stake");
         // I2's phone list: name → stake, one DEX link
         expect(screen.getByTestId("sources-phone")).toHaveTextContent("Compounded reward1,906,000Simple reward #121,412,500");
         expect(screen.getByTestId("source-phone-link")).toHaveTextContent("Stake HONEY on DEX");
+        const phoneLink = within(screen.getByTestId("source-phone-link")).getByTestId("app-link");
+        expect(phoneLink).toHaveAttribute("data-app", "dex");
+        expect(phoneLink).toHaveAttribute("href", dexSourceHref("https://dex.example", sources[0]));
+    });
+
+    it("the governance rules are collapsed at the foot of the card, and expand in place in sections, without an intro", () => {
+        wrap(<VotersPanel dao={pageDao()} params={params} sources={{ok: true, value: []}} nameOf={() => undefined} />);
+        const card = within(screen.getByTestId("voters-panel"));
+        const toggle = card.getByRole("button", {name: "See governance rules"});
+        expect(toggle).toHaveAttribute("aria-expanded", "false");
+        expect(screen.queryByTestId("rules-list")).toBeNull();
+
+        fireEvent.click(toggle);
+        expect(toggle).toHaveAttribute("aria-expanded", "true");
+        expect(toggle).toHaveTextContent("Hide governance rules");
+        const rules = card.getByTestId("rules-list");
+        expect(rules).toHaveAttribute("id", toggle.getAttribute("aria-controls"));
+        expect(rules).not.toHaveTextContent(/Changed only by|keep the rules/);
+        expect(within(rules).getByTestId("rules-section-voting")).toHaveTextContent(/^Turnout40%YesMore than 50% of votersVoting time3 days$/);
+        expect(within(rules).getByTestId("rules-section-expedited")).toHaveTextContent(/^ExpeditedAllowedYesVoting time1 daySettles early whenTurnout60%YesMore than 70% of all members$/);
+        expect(within(rules).getByTestId("rules-section-proposals")).toHaveTextContent(/^ProposalsWho can proposeOnly membersCostNoneDepositNone$/);
+        // free proposals get no warning
+        expect(screen.queryByText(/Proposals are free here|Free proposals/)).toBeNull();
+
+        fireEvent.click(toggle);
+        expect(screen.queryByTestId("rules-list")).toBeNull();
+    });
+
+    it("the governance rules are there for a stake DAO too, also when its sources could not be read", () => {
+        wrap(<VotersPanel dao={pageDao({type: "DAO_TYPE_STAKE", members: []})} params={params} sources={{ok: false}} nameOf={() => undefined} />);
+        expect(screen.getByTestId("voters-panel")).toHaveTextContent("could not be read");
+        fireEvent.click(within(screen.getByTestId("voters-panel")).getByTestId("rules-toggle"));
+        expect(screen.getByTestId("rule-expedite-earliest")).toHaveTextContent("12 hours after submission");
+        expect(screen.queryByTestId("rules-note")).toBeNull();
+    });
+
+    it("an expedited vote that can never settle early shows one line instead of its bars", () => {
+        const dao = pageDao({type: "DAO_TYPE_STAKE", members: []});
+        // 6 hours of voting, 12 hours before an early settle
+        wrap(<VotersPanel dao={{...dao, config: {...dao.config, allow_expedite: true, expedited_period: "21600s"}}} params={params} sources={{ok: true, value: []}} nameOf={() => undefined} />);
+        fireEvent.click(screen.getByTestId("rules-toggle"));
+        expect(screen.getByTestId("rules-section-expedited")).toHaveTextContent(/^ExpeditedAllowedYesVoting time6 hoursCan't settle early: the normal turnout and yes apply$/);
+        expect(screen.queryByTestId("rules-caption")).toBeNull();
     });
 });
 

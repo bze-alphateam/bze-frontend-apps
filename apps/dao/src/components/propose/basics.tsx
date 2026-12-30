@@ -1,10 +1,8 @@
 'use client';
 
-import {useState} from 'react';
+import {useId, useState} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
-import type {Dao, DaoParams} from '@bze/bze-ui-kit';
-import {textCount} from '@bze/bze-ui-kit';
-import {expeditedExplanation} from '@/lib/propose/expedite';
+import {InfoTip, textCount, expeditedLines, expeditedText, type Dao, type DaoParams} from '@bze/bze-ui-kit';
 import {PlainText} from '@/components/ui/plain-text';
 import {NeutralNote} from './neutral-note';
 import {Segmented} from './segmented';
@@ -46,7 +44,8 @@ export const Basics = ({dao, params, title, summary, expedited, onTitle, onSumma
     const titleLine = textCount(title, Number(params.max_title_len));
     const maxSummary = Number(params.max_summary_len);
     const summaryCount = textCount(summary, maxSummary);
-    const explanation = expeditedExplanation(dao, params.min_expedite_delay);
+    const expediteLines = expeditedLines(dao, params.min_expedite_delay);
+    const expediteDetailsId = useId();
 
     return (
         <Flex direction="column" gap="22px" minW="0" data-testid="basics-panel">
@@ -101,33 +100,38 @@ export const Basics = ({dao, params, title, summary, expedited, onTitle, onSumma
             )}
 
             {dao.config.allow_expedite ? (
-                <chakra.section bg="hg.inset" borderWidth="1px" borderColor="hg.hairline" borderRadius="16px" p={{base: '14px', md: '16px'}} data-testid="expedite-box">
-                    <chakra.label display="flex" alignItems="flex-start" gap="12px" cursor="pointer">
-                        <chakra.span position="relative" flex="none" w="44px" h="25px" borderRadius="999px" mt="1px" bg={expedited ? 'app.solid' : 'hg.switchOff'} transition="background 120ms">
+                <Flex align="center" gap="8px" data-testid="expedite-box">
+                    <chakra.label display="flex" alignItems="center" gap="12px" cursor="pointer" fontSize="14px" fontWeight="600">
+                        <chakra.span position="relative" flex="none" w="44px" h="25px" borderRadius="999px" bg={expedited ? 'app.solid' : 'hg.switchOff'} transition="background 120ms">
                             <chakra.input
-                            type="checkbox"
-                            role="switch"
-                            aria-label="Expedited"
-                            checked={expedited}
-                            onChange={(e) => onExpedited(e.target.checked)}
-                            position="absolute"
-                            inset="0"
-                            opacity={0}
-                            m="0"
-                            cursor="pointer"
-                            data-testid="expedited-switch"
+                                type="checkbox"
+                                role="switch"
+                                aria-label="Expedited"
+                                aria-describedby={expediteDetailsId}
+                                checked={expedited}
+                                onChange={(e) => onExpedited(e.target.checked)}
+                                position="absolute"
+                                inset="0"
+                                opacity={0}
+                                m="0"
+                                cursor="pointer"
+                                data-testid="expedited-switch"
                             />
                             <chakra.span position="absolute" top="3px" left={expedited ? '22px' : '3px'} boxSize="19px" borderRadius="999px" bg="white" transition="left 120ms" pointerEvents="none" />
                         </chakra.span>
-                        <Flex as="span" direction="column" gap="2px" fontSize="14px" fontWeight="600">
-                            Expedited
-                            <chakra.span fontSize="13px" fontWeight="400" color="hg.text.faint" display={{base: 'none', md: 'inline'}} data-testid="expedite-explanation">{explanation.full}</chakra.span>
-                            <chakra.span fontSize="13px" fontWeight="400" color="hg.text.faint" display={{base: 'inline', md: 'none'}} data-testid="expedite-explanation-phone">{explanation.short}</chakra.span>
-                        </Flex>
+                        Expedited
                     </chakra.label>
-                </chakra.section>
+                    {/* centred under its button, so it fits a phone on both sides */}
+                    <InfoTip label="About expedited proposals" align="center" testId="expedite-info">
+                        {expediteLines.map((line) => (
+                            <chakra.span key={line.text} display="block" {...(line.caption ? {mt: '4px', fontSize: '12px', color: 'hg.text.faint'} : {})}>{line.text}</chakra.span>
+                        ))}
+                    </InfoTip>
+                    {/* the closed tip is not in the page: the switch's description for screen readers is here */}
+                    <span id={expediteDetailsId} hidden>{expeditedText(expediteLines)}</span>
+                </Flex>
             ) : (
-                <NeutralNote testId="expedite-not-allowed">This DAO doesn&apos;t allow expedited proposals, so the switch isn&apos;t shown.</NeutralNote>
+                <NeutralNote testId="expedite-not-allowed">This DAO doesn&apos;t allow expedited proposals.</NeutralNote>
             )}
         </Flex>
     );

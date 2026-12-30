@@ -5,27 +5,15 @@ import NextLink from 'next/link';
 import {Button, chakra, Flex, Input} from '@chakra-ui/react';
 import {LuCheck, LuKeyRound} from 'react-icons/lu';
 import {
-    truncateAddress,
-    buildAcceptAdminNominationMsg, buildAdminExecuteMsg, buildNominateAdminMsg, buildWithdrawAdminNominationMsg,
-    hgVariant, Notice, Shimmer,
+    truncateAddress, buildAcceptAdminNominationMsg, buildAdminExecuteMsg, buildNominateAdminMsg, buildWithdrawAdminNominationMsg, hgVariant, Notice, Shimmer,
+    useAsync, composeAdminActions, nominateEntry, withdrawEntry, findAction, isNominationStale, waitingForDaoText, describeAll, tokenMetadataIn, type Dao, type ActionKind,
+    type ActionDraft, type NominationChain, type DaoView, type Relations,
 } from '@bze/bze-ui-kit';
-import type {Dao} from '@bze/bze-ui-kit';
 import type {EncodeObject} from '@bze/bzejs/types';
-import {useAsync} from '@/hooks/useAsync';
-import type {ActionKind} from '@/hooks/useActionFlow';
-import {composeAdminActions} from '@/lib/actions/sub-dao';
-import {nominateEntry, withdrawEntry} from '@/lib/actions/admin';
-import {findAction} from '@/lib/actions/registry';
-import type {ActionDraft} from '@/lib/actions/types';
-import {isNominationStale, type NominationChain} from '@/lib/admin/nomination';
-import {waitingForDaoText} from '@/lib/dao-nominations';
 import {NomineeField} from '@/components/propose/nominee-field';
 import {handOverBlocked, handOverConfirmed, nominateBlocked, withdrawBlocked} from '@/lib/admin/operations';
 import {handOverLine, heroLine, reviewLine, runLabel, type Segment} from '@/lib/admin/review';
-import type {DaoView} from '@/lib/dao-view-loader';
 import {daoTabHref} from '@/lib/dao-tabs';
-import {describeAll} from '@/lib/propose/describe';
-import type {Relations} from '@/lib/propose/relations';
 import {useCoinFormat} from '@/components/dao/page/use-coin-format';
 import {ActionsList} from '@/components/propose/actions-list';
 import {SizeMeter} from '@/components/propose/review';
@@ -144,7 +132,7 @@ export const ExecutePanel = ({view, relations, wallet, locked, onSend}: OpProps 
         return <Notice status="warning">The rules of the chain did not load, so actions cannot be checked right now. Reload the page to try again.</Notice>;
     }
 
-    const read = describeAll(composition.actions.flatMap((a) => (a.msg ? [a.msg] : [])), dao, coins.exact, ctx.subDaos, ctx.ticker);
+    const read = describeAll(composition.actions.flatMap((a) => (a.msg ? [a.msg] : [])), dao, coins.exact, ctx.subDaos, ctx.ticker, tokenMetadataIn(ctx));
     const ready = composition.ready && read.unreadable === 0;
     const problem = composition.error ?? (read.unreadable > 0 ? 'Some actions could not be read back, so they are not sent: actions are only sent when everything that is signed can be shown.' : undefined);
     const message = ready ? buildAdminExecuteMsg({admin: wallet, daoId: dao.id, msgs: composition.msgs}) : null;

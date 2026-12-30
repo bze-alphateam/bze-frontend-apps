@@ -144,9 +144,9 @@ test.describe("rename and rules", () => {
         const tops = await Promise.all([0, 1, 2].map(async (i) => (await cards.nth(i).boundingBox())?.y));
         expect(new Set(tops).size).toBe(1);
         await page.getByRole("button", {name: "About Turnout", exact: true}).first().click();
-        await expect(page.getByTestId("rules-form").getByRole("status")).toHaveText("Quorum: the share of all members that must vote.");
+        await expect(page.getByTestId("rules-form").getByRole("status")).toHaveText("The share of all members that must vote.");
         await page.getByTestId("rules-quorumPct-input").fill("0");
-        await expect(page.getByTestId("action-error")).toContainText("quorum must be above 0%");
+        await expect(page.getByTestId("action-error")).toContainText("Turnout must be above 0%");
         await expect(page.getByTestId("rules-quorumPct").getByTestId("rules-field-error")).toHaveText("Above 0% and at most 100%.");
 
         await page.getByTestId("rules-quorumPct-input").fill("45");
@@ -154,7 +154,7 @@ test.describe("rename and rules", () => {
         await expect(page.getByTestId("rules-quorumPct")).toContainText("Edited · was 40%");
         const change = page.getByTestId("rules-diff").getByTestId("config-change");
         await expect(change).toHaveCount(1);
-        await expect(change).toContainText(/quorum40%45%/i);
+        await expect(change).toContainText(/turnout40%45%/i);
         await commit(page);
         await expect(page.getByTestId("action-preview")).toContainText("1 setting change");
         await expect(page.getByTestId("submit-proposal")).toBeEnabled();
@@ -325,7 +325,7 @@ test.describe("creating a SubDAO", () => {
         await dialog.getByRole("button", {name: /Continue to review/}).click();
 
         await expect(dialog.getByTestId("review-voters")).toHaveText("None yet, Founders runs it");
-        await expect(dialog.getByTestId("fee-amount")).toHaveText("Paid from Founders's treasury: 50,000 TBZE, burned");
+        await expect(dialog.getByTestId("fee-amount")).toHaveText("Paid from the treasury of Founders: 50,000 TBZE, burned");
         await expect(dialog.getByTestId("fee-balance")).toHaveText("Treasury holds enough TBZE");
         await dialog.getByRole("button", {name: "Add to proposal"}).click();
         await expect(page.getByTestId("sub-dao-dialog")).toHaveCount(0);
@@ -390,7 +390,7 @@ test.describe("accepting a nomination as this DAO", () => {
         await page.getByTestId("add-accept-nomination-4").click();
         await expect(page.getByTestId("action-editor")).toHaveCount(0);
         await expect(page.getByTestId("action-card-title")).toHaveText("Become the admin of Stakers club");
-        await expect(page.getByTestId("action-preview")).toHaveText("Founders's proposals will act for Stakers club, its treasury included.");
+        await expect(page.getByTestId("action-preview")).toHaveText("Proposals of Founders will act for Stakers club, its treasury included.");
         await expect(page.getByTestId("action-edit")).toHaveCount(0);
         await expect(page.getByTestId("action-row")).not.toContainText("DAO 4");
     });
@@ -410,7 +410,7 @@ test.describe("accepting a nomination as this DAO", () => {
         await expect(page).toHaveURL(/\/dao\/2\/propose$/);
         await expect(page.getByTestId("action-card-title")).toHaveText("Become the admin of Stakers club");
         await expect(page.getByTestId("proposal-title")).toHaveValue("Accept the admin role of Stakers club");
-        await expect(page.getByText("Form prefilled to accept Stakers club's nomination. Review it and submit.")).toBeVisible();
+        await expect(page.getByText("Form prefilled to accept the nomination from Stakers club. Review it and submit.")).toBeVisible();
     });
 
     test("the DAO page's notice of a stale nomination: the out-of-date line and View only", async ({page, network}) => {

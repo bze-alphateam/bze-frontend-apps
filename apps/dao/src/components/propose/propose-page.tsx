@@ -1,36 +1,20 @@
 'use client';
 
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useMemo, useState} from 'react';
 import NextLink from 'next/link';
 import {useRouter} from 'next/navigation';
 import {chakra, Flex} from '@chakra-ui/react';
 import {LuArrowLeft} from 'react-icons/lu';
 import {useChain} from '@interchain-kit/react';
-import type {DaoVotingPowerResponse} from '@bze/bze-ui-kit';
 import {
-    buildSubmitProposalMsg, getChainName, getDexApp, getTxEvents, getTxLanding, NotFoundCard, PageContainer, PageState, Shimmer, useBalances, useBZETx, useToast,
+    getChainName, getDexApp, getTxEvents, getTxLanding, NotFoundCard, PageContainer, PageState, Shimmer, useBalances, useBZETx, useToast, useAsync,
+    useProposalComposer, useRelations, loadDaoView, dexSourceHref, browserStorage, proposeBlock, splitStaleNominations, composerLinkOf, withoutComposerLink,
+    type SignAndBroadcast, type DaoSearchClient, type NominationChain, type DaoView, type DaoViewDeps, type RelationDeps, type Relations, type ComposerLink,
 } from '@bze/bze-ui-kit';
-import {useAsync} from '@/hooks/useAsync';
+import {useLandedToast} from '@/hooks/useLandedToast';
 import {useProposalRedirect} from '@/hooks/useProposalRedirect';
-import {useProposalSubmit, type SignAndBroadcast} from '@/hooks/useProposalSubmit';
 import {liveDaoSearch, liveDaoViewDeps, liveNominationChain, liveRelationDeps} from '@/lib/dao-chain';
-import type {DaoSearchClient} from '@/lib/dao-search';
-import type {NominationChain} from '@/lib/admin/nomination';
 import {daoTabHref} from '@/lib/dao-tabs';
-import {loadDaoView, loadVotingPower, type DaoView, type DaoViewDeps, type Part} from '@/lib/dao-view-loader';
-import type {ActionDraft} from '@/lib/actions/types';
-import {composeProposal} from '@/lib/propose/compose';
-import {costRows, summarizeCost} from '@/lib/propose/cost';
-import {slotsLine} from '@/lib/propose/composer-text';
-import {dexSourceHref} from '@/lib/dao-voters';
-import {describeAll} from '@/lib/propose/describe';
-import {browserStorage} from '@/lib/browser-storage';
-import {forgetLegacyDraft} from '@/lib/propose/pending';
-import {proposeBlock, proposerStatus} from '@/lib/propose/eligibility';
-import {loadRelations, splitStaleNominations, type RelationDeps, type Relations} from '@/lib/propose/relations';
-import {
-    acceptPrefilledToast, acceptShortcutDraft, composerLinkOf, prefilledToast, shortcutDraft, shortcutInDraft, withoutComposerLink, type ComposerLink, type Prefill, type Shortcut,
-} from '@/lib/propose/shortcuts';
 import {useCoinFormat} from '@/components/dao/page/use-coin-format';
 import {Unsupported} from '@/components/dao/unsupported';
 import {ActionsList} from './actions-list';
@@ -41,15 +25,6 @@ import {Basics} from './basics';
 import {SizeMeter} from './review';
 import {ShortcutApplied, ShortcutsBar} from './shortcuts-bar';
 import {SubmitArea} from './submit-area';
-
-/** What the form opens with: a link's prefill, and which info toast that prefill gets. */
-interface Opening {
-    draft: Prefill | null;
-    prefilled: Shortcut | null;
-    accepted: string | null;
-}
-
-const newKey = (): string => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 interface ComposerProps {
     deps: DaoViewDeps;
@@ -64,11 +39,11 @@ interface ComposerProps {
 }
 
 const Composer = ({deps, view, relations, wallet, sign, link, onLinkUsed}: ComposerProps) => {
-    const {dao, openProposals, sources} = view;
-    const params = view.params.ok ? view.params.value : null;
+    const {dao, sources} = view;
     const router = useRouter();
     const coins = useCoinFormat();
     const {toast} = useToast();
+    const landedToast = useLandedToast();
     const {getBalanceByDenom, isLoading: balancesLoading} = useBalances();
     const storage = useMemo(() => browserStorage(), []);
 
@@ -76,107 +51,24 @@ const Composer = ({deps, view, relations, wallet, sign, link, onLinkUsed}: Compo
     const {relations: usable, stale} = useMemo(() => splitStaleNominations(relations), [relations]);
     const ctx = useActionContext(view, usable);
 
-    // the form starts blank, or filled in by the link it was opened with ("Request to join", "Leave", "Propose accepting");
-    // nothing is kept on the device, so leaving the page and coming back starts again
-    const [opening] = useState<Opening>(() => {
-        if (link === null) return {draft: null, prefilled: null, accepted: null};
-        // the same rule as the buttons: a DAO that cannot take a proposal now (no voters, full) gets no shortcut
-        const blocked = wallet && params
-            ? proposerStatus({dao, params, wallet, power: {ok: false}, openCount: openProposals.ok ? openProposals.value.length : null, sources})
-            : null;
-        if (link.kind === 'accept') {
-            // "Propose accepting" names the nominating DAO; it only picks from the confirmed, not stale nominations
-            const draft = acceptShortcutDraft(link.daoId, ctx?.incoming ?? null, newKey, blocked);
-            const name = draft ? ctx?.incoming?.find((n) => n.id === link.daoId)?.name ?? null : null;
-            return {draft, prefilled: null, accepted: name};
-        }
-        const prefilled = shortcutDraft(link.shortcut, dao, wallet, newKey, blocked);
-        return {draft: prefilled, prefilled: prefilled !== null ? link.shortcut : null, accepted: null};
+    const balanceOf = useCallback((denom: string) => (balancesLoading ? null : getBalanceByDenom(denom).amount), [balancesLoading, getBalanceByDenom]);
+    const composer = useProposalComposer({
+        deps, view, ctx, wallet, sign, storage, balanceOf, link, onLinkUsed,
+        getTxLanding,
+        fetchTxEvents: getTxEvents,
+        onLanded: landedToast,
+        formatCoin: coins.exact,
+        notify: toast.info,
     });
-
-    const [title, setTitle] = useState(opening.draft?.title ?? '');
-    const [summary, setSummary] = useState(opening.draft?.summary ?? '');
-    const [expedited, setExpedited] = useState(opening.draft?.expedited ?? false);
-    const [drafts, setDrafts] = useState<ActionDraft[]>(opening.draft?.actions ?? []);
-    // a form card the user has not added yet: its action is not in the proposal, so nothing is sent while it is open
-    const [formOpen, setFormOpen] = useState(false);
-    const {state, submit, check, allowResubmit} = useProposalSubmit({sign, daoId: dao.id, storage, getTxLanding, fetchTxEvents: getTxEvents});
-
-    const power = useAsync<Part<DaoVotingPowerResponse | null>>(
-        wallet ? `${dao.id}:${wallet}` : null,
-        () => loadVotingPower(deps, dao.id, wallet ?? '').then(
-            (value): Part<DaoVotingPowerResponse | null> => ({ok: true, value}),
-            (): Part<DaoVotingPowerResponse | null> => ({ok: false}),
-        ),
-    );
-
-    // what is sent is what is shown: trimmed text, once
-    const input = useMemo(() => ({title: title.trim(), summary: summary.trim(), expedited, actions: drafts}), [title, summary, expedited, drafts]);
-    const composition = useMemo(() => (ctx ? composeProposal(input, ctx) : null), [input, ctx]);
-    const cost = useMemo(() => summarizeCost(
-        dao.config,
-        coins.exact,
-        (denom) => (balancesLoading ? null : getBalanceByDenom(denom).amount),
-    ), [dao.config, coins.exact, balancesLoading, getBalanceByDenom]);
-
-    const status = wallet && params
-        ? proposerStatus({
-            dao, params, wallet,
-            power: power.data ?? {ok: false},
-            openCount: openProposals.ok ? openProposals.value.length : null,
-            sources,
-        })
-        : null;
+    const {check, status, applied, cost, state} = composer;
 
     useProposalRedirect(state, router.push);
 
-    // a draft an older version of the page saved is never restored: it is deleted
-    useEffect(() => {
-        forgetLegacyDraft(storage, dao.id);
-    }, [storage, dao.id]);
-
-    // the link has done its work: it never fills the form again, after a remount, a reload or a return to the page
-    const linked = link !== null;
-    useEffect(() => {
-        if (linked) onLinkUsed();
-    }, [linked, onLinkUsed]);
-
-    // a shortcut link that filled the form says so, once per load
-    const linkToastShown = useRef(false);
-    useEffect(() => {
-        if ((opening.prefilled === null && opening.accepted === null) || linkToastShown.current) return;
-        linkToastShown.current = true;
-        toast.info(opening.accepted !== null ? acceptPrefilledToast(opening.accepted) : prefilledToast(opening.prefilled!, dao.name));
-    }, [opening.prefilled, opening.accepted, dao.name, toast]);
-
-    // "Prefilled" while the wallet's own members change is in the list (from a link or a button): removing it offers the button again
-    const applied = shortcutInDraft(drafts, wallet);
-    const maxActions = Number(params?.max_msgs_per_proposal ?? '0');
-    const full = drafts.length >= maxActions;
-
-    // a shortcut button: the wallet's own members change is added, and the title filled in when there is none yet
-    const applyShortcut = useCallback((shortcut: Shortcut) => {
-        const prefilled = shortcutDraft(shortcut, dao, wallet, newKey, status);
-        // never past the most actions a proposal may run
-        if (!prefilled || drafts.length + prefilled.actions.length > maxActions) return;
-        setDrafts([...drafts, ...prefilled.actions]);
-        setTitle((t) => (t.trim() === '' ? prefilled.title : t));
-        toast.info(prefilledToast(shortcut, dao.name));
-    }, [dao, wallet, status, maxActions, drafts, toast]);
-
-    if (!params || !ctx || !composition) {
+    if (!check) {
         return <PageState kind="error" title="The rules of the chain did not load" description="The proposal limits could not be read, so a proposal cannot be checked." />;
     }
 
-    const {unreadable} = describeAll(composition.actions.flatMap((a) => (a.msg ? [a.msg] : [])), dao, coins.exact, ctx.subDaos);
-    const problem = composition.contentError ?? composition.expeditedError ?? composition.actions.find((a) => a.error)?.error
-        ?? (unreadable > 0 ? 'Some actions could not be read back: their cards say which. A proposal is only sent when everything it signs can be shown.' : undefined)
-        ?? (formOpen ? 'An action is still open: add it to the proposal or cancel it.' : undefined);
-    const ready = composition.ready && unreadable === 0 && !formOpen;
-    const send = () => {
-        if (!wallet || !ready) return;
-        void submit(buildSubmitProposalMsg({proposer: wallet, daoId: dao.id, title: input.title, summary: input.summary, msgs: composition.msgs, expedited}));
-    };
+    const {params, composition} = check;
     const firstSource = sources.ok ? sources.value[0] : undefined;
     const stakeHref = firstSource ? dexSourceHref(getDexApp().href, firstSource) : null;
     const stakeTicker = firstSource ? coins.ticker(firstSource.stakingDenom) : null;
@@ -187,7 +79,7 @@ const Composer = ({deps, view, relations, wallet, sign, link, onLinkUsed}: Compo
         <Flex wrap="wrap" gap="24px" align="flex-start" data-testid="composer">
             <Flex flex="999 1 560px" minW="0" direction="column" gap="20px">
                 {block && <ProposeBlockNotice block={block} />}
-                <ShortcutsBar dao={dao} wallet={wallet} status={status} applied={applied} full={full} onApply={applyShortcut} />
+                <ShortcutsBar dao={dao} wallet={wallet} status={status} applied={applied} full={composer.full} onApply={composer.applyShortcut} />
                 <chakra.section
                     aria-label="The proposal"
                     bg="hg.card"
@@ -204,23 +96,23 @@ const Composer = ({deps, view, relations, wallet, sign, link, onLinkUsed}: Compo
                 >
                     {applied !== null && <ShortcutApplied shortcut={applied} daoName={dao.name} />}
                     <Basics
-                        dao={dao} params={params} title={title} summary={summary} expedited={expedited}
-                        onTitle={setTitle} onSummary={setSummary} onExpedited={setExpedited}
+                        dao={dao} params={params} title={composer.title} summary={composer.summary} expedited={composer.expedited}
+                        onTitle={composer.setTitle} onSummary={composer.setSummary} onExpedited={composer.setExpedited}
                     />
                     <Flex direction="column" gap="12px" minW="0">
                         <ActionsList
                             staged
                             wallet={wallet}
-                            drafts={drafts}
+                            drafts={composer.drafts}
                             composed={composition.actions}
-                            ctx={ctx}
-                            maxActions={maxActions}
+                            ctx={check.ctx}
+                            maxActions={composer.maxActions}
                             formatCoin={coins.exact}
-                            onChange={setDrafts}
+                            onChange={composer.setDrafts}
                             staleNominations={stale}
-                            onEditing={setFormOpen}
+                            onEditing={composer.setFormOpen}
                         />
-                        <SizeMeter size={composition.size} max={composition.maxBytes} count={drafts.length} maxActions={maxActions} />
+                        <SizeMeter size={composition.size} max={composition.maxBytes} count={composer.drafts.length} maxActions={composer.maxActions} />
                     </Flex>
                 </chakra.section>
             </Flex>
@@ -229,20 +121,20 @@ const Composer = ({deps, view, relations, wallet, sign, link, onLinkUsed}: Compo
                     dao={dao}
                     wallet={wallet}
                     status={status}
-                    ready={ready}
+                    ready={check.ready}
                     short={cost.short}
-                    problem={problem}
+                    problem={check.problem}
                     state={state}
-                    rows={costRows(dao.config, coins.exact)}
+                    rows={composer.costRows}
                     requirements={cost.requirements}
                     balancesKnown={!balancesLoading && !!wallet}
                     formatCoin={coins.exact}
-                    slots={openProposals.ok ? slotsLine(openProposals.value.length, Number(params.max_open_proposals)) : null}
+                    slots={composer.slots}
                     stakeHref={stakeHref}
                     stakeTicker={stakeTicker}
-                    onSubmit={send}
-                    onCheck={check}
-                    onAllowResubmit={allowResubmit}
+                    onSubmit={composer.send}
+                    onCheck={composer.checkLanding}
+                    onAllowResubmit={composer.allowResubmit}
                 />
             </Flex>
         </Flex>
@@ -266,7 +158,7 @@ export const ProposePage = ({id, deps = liveDaoViewDeps, relationDeps = liveRela
     const data = result.data;
     // what the actions need to know about the DAO's relations is read before the composer opens: an accept link is checked against it once
     const dao = data?.state === 'ok' ? data.view.dao : null;
-    const relations = useAsync(dao ? `${id}:${reload}:relations` : null, () => loadRelations(relationDeps, dao!, nominationChain));
+    const relations = useRelations(relationDeps, `${id}:${reload}`, dao, nominationChain);
     // the link is read from the URL until it has filled the form once, then forgotten: clearing the form keeps it clear.
     // It is read on render, not at mount: after a client-side navigation the new URL is only in place once that commits.
     const [linkUsed, setLinkUsed] = useState(false);
@@ -319,7 +211,7 @@ export const ProposePage = ({id, deps = liveDaoViewDeps, relationDeps = liveRela
                 )}
                 {data?.state === 'ok' && !relations.loading && (waitingForWallet
                     ? <div data-testid="shortcut-needs-wallet"><PageState kind="empty" title="Connect your wallet" description="Connect your wallet to open the proposal this link prepares for you." /></div>
-                    : <Composer deps={deps} view={data.view} relations={relations.data ?? {subDaos: null, incoming: null, sources: null}} wallet={address ?? null} sign={tx} link={link} onLinkUsed={onLinkUsed} />)}
+                    : <Composer deps={deps} view={data.view} relations={relations.relations} wallet={address ?? null} sign={tx} link={link} onLinkUsed={onLinkUsed} />)}
             </Flex>
         </PageContainer>
         </DaoSearchProvider>

@@ -5,20 +5,14 @@ import NextLink from 'next/link';
 import {useSearchParams} from 'next/navigation';
 import {Box, chakra, Flex} from '@chakra-ui/react';
 import {useChain} from '@interchain-kit/react';
-import {getChainName, HeroGlow, NotFoundCard, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
-import {useAsync} from '@/hooks/useAsync';
-import {useDaoExtras} from '@/hooks/useDaoExtras';
-import {useLiveTreasury} from '@/hooks/useLiveTreasury';
+import {
+    getChainName, HeroGlow, NotFoundCard, PageContainer, PageState, Shimmer, useAsync, useDaoExtras, useLiveTreasury, loadDaoView, proposerStatus,
+    shortcutApplies, type NominationNoticeDeps, type SubDaoDeps, type DaoView, type DaoViewDeps, type ProposalDeps, type TreasuryScan,
+} from '@bze/bze-ui-kit';
 import {liveDaoViewDeps, liveNominationChain, liveProposalDeps, liveRelationDeps, liveSubDaoDeps, liveTreasuryScan} from '@/lib/dao-chain';
 import {actionsFor, DAO_FEATURES} from '@/lib/dao-actions';
-import type {NominationNoticeDeps} from '@/lib/dao-nominations';
-import type {SubDaoDeps} from '@/lib/dao-subdaos';
 import {parseDaoTab} from '@/lib/dao-tabs';
-import {loadDaoView, type DaoView, type DaoViewDeps} from '@/lib/dao-view-loader';
-import type {ProposalDeps} from '@/lib/proposal-loader';
-import type {TreasuryScan} from '@/lib/treasury-activity';
-import {proposerStatus} from '@/lib/propose/eligibility';
-import {shortcutApplies, shortcutHref} from '@/lib/propose/shortcuts';
+import {shortcutHref} from '@/lib/shortcut-links';
 import {Unsupported} from '../unsupported';
 import {ControlBox} from './control-box';
 import {DaoShell} from './dao-shell';
@@ -78,13 +72,13 @@ const Body = ({deps, proposalDeps, subDaoDeps, nominationDeps, treasuryScan, vie
                     data-testid="overview-tab"
                 >
                     {/* desktop: two columns; on a phone the columns dissolve (display: contents) and the
-                        cards follow the phone board's order: voting power, who controls it, treasury, who votes */}
+                        cards follow the phone board's order: voting power, admin and voters, treasury, who votes */}
                     <Flex direction="column" gap="20px" minW="0" display={{base: 'contents', lg: 'flex'}}>
                         <Box minW="0" order={{base: 2, lg: 0}}>
                             <ControlBox view={view} wallet={wallet} detail={detail} nameOf={nameOf} subDaoDeps={subDaoDeps} />
                         </Box>
                         <Box minW="0" order={{base: 4, lg: 0}}>
-                            <VotersPanel dao={dao} sources={view.sources} nameOf={nameOf} wallet={wallet} joinHref={joinHref} />
+                            <VotersPanel dao={dao} params={view.params} sources={view.sources} nameOf={nameOf} wallet={wallet} joinHref={joinHref} />
                         </Box>
                     </Flex>
                     <Flex direction="column" gap="20px" minW="0" display={{base: 'contents', lg: 'flex'}}>
@@ -154,7 +148,7 @@ const Page = ({id, deps, proposalDeps, subDaoDeps, nominationDeps, treasuryScan}
 
 /**
  * The page of one DAO: the shared header and tabs (`DaoShell`), then the tab in `?tab=` (`daoTabHref`):
- * Overview (who controls it, who votes, the wallet's power, the treasury), Proposals, History or Treasury (the money moved).
+ * Overview (admin and voters, who votes with the governance rules, the wallet's power, the treasury), Proposals, History or Treasury (the money moved).
  */
 export const DaoPage = ({id, deps = liveDaoViewDeps, proposalDeps = liveProposalDeps, subDaoDeps = liveSubDaoDeps, nominationDeps = liveNominationDeps, treasuryScan = liveTreasuryScan}: {
     id: string;

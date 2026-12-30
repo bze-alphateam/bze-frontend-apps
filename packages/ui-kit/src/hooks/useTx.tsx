@@ -114,6 +114,14 @@ export interface TxOptions {
      * outcome in its own words in `onSuccess` sets `false`; progress and failure toasts stay.
      */
     successToast?: boolean;
+    /**
+     * Show the "Transaction Failed" toast for a transaction that was broadcast but whose fate is not
+     * known (default `true`): the wait for the block gave up (stage `timeout`), or it ended in any other
+     * error without a chain code. That transaction may still land, so a caller that shows it as not
+     * confirmed yet sets `false`; `onFailure` is still called, and every failure whose fate is known
+     * (not signed, refused, failed in a block) keeps its toast.
+     */
+    unconfirmedToast?: boolean;
 }
 
 export enum TxStatus {
@@ -513,7 +521,9 @@ const useTx = (chainName: string) => {
                     }
                 } else {
                     setProgressTrack("Transaction failed")
-                    if (showToasts) {
+                    // an answer without a code is no verdict: the transaction may still land
+                    const fateUnknown = !!txHash && resp?.code === undefined
+                    if (showToasts && (!fateUnknown || options?.unconfirmedToast !== false)) {
                         toast.error(TxStatus.Failed, prettyError(resp?.rawLog));
                     }
                     if (options?.onFailure) {
@@ -552,14 +562,16 @@ const useTx = (chainName: string) => {
                     if (isSignerError) {
                         disconnect();
                     }
-                    if (showToasts) {
+                    // interchainjs' wait() gives up after 30 s with "... not found within timeout period".
+                    const stage: TxFailureStage = !broadcastHash
+                        ? 'sign'
+                        : errMsg.includes('not found within timeout') ? 'timeout' : 'chain'
+                    // broadcast and not refused with a code: it may still land
+                    const fateUnknown = !!broadcastHash && !refusal
+                    if (showToasts && (!fateUnknown || options?.unconfirmedToast !== false)) {
                         toast.error(TxStatus.Failed, prettyError(errMsg));
                     }
                     if (options?.onFailure) {
-                        // interchainjs' wait() gives up after 30 s with "... not found within timeout period".
-                        const stage: TxFailureStage = !broadcastHash
-                            ? 'sign'
-                            : errMsg.includes('not found within timeout') ? 'timeout' : 'chain'
                         options.onFailure(prettyError(errMsg) || "Unknown error", {stage, txHash: broadcastHash, rawLog: errMsg || undefined, ...(refusal ? {code: refusal.code} : {})})
                     }
                 }

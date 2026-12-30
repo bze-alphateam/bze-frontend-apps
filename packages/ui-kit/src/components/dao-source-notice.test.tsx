@@ -74,12 +74,24 @@ describe("buildDaoSourceNotice", () => {
 
     it("links each DAO name to the DAO app", () => {
         wrap(<div>{buildDaoSourceNotice({daos, openProposals: []}, "stake")?.body}</div>);
-        expect(screen.getByRole("link", {name: "Club"}).getAttribute("href")).toMatch(/\/dao\/3$/);
+        const link = screen.getByRole("link", {name: "Open DAO Club"});
+        expect(link.getAttribute("href")).toMatch(/\/dao\/3$/);
+        expect(link.getAttribute("target")).toBe("_blank");
+        expect(link.getAttribute("data-app")).toBe("dao");
+    });
+
+    it("unbranded: the DAO name itself is a plain link, without the app's icon", () => {
+        usageMock.current = {daos, openProposals: []};
+        wrap(<DaoSourceNotice source="sr/1" action="stake" unbranded/>);
+        const link = screen.getByRole("link", {name: "Club"});
+        expect(link.getAttribute("href")).toMatch(/\/dao\/3$/);
+        expect(link.getAttribute("data-app")).toBeNull();
+        expect(screen.queryByTestId("app-icon")).toBeNull();
     });
 
     it("encodes the DAO id in the link", () => {
         wrap(<div>{buildDaoSourceNotice({daos: [{id: "a/b?c", name: "Odd"}], openProposals: []}, "stake")?.body}</div>);
-        expect(screen.getByRole("link", {name: "Odd"}).getAttribute("href")).toMatch(/\/dao\/a%2Fb%3Fc$/);
+        expect(screen.getByRole("link", {name: "Open DAO Odd"}).getAttribute("href")).toMatch(/\/dao\/a%2Fb%3Fc$/);
     });
 });
 

@@ -3,16 +3,12 @@
 import type {ReactNode} from 'react';
 import {Button, chakra, Flex, SimpleGrid} from '@chakra-ui/react';
 import {LuCheck} from 'react-icons/lu';
-import {hgVariant, Shimmer} from '@bze/bze-ui-kit';
-import type {AsyncValue} from '@/hooks/useAsync';
-import {notCountedLine, noWeightView, optionLabel, type MyVote} from '@/lib/proposal-loader';
-import type {ProposalModel} from '@/lib/proposal-model';
-import type {VoteChoice} from '@/lib/proposal-actions';
-import {sourceLabel} from '@/lib/proposal-votes';
-import {LEDGER_NOTE} from '@/lib/ledger-note';
+import {
+    hgVariant, Shimmer, notCountedLine, noWeightView, optionLabel, sourceLabel, LEDGER_NOTE, tallyWithYes, type AsyncValue, type MyVote, type ProposalModel,
+    type VoteChoice, type PageTone,
+} from '@bze/bze-ui-kit';
 import type {ProposalActions} from './actions-slot';
 import {Pill, Rows, Small} from './ui';
-import {tallyWithYes, type PageTone} from '@/lib/proposal-view';
 
 interface Props {
     actions: ProposalActions;
@@ -79,7 +75,7 @@ export const YourVoteCard = ({actions, model, mine, formatWeight, onConnect}: Pr
     const ballot = mine.data?.ballot ?? null;
     const memberList = model.daoType === 'DAO_TYPE_STATIC_LIST';
 
-    const notCountedLines = notCounted.map((n) => <Small key={n.source} testId="not-counted">{notCountedLine(formatWeight(n.amount), sourceLabel(n.source))}</Small>);
+    const notCountedLines = notCounted.map((n) => <Small key={n.source} testId="not-counted">{notCountedLine(formatWeight(n.amount), n.source)}</Small>);
     const ledger = wallet && <Small testId="ledger-note">{LEDGER_NOTE}</Small>;
     const cancel = view.cancel && (
         <chakra.button type="button" alignSelf="flex-start" fontSize="13px" fontWeight="600" color="hg.danger.text" cursor="pointer" disabled={!view.cancel.enabled || locked} _disabled={{opacity: 0.5, cursor: 'not-allowed'}} onClick={() => actions.open({kind: 'cancel'})} data-testid="cancel-button">
@@ -88,7 +84,7 @@ export const YourVoteCard = ({actions, model, mine, formatWeight, onConnect}: Pr
     );
     const ballotRows = ballot && (
         <Rows
-            labelWidth="1fr"
+            columns="minmax(0, 1fr) auto"
             size="13px"
             py="5px"
             rows={[

@@ -1,7 +1,7 @@
 import {useCallback} from 'react';
 import {useRouter, useSearchParams} from 'next/navigation';
-import {historyHref, parseHistoryPage, parseProposalsQuery, proposalsHref, type ProposalsQuery} from '@/lib/dao-tab-query';
-import type {ProposalFilter} from '@/lib/proposal-list';
+import {historyHref, parseHistoryPage, proposalsHref} from '@/lib/dao-tab-query';
+import {parseProposalsQuery, type ProposalFilter, type ProposalsQuery} from '@bze/bze-ui-kit';
 
 export interface ProposalsUrl {
     query: ProposalsQuery;

@@ -1,7 +1,6 @@
 'use client';
 
 import {useId, type ReactNode} from 'react';
-import BigNumber from 'bignumber.js';
 import {chakra, Flex, SimpleGrid} from '@chakra-ui/react';
 import {Notice} from '../hive-glow/status';
 import {InfoTip} from '../info-tip';
@@ -17,16 +16,18 @@ import {
     durationFieldSeconds,
     DaoRulesPreset,
     DaoSupplyOf,
+    freeProposalsLine,
     freeProposalsWarning,
     rulesAmountSet,
     rulesEdits,
     rulesFieldErrors,
     rulesToConfig,
     visibleRulesFields,
+    withExpedite,
 } from '../../utils/dao/create';
 import {durationSeconds} from '../../utils/dao/msgs';
 import {durationText} from '../../utils/duration';
-import type {DaoConfig, DaoParams} from '../../types/dao';
+import type {DaoParams} from '../../types/dao';
 import {Select, type SelectChoice} from './dao-form-parts';
 
 export interface DaoRulesFormProps {
@@ -66,16 +67,6 @@ export interface DaoRulesFormProps {
     coinPresentation?: 'auto' | 'popover' | 'sheet';
 }
 
-/** The short Free proposals warning: one sentence with the real number of slots, and why a deposit does not stop it. */
-const freeProposalsLine = (config: DaoConfig, maxOpen?: string): string => {
-    const slots = maxOpen ? `all ${maxOpen} proposal slots` : 'every proposal slot';
-    // free only with no cost: a deposit then means one that always comes back
-    const refundedDeposit = !!config.proposal_deposit && /[1-9]/.test(config.proposal_deposit.amount);
-    return refundedDeposit
-        ? `Proposals cost nothing here: the deposit always comes back, so anyone who can submit can fill ${slots}.`
-        : `Proposals are free: anyone who can submit can fill ${slots}.`;
-};
-
 const DESTINATIONS: SelectChoice<DaoRulesDraft['costDestination']>[] = [
     {value: 'BURN', label: 'Burned'},
     {value: 'TREASURY', label: "The DAO's treasury"},
@@ -87,7 +78,6 @@ const REFUNDS: SelectChoice<DaoRulesDraft['refundPolicy']>[] = [
 ];
 const labelOf = <T extends string>(choices: SelectChoice<T>[], value: T): string => choices.find((c) => c.value === value)?.label ?? value;
 
-const NUMBER = /^\d+(\.\d+)?$/;
 const UNITS: DaoDurationUnit[] = ['hours', 'days'];
 /** A duration field's unit key. */
 const unitKeyOf = (key: 'votingDays' | 'expeditedDays') => (key === 'votingDays' ? 'votingUnit' : 'expeditedUnit');
@@ -238,20 +228,7 @@ export const DaoRulesForm = ({
         // unreadable params: the generic line stays
     }
 
-    // turning expedite on shows its fields: bring them up to the visible ones first, so they open valid
-    const toggleExpedite = () => {
-        if (rules.allowExpedite) { set({allowExpedite: false}); return; }
-        const below = (v: string, floor: string) => !NUMBER.test(v.trim()) || (NUMBER.test(floor.trim()) && new BigNumber(v.trim()).isLessThan(floor.trim()));
-        const expedited = durationFieldSeconds(rules.expeditedDays, rules.expeditedUnit);
-        const voting = durationFieldSeconds(rules.votingDays, rules.votingUnit);
-        const longer = expedited === undefined || (voting !== undefined && expedited > voting);
-        set({
-            allowExpedite: true,
-            expediteQuorumPct: below(rules.expediteQuorumPct, rules.quorumPct) ? rules.quorumPct : rules.expediteQuorumPct,
-            expediteThresholdPct: below(rules.expediteThresholdPct, rules.thresholdPct) ? rules.thresholdPct : rules.expediteThresholdPct,
-            ...(longer ? {expeditedDays: rules.votingDays, expeditedUnit: rules.votingUnit} : {}),
-        });
-    };
+    const toggleExpedite = () => onChange(presetId, withExpedite(rules, !rules.allowExpedite));
 
     const options = coins ?? (denoms ?? [nativeDenom]).map((d) => unknownCoinOption(d, tickerOf(d)));
     const fallback = (denom: string) => unknownCoinOption(denom, tickerOf(denom));
@@ -441,8 +418,8 @@ export const DaoRulesForm = ({
 
             <Group title="Voting" testId="rules-group-voting">
                 <SimpleGrid columns={{base: 1, md: 3}} gap="14px">
-                    {numberField('quorumPct', DAO_RULE_NAMES.turnout, `Quorum: the share of all ${voters} that must vote.`, '% of all')}
-                    {numberField('thresholdPct', DAO_RULE_NAMES.yes, 'Threshold: yes must be more than this share of the yes and no votes.', '% of yes + no', 'more than')}
+                    {numberField('quorumPct', DAO_RULE_NAMES.turnout, `The share of all ${voters} that must vote.`, '% of all')}
+                    {numberField('thresholdPct', DAO_RULE_NAMES.yes, 'Yes must be more than this share of the yes and no votes.', '% of yes + no', 'more than')}
                     {numberField('votingDays', DAO_RULE_NAMES.votingTime, periodBounds)}
                 </SimpleGrid>
             </Group>
@@ -481,12 +458,12 @@ export const DaoRulesForm = ({
                 {edited('allowExpedite') && base && <chakra.span fontSize="12px" color="hg.warning" data-testid="rules-was">Edited · was {base.allowExpedite ? 'on' : 'off'}</chakra.span>}
                 {rules.allowExpedite ? (
                     <SimpleGrid columns={{base: 1, md: 3}} gap="14px">
-                        {numberField('expeditedDays', DAO_RULE_NAMES.expeditedVotingTime, 'A shorter vote that settles as soon as enough of all voters agree. At most the voting duration.')}
-                        {numberField('expediteQuorumPct', DAO_RULE_NAMES.turnout, `Expedite quorum: the share of all ${voters} that must vote. At least the normal turnout.`, '% of all')}
-                        {numberField('expediteThresholdPct', DAO_RULE_NAMES.yes, `Expedite threshold: yes must be more than this share of all ${voters}. At least the normal yes share.`, '% of all', 'more than')}
+                        {numberField('expeditedDays', DAO_RULE_NAMES.expeditedVotingTime, 'A shorter vote that settles as soon as enough of all voters agree. At most the voting time.')}
+                        {numberField('expediteQuorumPct', DAO_RULE_NAMES.turnout, `The share of all ${voters} that must vote. At least the normal turnout.`, '% of all')}
+                        {numberField('expediteThresholdPct', DAO_RULE_NAMES.yes, `Yes must be more than this share of all ${voters}. At least the normal yes share.`, '% of all', 'more than')}
                     </SimpleGrid>
                 ) : (
-                    <chakra.span fontSize="13px" color="hg.text.faint" data-testid="rules-expedite-off">Off: every proposal runs the full voting duration.</chakra.span>
+                    <chakra.span fontSize="13px" color="hg.text.faint" data-testid="rules-expedite-off">Off: every proposal runs the full voting time.</chakra.span>
                 )}
             </Group>
 

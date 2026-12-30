@@ -3,11 +3,7 @@ import {describe, expect, it, vi} from "vitest";
 import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {ctxWith, DAO, OTHER, STAKE_DAO, SUB_DAO, THIRD, WALLET} from "@/test/composer-fixtures";
-import type {ActionContext, ActionDraft} from "@/lib/actions/types";
-import {composeAction} from "@/lib/actions/compose-action";
-import {findAction} from "@/lib/actions/registry";
-import {truncateAddress} from "@bze/bze-ui-kit";
-import type {StaleNomination} from "@/lib/propose/relations";
+import {composeAction, findAction, truncateAddress, type ActionContext, type ActionDraft, type StaleNomination} from "@bze/bze-ui-kit";
 import {TOKEN_ICONS} from "@/components/proposal/what-it-does";
 import {ActionsList, type ListWording} from "./actions-list";
 
@@ -341,7 +337,7 @@ describe("the picker dialog", () => {
         expect(drafts).toEqual([expect.objectContaining({type: "accept-nomination", fields: {daoId: "9"}})]);
         const row = screen.getByTestId("action-row");
         expect(within(row).getByTestId("action-card-title")).toHaveTextContent("Become the admin of Wax Works");
-        expect(within(row).getByTestId("action-preview")).toHaveTextContent("Founders's proposals will act for Wax Works, its treasury included.");
+        expect(within(row).getByTestId("action-preview")).toHaveTextContent("Proposals of Founders will act for Wax Works, its treasury included.");
         expect(within(row).queryByTestId("action-edit")).toBeNull();
         expect(within(row).getByTestId("action-remove")).toBeInTheDocument();
         expect(within(row).queryByTestId("action-warning")).toBeNull();
@@ -468,7 +464,7 @@ describe("a token message typed as a custom message", () => {
         const json = JSON.stringify({"@type": "/bze.tokenfactory.MsgMint", creator: DAO.address, coins: `5000${honey}`});
         render(<Harness ctx={ctxWith()} start={[{key: "a1", type: "custom", fields: {json}}]} />);
         const row = screen.getByTestId("action-row");
-        expect(within(row).getByTestId("action-card-title")).toHaveTextContent(`Mint 5000 ${honey} to ${DAO.name}`);
+        expect(within(row).getByTestId("action-card-title")).toHaveTextContent(`Mint 5000 ${honey} to the DAO`);
         expect(within(row).getByTestId("action-card-title")).not.toHaveTextContent("Custom message");
         expect(within(row).getByTestId("action-json")).toHaveTextContent(json);
     });

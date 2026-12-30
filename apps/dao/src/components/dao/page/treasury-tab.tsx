@@ -1,20 +1,15 @@
 'use client';
 
 import {useEffect} from 'react';
-import {chakra, Flex} from '@chakra-ui/react';
+import {Box, chakra, Flex, NativeSelect} from '@chakra-ui/react';
 import {LuArrowDownLeft, LuArrowLeftRight, LuArrowUpRight} from 'react-icons/lu';
-import {AppLink, getExplorerBlockURL, getExplorerTxURL, Shimmer} from '@bze/bze-ui-kit';
-import {Pagination, PrevNext} from '@/components/ui/pagination';
-import {useNow} from '@/hooks/useNow';
-import {usePagedList} from '@/hooks/usePagedList';
-import {useTreasuryUrl} from '@/hooks/useTreasuryUrl';
-import {historyTime} from '@/lib/dao-history';
-import {formatDateTime} from '@/lib/format';
-import {clampPage, cursorCount, rangeCount} from '@/lib/pagination';
 import {
-    ACTIVITY_CATEGORIES, categoryWord, describeActivity, loadTreasuryPage, TREASURY_PAGE,
-    type ActivityCategory, type TreasuryPage, type TreasuryScan,
-} from '@/lib/treasury-activity';
+    AppLink, getExplorerBlockURL, getExplorerTxURL, Shimmer, useNow, usePagedList, historyTime, formatDateTime, clampPage, cursorCount, rangeCount,
+    ACTIVITY_CATEGORIES, categoryWord, describeActivity, loadTreasuryPage, TREASURY_PAGE, type ActivityCategory, type TreasuryPage, type TreasuryScan,
+} from '@bze/bze-ui-kit';
+import {Pagination, PrevNext} from '@/components/ui/pagination';
+import {useTreasuryUrl} from '@/hooks/useTreasuryUrl';
+import {FilterSwitch} from '../home-filters';
 import {Card} from './bits';
 import {ScanRetry} from './panel';
 import {useCoinFormat} from './use-coin-format';
@@ -28,17 +23,39 @@ interface TreasuryTabProps {
     nameOf: (address: string) => string | undefined;
 }
 
-const selectStyle = {
-    h: '36px',
-    px: '10px',
-    borderRadius: '10px',
-    borderWidth: '1px',
-    borderColor: 'hg.lineStrong',
-    bg: 'hg.inset',
-    color: 'fg',
-    fontSize: '14px',
-    cursor: 'pointer',
-} as const;
+/** One height for the row's controls: a full touch target on a phone, the home filters' 40 px above it. */
+const FILTER_H = {base: '44px', md: '40px'};
+
+interface FilterSelectProps {
+    /** The accessible name; the row shows no labels. */
+    label: string;
+    value: string;
+    onChange: (value: string) => void;
+    options: {value: string; label: string}[];
+    testId: string;
+}
+
+/** A filter's dropdown: two share a row on a phone, a fixed width from md up; a long value ends in an ellipsis. */
+const FilterSelect = ({label, value, onChange, options, testId}: FilterSelectProps) => (
+    <NativeSelect.Root flex={{base: '1 1 130px', md: 'none'}} w={{base: 'auto', md: '200px'}} minW="0">
+        <NativeSelect.Field
+            aria-label={label}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            h={FILTER_H}
+            borderRadius="12px"
+            borderColor="hg.lineStrong"
+            fontSize="14px"
+            fontWeight="500"
+            textOverflow="ellipsis"
+            cursor="pointer"
+            data-testid={testId}
+        >
+            {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </NativeSelect.Field>
+        <NativeSelect.Indicator />
+    </NativeSelect.Root>
+);
 
 /**
  * The money that moved in and out of the DAO's account, newest first, in one card: the filters (kind, token, money in
@@ -90,30 +107,24 @@ export const TreasuryTab = ({scan, daoId, daoAddress, denoms, nameOf}: TreasuryT
     return (
         <Card gap="12px" testId="treasury-tab">
             <Flex gap="10px" wrap="wrap" align="center" data-testid="treasury-filters">
-                <chakra.select
-                    {...selectStyle}
-                    aria-label="Kind"
+                <FilterSelect
+                    label="Kind"
                     value={filters.category ?? ''}
-                    onChange={(e) => setFilters({category: (e.target.value || null) as ActivityCategory | null})}
-                    data-testid="treasury-category"
-                >
-                    <option value="">All kinds</option>
-                    {ACTIVITY_CATEGORIES.map((c) => <option key={c} value={c}>{categoryWord(c)}</option>)}
-                </chakra.select>
-                <chakra.select
-                    {...selectStyle}
-                    aria-label="Token"
+                    onChange={(value) => setFilters({category: (value || null) as ActivityCategory | null})}
+                    options={[{value: '', label: 'All kinds'}, ...ACTIVITY_CATEGORIES.map((c) => ({value: c, label: categoryWord(c)}))]}
+                    testId="treasury-category"
+                />
+                <FilterSelect
+                    label="Token"
                     value={filters.denom ?? ''}
-                    onChange={(e) => setFilters({denom: e.target.value || null})}
-                    data-testid="treasury-denom"
-                >
-                    <option value="">All tokens</option>
-                    {tokens.map((d) => <option key={d} value={d}>{coins.ticker(d)}</option>)}
-                </chakra.select>
-                <chakra.label display="inline-flex" alignItems="center" gap="8px" fontSize="14px" color="hg.text.secondary" cursor="pointer">
-                    <input type="checkbox" checked={filters.incoming} onChange={(e) => setFilters({incoming: e.target.checked})} data-testid="treasury-incoming" />
-                    Money in only
-                </chakra.label>
+                    onChange={(value) => setFilters({denom: value || null})}
+                    options={[{value: '', label: 'All tokens'}, ...tokens.map((d) => ({value: d, label: coins.ticker(d)}))]}
+                    testId="treasury-denom"
+                />
+                {/* on a phone the switch takes its own line */}
+                <Box display="flex" flexBasis={{base: '100%', md: 'auto'}}>
+                    <FilterSwitch label="Money in only" checked={filters.incoming} onChange={(incoming) => setFilters({incoming})} testId="treasury-incoming" h={FILTER_H} />
+                </Box>
             </Flex>
             {loading && <Shimmer h="80px" borderRadius="12px" aria-hidden />}
             {!loading && failed && <ScanRetry what="The treasury's activity" onRetry={list.retry} />}

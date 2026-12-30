@@ -1,5 +1,4 @@
-import type {DaoKind, Reason} from './dao-types';
-import {rangeCount} from './pagination';
+import {rangeCount, type DaoKind, type Reason} from '@bze/bze-ui-kit';
 
 /** "A member list" / "Stakers": who decides in a DAO, as the Governed by column says it. */
 export const governedBy = (kind: DaoKind): string => (kind === 'stake' ? 'Stakers' : 'A member list');

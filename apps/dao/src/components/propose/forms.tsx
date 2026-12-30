@@ -1,20 +1,15 @@
 'use client';
 
-import {useEffect, useRef, useState, type ReactNode} from 'react';
+import type {ReactNode} from 'react';
 import {chakra, Field, Flex, Input, NativeSelect, Textarea} from '@chakra-ui/react';
 import {LuPlus, LuX} from 'react-icons/lu';
 import {
-    canonicalAddress, DAO_MAX_NAME_BYTES, InfoTip, isRulesEdited, MemberCsvImport, Notice, presetRules, parseMemberTokens, textCount, DaoRulesForm, DaoSourcePicker, daoRulesPresets, daoSourceRows, rulesFromConfig,
-    summarizeDaoElectorate, toggleDaoSource, truncateAddress,
-    type CoinPin, type DaoRulesDraft, type DaoRulesPreset, type DaoStakeSource,
+    canonicalAddress, DAO_MAX_NAME_BYTES, InfoTip, MemberCsvImport, Notice, textCount, DaoRulesForm, DaoSourcePicker, summarizeDaoElectorate, toggleDaoSource,
+    truncateAddress, electorateOf, electorateToFields, electorateRows, currentRulesFields, CURRENT_RULES, rulesToFields, useRulesForm, addLineErrors, memberLists,
+    membersAfterForm, useMemberRows, innerDraftsOf, SUB_ADMIN_MODES, subContext, acceptLine, type DaoRulesDraft, type DaoStakeSource, type SubAdminMode,
+    type ActionContext, type ActionDraft, type ActionFields,
 } from '@bze/bze-ui-kit';
-import {electorateOf, electorateToFields} from '@/lib/actions/electorate';
-import {CURRENT_RULES, rulesFromFields, rulesToFields} from '@/lib/actions/rules';
-import {addLineErrors, emptyMemberRow, memberLists, memberRowErrors, memberRowsFrom, memberRowsToFields, rowsMatchFields, type MemberRow} from '@/lib/actions/members';
-import {innerFromField, SUB_ADMIN_MODES, subContext, type SubAdminMode} from '@/lib/actions/sub-dao';
-import {acceptLine} from '@/lib/propose/composer-text';
 import {NomineeField} from './nominee-field';
-import type {ActionContext, ActionDraft, ActionFields} from '@/lib/actions/types';
 
 /** What every action form gets: the fields typed so far, how to change them, and the DAO. */
 export interface ActionFormProps {
@@ -79,49 +74,7 @@ export const MetadataForm = ({fields, onChange, error}: ActionFormProps) => {
 };
 
 export const RulesForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
-    const read = rulesFromFields(fields);
-    const stake = ctx.dao.type === 'DAO_TYPE_STAKE';
-    const decimalsOf = (denom: string) => ctx.decimalsOf(denom) ?? 0;
-    // the staked token(s) of the DAO's voters
-    const staked = [...new Set((ctx.sources ?? [])
-        .filter((s) => ctx.dao.electorate && (ctx.dao.electorate.sr_ids.some((id) => s.kind === 'sr' && s.id === id) || (s.kind === 'dr' && s.id === ctx.dao.electorate.dr_denom)))
-        .map((s) => s.stakingDenom))];
-    // without the app's coin list: only the coins the DAO uses
-    const denoms = [...new Set([
-        ctx.nativeDenom,
-        ...[ctx.dao.config.proposal_cost, ctx.dao.config.proposal_deposit].flatMap((c) => (c ? [c.denom] : [])),
-        ...staked,
-    ])];
-    const depositDenom = staked[0] ?? ctx.nativeDenom;
-    // a Token community card picked while the staked token's supply was unknown asked no deposit: once the supply
-    // is known, the untouched preset gets its deposit (an edited one is left alone)
-    const supply = stake ? ctx.supplyOf?.(depositDenom) : undefined;
-    const seenSupply = useRef(supply);
-    useEffect(() => {
-        const before = seenSupply.current;
-        seenSupply.current = supply;
-        if (before !== undefined || supply === undefined || !read.ok || read.presetId !== 'token-community' || read.rules.depositAmount !== '') return;
-        if (isRulesEdited('token-community', read.rules, {depositDenom, nativeDenom: ctx.nativeDenom})) return;
-        onChange(rulesToFields('token-community', presetRules('token-community', depositDenom, ctx.supplyOf)));
-    }, [supply, read, depositDenom, ctx.nativeDenom, ctx.supplyOf, onChange]);
-    // BZE, then the staked token(s); the form adds the coin set now
-    const pins: CoinPin[] = [
-        {denom: ctx.nativeDenom, note: 'The chain coin'},
-        ...staked.filter((d) => d !== ctx.nativeDenom).map((denom) => ({denom, note: 'Your voters stake it'})),
-    ];
-    // "Current rules" first: the edited marks compare with today's rules, which is what the staged card lists
-    const presets: DaoRulesPreset[] = [
-        {
-            id: CURRENT_RULES,
-            name: 'Current rules',
-            line: 'Today',
-            rules: rulesFromConfig(ctx.dao.config, decimalsOf),
-            editedFrom: 'Changed from the current rules',
-            resetLabel: 'Reset to current',
-        },
-        // Token community for a Stakers DAO only: its deposit is in the staked token and follows its supply
-        ...daoRulesPresets({stake, depositDenom, supplyOf: ctx.supplyOf}),
-    ];
+    const {read, stake, denoms, depositDenom, pins, presets} = useRulesForm(fields, onChange, ctx);
 
     return (
         <Flex direction="column" gap="12px">
@@ -147,7 +100,7 @@ export const RulesForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
             ) : (
                 <Flex gap="10px" align="center" wrap="wrap">
                     <Note>The saved rules could not be read.</Note>
-                    <chakra.button type="button" color="hg.link" fontWeight="600" cursor="pointer" onClick={() => onChange(rulesToFields(CURRENT_RULES, rulesFromConfig(ctx.dao.config, decimalsOf)))} data-testid="rules-reset">Start again</chakra.button>
+                    <chakra.button type="button" color="hg.link" fontWeight="600" cursor="pointer" onClick={() => onChange(currentRulesFields(ctx))} data-testid="rules-reset">Start again</chakra.button>
                 </Flex>
             )}
             <Faint testId="rules-applies">Applies to proposals submitted after this one passes.</Faint>
@@ -156,39 +109,16 @@ export const RulesForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
     );
 };
 
-/** A row of the form with its own React key, kept while the row lives (a removed row never hands its key on to the next). */
-type KeyedRow = MemberRow & {id: number};
-let lastRowId = 0;
-const keyed = (row: MemberRow): KeyedRow => ({...row, id: ++lastRowId});
-
 export const MembersForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
-    // The Remove rows are a view on the draft's newline-joined remove list: they are kept while they say the same
-    // (an empty row has no place in the list), and read again from the fields when those change elsewhere.
-    const [typed, setTyped] = useState<KeyedRow[]>(() => memberRowsFrom(fields).map(keyed));
-    // rows read again from the fields get keys from their place (stable across renders, never a counter key)
-    const rows = rowsMatchFields(typed, fields) ? typed : memberRowsFrom(fields).map((row, i) => ({...row, id: -(i + 1)}));
-    const update = (next: KeyedRow[]) => {
-        setTyped(next);
-        onChange({...fields, ...memberRowsToFields(next)});
-    };
-    const patchRow = (i: number, patch: Partial<MemberRow>) => update(rows.map((r, j) => (j === i ? {...r, ...patch} : r)));
+    const {rows, errors: rowErrors, add: addRow, change: changeRow, remove: removeRow, paste} = useMemberRows(fields, onChange, ctx);
     // Several addresses pasted into one row become one row each.
-    const pasteInto = (i: number, input: HTMLInputElement, text: string): boolean => {
-        const value = input.value.slice(0, input.selectionStart ?? input.value.length) + text + input.value.slice(input.selectionEnd ?? input.value.length);
-        const tokens = parseMemberTokens(value);
-        if (tokens.length < 2) return false;
-        update([...rows.slice(0, i), {...rows[i], address: tokens[0]}, ...tokens.slice(1).map((address) => keyed({address})), ...rows.slice(i + 1)]);
-        return true;
-    };
-    const rowErrors = memberRowErrors(rows, ctx);
+    const pasteInto = (i: number, input: HTMLInputElement, text: string): boolean =>
+        paste(i, input.value.slice(0, input.selectionStart ?? input.value.length) + text + input.value.slice(input.selectionEnd ?? input.value.length));
     const addText = fields.add ?? '';
     const addErrors = addLineErrors(addText, ctx);
 
-    // the count takes only real addresses: a half-typed or invalid entry changes nothing
-    const {add, remove} = memberLists(fields);
-    const now = new Set(ctx.dao.members.map((m) => m.toLowerCase()));
-    add.filter((a) => canonicalAddress(a)).forEach((a) => now.add(a.toLowerCase()));
-    remove.filter((r) => canonicalAddress(r)).forEach((r) => now.delete(r.toLowerCase()));
+    const {add} = memberLists(fields);
+    const members = membersAfterForm(fields, ctx);
     return (
         <Flex direction="column" gap="12px">
             <Flex direction="column" gap="6px" data-testid="members-add-section">
@@ -227,7 +157,7 @@ export const MembersForm = ({fields, onChange, ctx, error}: ActionFormProps) => 
                                 minW="0"
                                 placeholder="bze1…"
                                 value={row.address}
-                                onChange={(e) => patchRow(i, {address: e.target.value})}
+                                onChange={(e) => changeRow(i, e.target.value)}
                                 onPaste={(e) => { if (pasteInto(i, e.currentTarget, e.clipboardData.getData('text'))) e.preventDefault(); }}
                                 aria-label={`Member to remove ${i + 1}`}
                                 aria-invalid={rowErrors[i] ? true : undefined}
@@ -246,7 +176,7 @@ export const MembersForm = ({fields, onChange, ctx, error}: ActionFormProps) => 
                                 cursor="pointer"
                                 _hover={{color: 'fg', bg: 'hg.inset'}}
                                 aria-label={`Remove row ${i + 1}`}
-                                onClick={() => update(rows.filter((_, j) => j !== i))}
+                                onClick={() => removeRow(i)}
                                 data-testid={`member-row-remove-${i}`}
                             >
                                 <LuX aria-hidden />
@@ -267,14 +197,14 @@ export const MembersForm = ({fields, onChange, ctx, error}: ActionFormProps) => 
                     fontSize="14px"
                     fontWeight="600"
                     cursor="pointer"
-                    onClick={() => update([...rows, keyed(emptyMemberRow())])}
+                    onClick={addRow}
                     data-testid="member-row-add"
                 >
                     <LuPlus aria-hidden /> Remove a member
                 </chakra.button>
             </Flex>
             <Flex align="center" gap="4px">
-                <Faint testId="members-result">{`Result: ${now.size} member${now.size === 1 ? '' : 's'} (1–${ctx.params.max_static_members})`}</Faint>
+                <Faint testId="members-result">{`Result: ${members} member${members === 1 ? '' : 's'} (1–${ctx.params.max_static_members})`}</Faint>
                 <InfoTip label="About member changes" align="start" testId="members-result-tip">
                     Removed members&apos; votes on open proposals drop to 0. Added members vote only on proposals submitted after they join.
                 </InfoTip>
@@ -283,17 +213,6 @@ export const MembersForm = ({fields, onChange, ctx, error}: ActionFormProps) => 
             {!rowErrors.some(Boolean) && addErrors.length === 0 && <Problem error={error} />}
         </Flex>
     );
-};
-
-/** The rows of the picker: a source the DAO already has is never greyed out for its lock (the chain checks added sources only). */
-const pickerRows = (ctx: ActionContext, electorate: ReturnType<typeof electorateOf>) => {
-    const sources = ctx.sources ?? [];
-    const min = ctx.params.min_electorate_lock_days;
-    const kept = new Set([...(ctx.dao.electorate?.sr_ids ?? []).map((id) => `sr/${id}`), ...(ctx.dao.electorate?.dr_denom ? [`dr/${ctx.dao.electorate.dr_denom}`] : [])]);
-    const lenient = sources.map((s) => (kept.has(`${s.kind}/${s.id}`) ? {...s, lock: Math.max(s.lock, min)} : s));
-    const lockOf = new Map(sources.map((s) => [`${s.kind}/${s.id}`, s.lock]));
-    return daoSourceRows({sources: lenient, electorate, params: ctx.params, tickerOf: ctx.ticker})
-        .map((row) => ({...row, lock: lockOf.get(`${row.kind}/${row.id}`) ?? row.lock}));
 };
 
 export const ElectorateForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
@@ -308,9 +227,9 @@ export const ElectorateForm = ({fields, onChange, ctx, error}: ActionFormProps) 
                 {`Pick the rewards again (the whole list is replaced): the same picker as creation. Added rewards need at least a ${ctx.params.min_electorate_lock_days}-day lock; rewards already in use stay valid.`}
             </Note>
             {ctx.sources.length === 0
-                ? <Note testId="no-sources">There is no staking reward or Denom Reward to vote with.</Note>
+                ? <Note testId="no-sources">There is no Simple reward or Compounded reward to vote with.</Note>
                 : <DaoSourcePicker
-                    rows={pickerRows(ctx, electorate)}
+                    rows={electorateRows(ctx, electorate)}
                     summary={summarizeDaoElectorate(electorate, ctx.sources)}
                     params={ctx.params}
                     onToggle={(source: DaoStakeSource, on: boolean) => onChange({...fields, ...electorateToFields(toggleDaoSource(electorate, source, on))})}
@@ -426,7 +345,7 @@ export const SubExecuteForm = ({fields, onChange, ctx, error, renderActions, sta
             {/* the actions depend on the sub-DAO (its treasury, its members), so a new pick starts the list again */}
             {!staged && <SubDaoSelect fields={fields} ctx={ctx} testId="sub-execute-dao" onPick={(daoId) => onChange({...fields, daoId, inner: ''})} />}
             {sub && renderActions({
-                drafts: innerDrafts(fields.inner ?? ''),
+                drafts: innerDraftsOf(fields),
                 ctx: subContext(ctx, sub),
                 onChange: (drafts) => onChange({...fields, inner: JSON.stringify(drafts.map(({type, fields: f}) => ({type, fields: f})))}),
             })}
@@ -436,11 +355,4 @@ export const SubExecuteForm = ({fields, onChange, ctx, error, renderActions, sta
             <Problem error={error} />
         </Flex>
     );
-};
-
-
-/** The stored inner actions as rows; unreadable text shows as an empty list (the entry's check reports it). */
-const innerDrafts = (text: string): ActionDraft[] => {
-    const drafts = innerFromField(text);
-    return typeof drafts === 'string' ? [] : drafts;
 };

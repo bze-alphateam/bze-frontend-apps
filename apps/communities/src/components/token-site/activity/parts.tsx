@@ -201,10 +201,10 @@ export function LoadMore({hasMore, isLoading, hasError, onLoadMore}: LoadMorePro
     );
 }
 
-/** Copies `value`, saying "Copied" for a moment. */
-export function CopyButton({value, label}: { value: string; label: string }) {
+/** Copies `value` to the clipboard; `copied` is true for a moment after. */
+export function useCopy(value: string): { copied: boolean; copy: () => Promise<void> } {
     const [copied, setCopied] = useState(false);
-    const onCopy = useCallback(async () => {
+    const copy = useCallback(async () => {
         try {
             await navigator.clipboard.writeText(value);
             setCopied(true);
@@ -214,7 +214,14 @@ export function CopyButton({value, label}: { value: string; label: string }) {
         }
     }, [value]);
 
-    return <TsChip onClick={onCopy} aria-label={label}>{copied ? "Copied" : "Copy"}</TsChip>;
+    return {copied, copy};
+}
+
+/** Copies `value`, saying "Copied" for a moment. */
+export function CopyButton({value, label}: { value: string; label: string }) {
+    const {copied, copy} = useCopy(value);
+
+    return <TsChip onClick={copy} aria-label={label}>{copied ? "Copied" : "Copy"}</TsChip>;
 }
 
 /** A recessed one-line note ("Holders appear after the next hourly snapshot."). */

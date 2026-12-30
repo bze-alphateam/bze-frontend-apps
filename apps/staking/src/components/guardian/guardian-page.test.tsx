@@ -564,7 +564,11 @@ describe("GuardianPage undo proposal", () => {
         expect(within(review).getByTestId("guardian-review-warning")).toHaveTextContent("The vote starts only once the deposits reach 1000 BZE");
         await user.click(within(review).getByRole("button", {name: "Simulate and sign"}));
         expect(await within(review).findByText("Submitted: proposal #42.")).toBeInTheDocument();
-        expect(within(review).getByTestId("guardian-proposal-link").getAttribute("href")).toMatch(/\/proposals\/42$/);
+        expect(within(review).getByTestId("guardian-proposal-link")).toHaveTextContent("It waits in its deposit period until the deposits reach the minimum.");
+        const link = within(review).getByRole("link", {name: "View proposal #42 on Explorer"});
+        expect(link.getAttribute("href")).toMatch(/\/proposals\/42$/);
+        expect(link).toHaveAttribute("target", "_blank");
+        expect(link).toHaveAttribute("data-app", "explorer");
     });
 
     it("offers only what is in effect, and nothing about a halted chain", async () => {

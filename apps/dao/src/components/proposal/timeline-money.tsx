@@ -1,13 +1,10 @@
 'use client';
 
 import {chakra, Flex} from '@chakra-ui/react';
-import {getExplorerBlockURL, getExplorerTxURL, type DaoCoin, truncateAddress} from '@bze/bze-ui-kit';
-import {moneyRows} from '@/lib/proposal-money';
-import {buildTimeline, type TimelineItem} from '@/lib/proposal-timeline';
-import {countdown, dayOf, shortStampOf, stampOf} from '@/lib/proposal-view';
-import type {CloseTimes} from '@/lib/close-times';
-import {useCloseTime} from '@/hooks/useCloseTime';
-import type {ProposalPageData} from '@/lib/proposal-loader';
+import {
+    AppIconButton, getExplorerBlockURL, getExplorerTxURL, truncateAddress, moneyRows, buildTimeline, countdown, dayOf, shortStampOf, stampOf, useCloseTime,
+    type DaoCoin, type MoneyRow, type TimelineItem, type CloseTimes, type ProposalPageData,
+} from '@bze/bze-ui-kit';
 import {Card, Rows} from './ui';
 
 type Dot = 'done' | 'next' | 'later';
@@ -43,6 +40,7 @@ export const TimelinePanel = ({data, nowMs, proposerName, closeTimes}: {data: Pr
                 {items.map((item, i) => {
                     const tx = item.kind === 'submitted' ? model.outcome?.submitTxHash : item.txHash;
                     const href = item.height ? (tx ? getExplorerTxURL(tx) : getExplorerBlockURL(item.height)) : null;
+                    const block = `block ${item.height?.toLocaleString('en-US')}`;
                     const dot: Dot = !item.upcoming ? 'done' : i === firstUpcoming ? 'next' : 'later';
                     const label = item.kind === 'submitted' ? `Submitted${model.expedited ? ' (expedited)' : ''} by ${proposer}` : item.label;
                     const line = lineOf(item, model.votingEnded, nowMs);
@@ -56,7 +54,7 @@ export const TimelinePanel = ({data, nowMs, proposerName, closeTimes}: {data: Pr
                                 {(line || href) && (
                                     <chakra.span fontSize="13px" color="hg.text.faint">
                                         {line && <span data-testid="timeline-time">{line}</span>}
-                                        {href && <>{line ? ' · ' : ''}<chakra.a href={href} target="_blank" rel="noopener noreferrer" color="hg.link" data-testid="timeline-block">{`block ${item.height?.toLocaleString('en-US')}`}</chakra.a></>}
+                                        {href && <>{line ? ' · ' : ''}<span data-testid="timeline-block">{block}<AppIconButton app="explorer" href={href} aria-label={`View ${tx ? `the transaction of ${block}` : block} on Explorer`} size="2xs" /></span></>}
                                     </chakra.span>
                                 )}
                                 {item.detail && item.kind !== 'early' && <chakra.span fontSize="13px" color="hg.text.faint" data-testid="timeline-detail">{item.detail}</chakra.span>}
@@ -71,13 +69,18 @@ export const TimelinePanel = ({data, nowMs, proposerName, closeTimes}: {data: Pr
     );
 };
 
+/** A row's value, with its smaller line (where the cost goes) beneath it when there is one. */
+const moneyValue = ({value, detail, testId}: MoneyRow) => detail
+    ? <>{value}<chakra.span display="block" fontSize="13px" color="fg.muted" data-testid={`${testId}-destination`}>{detail}</chakra.span></>
+    : value;
+
 /** E2 Deposit and cost: the deposit, what happens to it (or what did), and the cost. */
 export const MoneyPanel = ({data, formatCoin}: {data: ProposalPageData; formatCoin: (coin: DaoCoin) => string}) => {
     const money = moneyRows(data.model, formatCoin, data.dao.ok ? data.dao.value?.address ?? null : null);
     return (
         <Card id="money" title="Deposit and cost" testId="money-panel">
             {money.note && <chakra.p m="0" fontSize="14px" lineHeight="1.55" color="hg.text.secondary" data-testid={money.note.testId}>{money.note.text}</chakra.p>}
-            {money.rows.length > 0 && <Rows rows={money.rows.map((r) => ({label: r.label, value: r.value, testId: r.testId}))} labelWidth="140px" />}
+            {money.rows.length > 0 && <Rows rows={money.rows.map((r) => ({label: r.label, value: moneyValue(r), testId: r.testId}))} labelWidth="140px" />}
         </Card>
     );
 };

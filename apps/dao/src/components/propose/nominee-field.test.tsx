@@ -3,7 +3,7 @@ import {describe, expect, it, vi} from "vitest";
 import {act, fireEvent, render, screen, waitFor} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {OTHER, THIRD} from "@/test/composer-fixtures";
-import type {DaoSearchAnswer, DaoSearchClient, FoundDao} from "@/lib/dao-search";
+import type {DaoSearchAnswer, DaoSearchClient, DaoSearchMatch as FoundDao} from "@bze/bze-ui-kit";
 import {DaoSearchProvider, NomineeField} from "./nominee-field";
 
 const HIVE: FoundDao = {id: "3", name: "Hive Council", address: OTHER, governed: "Governed by a member list"};

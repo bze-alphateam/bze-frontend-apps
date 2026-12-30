@@ -1,10 +1,8 @@
 'use client';
 
-import {useCallback, useMemo, useState} from 'react';
+import {useState} from 'react';
 import {Button, chakra, CloseButton, Dialog, Flex, Portal} from '@chakra-ui/react';
-import {CreateDaoFlow, hgVariant, type CreateDaoDraft, type CreateDaoServices, type DaoCoin} from '@bze/bze-ui-kit';
-import {draftFromField, subDaoFields, type CreateSubDaoFields} from '@/lib/actions/create-sub-dao';
-import type {ActionContext, ActionFields} from '@/lib/actions/types';
+import {CreateDaoFlow, hgVariant, useSubDaoWizard, type DaoCoin, type CreateSubDaoFields, type ActionContext, type ActionFields} from '@bze/bze-ui-kit';
 
 interface Props {
     ctx: ActionContext;
@@ -24,17 +22,7 @@ interface Props {
  * first, so a half-filled SubDAO is never lost by a stray click.
  */
 export const SubDaoDialog = ({ctx, fields, otherSpend, addLabel, onAdd, onClose}: Props) => {
-    const saved = useMemo(() => draftFromField(fields.draft), [fields.draft]);
-    // the params the composer already read: the wizard does not read them again
-    const services = useMemo<Partial<CreateDaoServices>>(() => ({getParams: async () => ctx.params}), [ctx.params]);
-    // the first draft the wizard reports is the baseline: anything else is a change worth asking about
-    const [drafts, setDrafts] = useState<{first: string; last: string} | null>(null);
-    const onDraftChange = useCallback((draft: CreateDaoDraft | undefined) => {
-        if (!draft) return;
-        const text = JSON.stringify(draft);
-        setDrafts((d) => (d ? {...d, last: text} : {first: text, last: text}));
-    }, []);
-    const changed = drafts !== null && drafts.first !== drafts.last;
+    const {flow, changed} = useSubDaoWizard({ctx, fields, otherSpend, addLabel, onAdd});
     const [confirming, setConfirming] = useState(false);
     const requestClose = () => (changed ? setConfirming(true) : onClose());
 
@@ -61,20 +49,7 @@ export const SubDaoDialog = ({ctx, fields, otherSpend, addLabel, onAdd, onClose}
                             </chakra.span>
                         </Dialog.Header>
                         <Dialog.Body px={{base: '16px', md: '24px'}} pt="14px" pb="24px">
-                            <CreateDaoFlow
-                                subDao={{
-                                    parent: {name: ctx.dao.name, address: ctx.dao.address},
-                                    treasury: ctx.treasury,
-                                    otherSpend,
-                                    runsNow: ctx.runsNow,
-                                    startAt: saved ? 'review' : undefined,
-                                    addLabel,
-                                    onAdd: (added) => onAdd(subDaoFields(added)),
-                                }}
-                                draft={saved}
-                                onDraftChange={onDraftChange}
-                                services={services}
-                            />
+                            <CreateDaoFlow {...flow} />
                         </Dialog.Body>
                         <Dialog.CloseTrigger asChild top={{base: '8px', md: '18px'}} insetEnd={{base: '8px', md: '18px'}}>
                             <CloseButton boxSize="44px" aria-label="Close" data-testid="sub-dao-dialog-close" />

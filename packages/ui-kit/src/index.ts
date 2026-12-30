@@ -235,8 +235,25 @@ export type { DenomBranding, BrandingColors, DenomBrandingRecord, BrandingPalett
 export { BRANDING_FONTS, BRANDING_PALETTES, BRANDING_COLOR_KEYS, DEFAULT_DENOM_BRANDING } from './constants/branding';
 export type { BrandingFont } from './constants/branding';
 export { BRANDING_TEMPLATES, BRANDING_TEMPLATE_MOODS, brandingFromTemplate } from './constants/branding_templates';
-export { isValidBrandingFont, isValidBrandingColor, brandingFont, brandingFontsStylesheetUrl, validateDenomBranding, contrastRatio, contrastText } from './utils/branding';
+export { isValidBrandingFont, isValidBrandingColor, brandingFont, brandingFontsStylesheetUrl, validateDenomBranding, readDenomBranding, contrastRatio, contrastText } from './utils/branding';
 export type { BrandingField } from './utils/branding';
+export {
+    MIN_TOKEN_NAME_LENGTH, MAX_TOKEN_NAME_LENGTH, MAX_TOKEN_DESCRIPTION_LENGTH, NATIVE_TOKEN_TICKER, NATIVE_TOKEN_NAME,
+    validateTokenName, validateTokenDescription, validateTokenAmount, checkTokenIdentity
+} from './utils/token/identity';
+export type { KnownToken, TokenIdentityCheck } from './utils/token/identity';
+export { mintAmountError, newTotalSupply, supplyCoins } from './utils/token/supply';
+export { buildUpdatedMetadata, tokenMetadataChanges } from './utils/token/metadata';
+export type { TokenMetadataForm, TokenMetadataChange } from './utils/token/metadata';
+export {
+    MAX_TRANSFER_FEE_PCT, MAX_GAS_SURCHARGE_PCT, DEFAULT_FEE_SETTINGS, transferFeeError, gasSurchargeError, communityPoolError,
+    pctToChain, ratioToPct, feeSettingsFromConfig, feeSettingsError, feeSettingChanges, denomConfigValue
+} from './utils/token/fees';
+export type { FeeSettings, FeeSettingChange } from './utils/token/fees';
+export {
+    STARTING_BRANDING_TEMPLATE, BRANDING_PALETTE_LABELS, BRANDING_COLOR_LABELS, brandingColorName, withBrandingColor, colorPickerValue, sameBranding,
+    changedFromTemplate, templateOfKit
+} from './utils/token/brand-kit';
 export { getIBCTraces, getHashIBCTrace, counterpartyChainForChannel } from './query/ibc';
 export { getClosedChannels, getBlockedDenoms, getAutomationPaused, invalidateAutomationPaused, invalidateGuardianReads } from './query/guardian';
 export { getDisabledMessages, invalidateDisabledMessages, pausedAmong } from './query/circuit';
@@ -319,25 +336,30 @@ export {
 export {textCount} from './utils/text-count';
 export type {TextCount} from './utils/text-count';
 export {
-    CREATE_DAO_STEPS, DAO_RULE_PRESETS, presetRules, rulesToConfig, rulesFromConfig, freeProposalsWarning,
+    CREATE_DAO_STEPS, DAO_RULE_PRESETS, presetRules, rulesToConfig, rulesFromConfig, freeProposalsWarning, freeProposalsLine,
     initialDraft, restoreDraft, withPresetDeposit, describeProposalMoney, validateCreateDaoStep, firstInvalidStep, liveElectorateError, buildCreateDaoFromDraft,
     memberRows, parseMemberTokens, validMembers, validateDaoAdminAddress, daoCreationFeeText, daoFeeDestinationText, daoFeeDestinationTail, rulesSentence,
     CREATE_SUBDAO_STEPS, initialSubDaoDraft, subDaoHasNoVoters, withoutVotersDeposit, validateSubDaoStep, subDaoArgsFromDraft, rulesPresetName,
-    alignHiddenRules, daoRulesPresets, rulesPresetLabel, DAO_RULE_NAMES, daoSupplyOf, isRulesEdited
+    alignHiddenRules, daoRulesPresets, rulesPresetLabel, DAO_RULE_NAMES, daoSupplyOf, isRulesEdited, withExpedite, withFilledRules, rulesFieldErrors, rulesFieldErrorCount,
+    visibleRulesFields
 } from './utils/dao/create';
 export type {
     CreateDaoStep, CreateDaoDraft, CreateDaoPreset, CreateDaoLocked, CreateDaoContext, DaoRulesDraft, DaoRulePresetId, DaoAdminChoice, MemberRow, CreateDaoArgs,
-    DaoRulesPreset, DaoSupplyOf, DaoPresetMatchContext, DaoDurationUnit
+    DaoRulesPreset, DaoSupplyOf, DaoPresetMatchContext, DaoDurationUnit, DaoRulesField
 } from './utils/dao/create';
 export {
     daoSourceKey, daoSourceRows, toggleDaoSource, validateDaoSources, summarizeDaoElectorate, electorateStakingDenom
 } from './utils/dao/create-sources';
 export type {DaoStakeSource, DaoSourceRow, DaoElectorateSummary} from './utils/dao/create-sources';
+export {pickTokenElectorate, COMPOUNDED_LABEL} from './utils/dao/token-electorate';
+export type {TokenElectorate, TokenDaoParams, StakingRewardLike, ElectorateSource, IneligibleSource} from './utils/dao/token-electorate';
 export {daoCreatedFromEvents, readDaoCreated} from './utils/dao/created';
 export type {DaoCreated, FetchTxEvents} from './utils/dao/created';
 export {getDaoStakeSources, getTxEvents, getTxLanding} from './query/dao_sources';
 export type {TxLanding} from './query/dao_sources';
 export {useCreateDao} from './hooks/useCreateDao';
+export {useDaoCreationFee} from './hooks/useDaoCreationFee';
+export type {DaoCreationFee} from './hooks/useDaoCreationFee';
 export type {CreateDaoTx, CreateDaoStatus, UseCreateDaoDeps} from './hooks/useCreateDao';
 export {WizardStep, WizardBackButton, WizardChoiceCard, DaoVotersChoice} from './components/wizard-steps';
 export type {WizardStepProps, WizardStepState, WizardStepAction, DaoVoterKind} from './components/wizard-steps';
@@ -368,6 +390,8 @@ export {
 // === Context ===
 export { AssetsContext } from './contexts/assets_context';
 export type { AssetsContextType } from './contexts/assets_context';
+export { AddressWatchProvider, createAddressWatchRegistry, useAddressWatchRegistry, useWatchAddress } from './contexts/address-watch';
+export type { AddressWatchRegistry } from './contexts/address-watch';
 export { SettingsContext } from './contexts/settings_context';
 export type { SettingsContextType } from './contexts/settings_context';
 
@@ -400,6 +424,10 @@ export { useDaoAdmin, useDaoAdmins } from './hooks/useDaoAdmin';
 export type { UseDaoAdminResult, UseDaoAdminsResult } from './hooks/useDaoAdmin';
 export { lookupDaoAdmin, daoOfAdminLookup, daoPageHref, defaultDaoAdminLookupServices, DAO_ADMIN_CACHE_TTL_SECONDS } from './utils/dao/admin-lookup';
 export type { DaoAdminLookup, DaoAdminLookupServices } from './utils/dao/admin-lookup';
+export { resolveTokenDao, resolveTokenVoters, defaultTokenDaoServices } from './utils/dao/token-dao';
+export type { TokenDao, TokenDaoServices } from './utils/dao/token-dao';
+export { loadDirectSubDaos, defaultDirectSubDaosServices } from './utils/dao/direct-sub-daos';
+export type { DirectSubDaosServices } from './utils/dao/direct-sub-daos';
 export { createDaoSourceUsageReader } from './query/dao_source_usage';
 export type { DaoSourceUsage, DaoSourceUsageReader } from './query/dao_source_usage';
 export { DaoSourceNotice, buildDaoSourceNotice } from './components/dao-source-notice';
@@ -516,6 +544,9 @@ export { dateTimeText, dateText, timeText } from './utils/datetime';
 export type { DateTimeTextOptions } from './utils/datetime';
 export { durationText, parseDurationSeconds, protoDurationText, shortDurationText } from './utils/duration';
 export { plural } from './utils/plural';
+
+// === DAO: the headless logic of the pages that show and operate a DAO ===
+export * from './dao';
 
 // === Hive Glow theme ===
 export * from './theme';

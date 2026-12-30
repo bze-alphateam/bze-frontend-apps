@@ -1,8 +1,8 @@
 "use client"
 
 import React from 'react'
-import { Box, chakra, Text, VStack } from '@chakra-ui/react'
-import { getDaoApp, useAssets, validateBZEBech32Address } from '@bze/bze-ui-kit'
+import { Box, Text, VStack } from '@chakra-ui/react'
+import { AppLink, getDaoApp, useAssets, validateBZEBech32Address } from '@bze/bze-ui-kit'
 import type { Dao } from '@bze/bze-ui-kit'
 import { daoControllerLine, daoLabel, daoPageHref, daoTypeLine } from '@/lib/dao-admin'
 import { useDaoAdmin, useDaoController } from '@/hooks/useDaoAdmin'
@@ -13,13 +13,9 @@ function useTickerOf() {
     return (denom: string) => assets?.find(a => a.denom === denom)?.ticker
 }
 
-/** "Open the DAO": the DAO's page in the DAO app. */
-export function OpenDaoLink({ dao }: { dao: Pick<Dao, 'id'> }) {
-    return (
-        <chakra.a href={daoPageHref(getDaoApp().href, dao.id)} target="_blank" rel="noopener noreferrer" color="hg.link" fontWeight="600" fontSize="14px" data-testid="open-dao-link">
-            Open the DAO
-        </chakra.a>
-    )
+/** The DAO's page in the DAO app. */
+export function OpenDaoLink({ dao }: { dao: Pick<Dao, 'id' | 'name'> }) {
+    return <AppLink app="dao" href={daoPageHref(getDaoApp().href, dao.id)} aria-label={`Open DAO ${dao.name}`} flush>DAO</AppLink>
 }
 
 /**

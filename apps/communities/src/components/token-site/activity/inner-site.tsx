@@ -1,13 +1,14 @@
 'use client';
 
 import React from "react";
-import {Box, chakra, Flex, Skeleton} from "@chakra-ui/react";
+import {Box, chakra, Flex, type FlexProps, Skeleton} from "@chakra-ui/react";
 import {LuArrowLeft} from "react-icons/lu";
 import {type Asset, DEFAULT_DENOM_BRANDING, isFactoryDenom, isIbcDenom, useAsset, useLiquidityPools} from "@bze/bze-ui-kit";
 
 import {tokenPagePath} from "@/hooks/useNavigation";
 import {useEarnOpportunities} from "@/hooks/token-site/useEarnOpportunities";
 import {useTokenBrandKit} from "@/hooks/token-site/useTokenBrandKit";
+import {useTokenDao} from "@/hooks/token-site/useTokenDao";
 import {TokenFeeModeProvider} from "@/hooks/token-site/useTokenFeeMode";
 import {TokenWalletProvider} from "@/hooks/token-site/useTokenWallet";
 import {ACTIVITY_SECTION_ID} from "@/lib/token-activity";
@@ -16,6 +17,7 @@ import {isTradable} from "@/lib/token-site/swap";
 
 import {TokenSiteTheme, TsLink, ts, tsContainer, tsEyebrow} from "../kit";
 import {SiteFooter} from "../site-footer";
+import {SiteFrame} from "../site-frame";
 import {SiteHeader} from "../site-header";
 import {TokenNotFound} from "../token-not-found";
 import {WalletDrawer} from "../wallet";
@@ -31,7 +33,7 @@ function Loading() {
     );
 }
 
-interface InnerHeroProps {
+interface InnerHeroProps extends Omit<FlexProps, "title"> {
     /** The back link above the eyebrow. */
     back: { href: string; label: string };
     eyebrow: React.ReactNode;
@@ -42,9 +44,9 @@ interface InnerHeroProps {
 }
 
 /** The inner pages' hero: a back link, the eyebrow in the primary, the page's title and lead. */
-export function InnerHero({back, eyebrow, title, titleId, children}: InnerHeroProps) {
+export function InnerHero({back, eyebrow, title, titleId, children, ...props}: InnerHeroProps) {
     return (
-        <Flex as="section" aria-labelledby={titleId} direction="column" gap="12px" pt={{base: "24px", md: "40px"}} pb={{base: "24px", md: "36px"}}>
+        <Flex as="section" aria-labelledby={titleId} direction="column" gap="12px" pt={{base: "24px", md: "40px"}} pb={{base: "24px", md: "36px"}} {...props}>
             <TsLink
                 href={back.href}
                 alignSelf="flex-start"
@@ -69,16 +71,17 @@ export function InnerHero({back, eyebrow, title, titleId, children}: InnerHeroPr
 }
 
 /**
- * The frame of the token site's inner pages (Activity, holder, transaction): the token's brand
+ * The frame of the token site's inner pages (Activity, holder, transaction, DAO): the token's brand
  * kit, its standalone header and footer and its wallet, with the glow at half the token page's
- * strength. `children` renders once the token is known.
+ * strength. `children` renders once the token is known; `current` is the header link of the page.
  */
-export function InnerSite({denom, children}: { denom: string; children: (asset: Asset) => React.ReactNode }) {
+export function InnerSite({denom, current = ACTIVITY_SECTION_ID, children}: { denom: string; current?: string; children: (asset: Asset) => React.ReactNode }) {
     const {asset, isLoading} = useAsset(denom);
     const resolved = asset && hasActivityPage(asset.denom) ? asset : undefined;
     const kit = useTokenBrandKit(resolved?.denom);
     const {pools} = useLiquidityPools();
     const {opportunities} = useEarnOpportunities(resolved?.denom);
+    const {tokenDao} = useTokenDao(resolved?.denom);
 
     // A known token renders at once, even while balances reload; "not found" waits for the assets.
     if ((!resolved && isLoading) || (resolved && !kit)) {
@@ -89,9 +92,10 @@ export function InnerSite({denom, children}: { denom: string; children: (asset: 
         return <TokenNotFound/>;
     }
 
-    // The token page's links, leading back to it; "Activity" is where every inner page belongs.
+    // The token page's links, leading back to it.
     const sections = siteSections({
         denom: resolved.denom,
+        hasDao: tokenDao?.status === "qualifies",
         hasEarn: opportunities.length > 0,
         hasTrade: isTradable(resolved.denom, pools),
         page: "inner",
@@ -101,7 +105,7 @@ export function InnerSite({denom, children}: { denom: string; children: (asset: 
         <TokenSiteTheme kit={kit}>
             <TokenFeeModeProvider denom={resolved.denom}>
                 <TokenWalletProvider>
-                    <Box position="relative">
+                    <SiteFrame footer={<SiteFooter asset={resolved}/>}>
                         <Box
                             aria-hidden="true"
                             data-testid="token-site-glow"
@@ -113,12 +117,11 @@ export function InnerSite({denom, children}: { denom: string; children: (asset: 
                             opacity={0.5}
                             pointerEvents="none"
                         />
-                        <SiteHeader asset={resolved} sections={sections} current={ACTIVITY_SECTION_ID} homeHref={tokenPagePath(resolved.denom)}/>
+                        <SiteHeader asset={resolved} sections={sections} current={current} homeHref={tokenPagePath(resolved.denom)}/>
                         <chakra.main position="relative" {...tsContainer}>
                             {children(resolved)}
                         </chakra.main>
-                        <SiteFooter asset={resolved}/>
-                    </Box>
+                    </SiteFrame>
                     <WalletDrawer asset={resolved}/>
                 </TokenWalletProvider>
             </TokenFeeModeProvider>

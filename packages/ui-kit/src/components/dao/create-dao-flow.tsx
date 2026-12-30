@@ -14,9 +14,8 @@ import {useCoinOptions} from '../../hooks/useCoinOptions';
 import {useBalance, useBalances} from '../../hooks/useBalances';
 import {useBZETx} from '../../hooks/useTx';
 import {useCreateDao} from '../../hooks/useCreateDao';
-import {useFeeEstimate} from '../../hooks/useFeeEstimate';
-import {useGasFeeEstimate} from '../../hooks/useGasFeeEstimate';
-import {useTxFeeDenom} from '../../hooks/useTxFeeDenom';
+import {useDaoCreationFee} from '../../hooks/useDaoCreationFee';
+import {AppLink} from '../app-identity/app-button';
 import {FeeEstimateRow} from '../fee-estimate';
 import {canAffordTx} from '../../utils/gas_fee';
 import {prettyAmount, uAmountToBigNumberAmount} from '../../utils/amount';
@@ -38,10 +37,8 @@ import {
     CreateDaoLocked,
     CreateDaoPreset,
     CreateDaoStep,
-    daoCreationFeeText,
     daoSupplyOf,
     daoFeeDestinationTail,
-    daoFeeDestinationText,
     describeProposalMoney,
     freeProposalsWarning,
     withPresetDeposit,
@@ -77,7 +74,7 @@ import {InfoTip} from '../info-tip';
 import {DaoVotersChoice, WizardBackButton, WizardChoiceCard, WizardStep} from '../wizard-steps';
 import {Field, TextArea, TextInput} from './dao-form-parts';
 import {MemberCsvImport} from './member-csv-import';
-import {DaoRulesForm} from './dao-rules-form';
+import {DaoRulesForm, type DaoRulesFormProps} from './dao-rules-form';
 import {DaoNameField, type DaoNameSearch} from './dao-name-field';
 import {DaoSourcePicker} from './dao-source-picker';
 
@@ -146,6 +143,8 @@ interface FlowBaseProps {
     daoSearch?: DaoNameSearch;
     /** On a phone, finished steps fold into one "n steps done" row. */
     foldDone?: boolean;
+    /** How the coin lists of the Rules step open (`CoinPicker`): a host that is a dialog itself asks for `popover`. */
+    coinPresentation?: DaoRulesFormProps['coinPresentation'];
     /** What the "Your DAO" side panel shows, reported after every change (`undefined` when the flow goes away). */
     onPanel?: (panel: CreateDaoPanel | undefined) => void;
 }
@@ -259,16 +258,8 @@ const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) =
     const {denomTicker, denomDecimals} = useAssets();
     const {tx} = useBZETx();
     const {submit, check, status, error: submitError, txHash} = useCreateDao({tx, fetchTxEvents: services.fetchTxEvents, getTxLanding: services.getTxLanding});
-    const fee = params.dao_creation_fee;
-    const hasFee = /[1-9]/.test(fee.amount);
-    const gas = useGasFeeEstimate('create-dao');
-    const estimate = useFeeEstimate(hasFee ? {denom: fee.denom, amount: fee.amount} : undefined, {gasFee: gas.estimate});
-    const {denom: txFeeDenom} = useTxFeeDenom();
-    // what the chain will really take (fee token or BZE) and the balance it is taken from
-    const payDenom = estimate.resolvedFee?.denom ?? fee.denom;
+    const {fee, hasFee, gas, estimate, payDenom, text: feeText, cannotPay} = useDaoCreationFee(params);
     const {balance} = useBalance(payDenom);
-    const feeText = daoCreationFeeText({fee, destination: params.dao_creation_fee_destination, txFeeDenom, decimalsOf: denomDecimals, tickerOf: denomTicker});
-    const cannotPay = hasFee && !estimate.isLoading && estimate.method === 'insufficient';
     const {getBalanceByDenom} = useBalances();
     // how much is missing once the gas and the fee are summed, preferring the denom the fee is taken in
     const shortfalls = cannotPay
@@ -329,13 +320,13 @@ const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) =
                     {status === 'unread' && (
                         <Notice status="success" title="The DAO was created">
                             The transaction went through, but its number could not be read.{' '}
-                            {txHash && <a href={getExplorerTxURL(txHash)} target="_blank" rel="noreferrer">View the transaction</a>} Find the DAO in the list of all DAOs.
+                            {txHash && <AppLink app="explorer" href={getExplorerTxURL(txHash)} aria-label="View the transaction on Explorer">Explorer</AppLink>} Find the DAO in the list of all DAOs.
                         </Notice>
                     )}
                     {status === 'pending' && (
                         <Notice status="warning" title="Waiting for the chain">
                             The transaction was sent but is not confirmed yet. It may still land, so it cannot be sent again.{' '}
-                            {txHash && <><a href={getExplorerTxURL(txHash)} target="_blank" rel="noreferrer">View the transaction</a>{' '}</>}
+                            {txHash && <><AppLink app="explorer" href={getExplorerTxURL(txHash)} aria-label="View the transaction on Explorer">Explorer</AppLink>{' '}</>}
                             <Button size="xs" variant="outline" onClick={async () => end(await check())} data-testid="check-tx">Check again</Button>
                             {submitError && <><br/>{submitError}</>}
                         </Notice>
@@ -389,7 +380,7 @@ const SubDaoWizard = (props: FlowBaseProps & {subDao: SubDaoMode; services: Crea
                 <Flex direction="column" gap="6px" p="16px" borderRadius="hg.md" bg="hg.inset" data-testid="review-fee">
                     <chakra.span fontSize="14px" data-testid="fee-amount">
                         {hasFee
-                            ? <>{`Paid from ${parent.name}'s treasury${subDao.runsNow ? ' now' : ''}: `}<strong>{feeAmount}</strong>{`, ${destination}`}</>
+                            ? <>{`Paid from the treasury of ${parent.name}${subDao.runsNow ? ' now' : ''}: `}<strong>{feeAmount}</strong>{`, ${destination}`}</>
                             : 'No creation fee'}
                     </chakra.span>
                     {hasFee && (
@@ -424,7 +415,7 @@ const SubDaoWizard = (props: FlowBaseProps & {subDao: SubDaoMode; services: Crea
     return <Wizard {...props} creator={parent.address} done={false} finish={finish}/>;
 };
 
-const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, params, creator, subDao, done, finish, stepsBefore = 0, stepNames, daoSearch, foldDone, onPanel}: WizardProps) => {
+const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, params, creator, subDao, done, finish, stepsBefore = 0, stepNames, daoSearch, foldDone, coinPresentation, onPanel}: WizardProps) => {
     const {denomTicker, denomDecimals, getAsset} = useAssets();
     // a token's supply: the Token community preset's deposit follows it
     const supplyOf = daoSupplyOf(getAsset);
@@ -623,7 +614,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
             {subDao && (
                 <Flex align="center" gap="10px" p="10px 14px" borderRadius="hg.md" bg="hg.inset" borderWidth="1px" borderColor="hg.hairline" fontSize="14px" data-testid="subdao-run-by">
                     <chakra.span>Run by <strong>{parentName}</strong></chakra.span>
-                    <InfoTip label="About Run by" align="start" testId="subdao-run-by-tip">{`${parentName}'s proposals act for it, without its own vote. Hand it to its voters later from Manage.`}</InfoTip>
+                    <InfoTip label="About Run by" align="start" testId="subdao-run-by-tip">{`Proposals of ${parentName} act for it, without its own vote. Hand it to its voters later from Manage.`}</InfoTip>
                 </Flex>
             )}
             {foldedCount >= 2 && !expanded && (
@@ -670,7 +661,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                             {stake && subDao && (
                                 <Flex direction="column" gap="10px" role="radiogroup" aria-label="Voters">
                                     <WizardChoiceCard testId="voters-later" selected={noVoters} onSelect={() => patch({votersLater: true})} title={`None yet, ${parentName} runs it`} badge="Default" text="Add voters later by proposal."/>
-                                    <WizardChoiceCard testId="voters-now" selected={!noVoters} onSelect={() => { patch({votersLater: false}); loadSources(); }} title="Pick staking rewards now" text="Same picker as in the Factory."/>
+                                    <WizardChoiceCard testId="voters-now" selected={!noVoters} onSelect={() => { patch({votersLater: false}); loadSources(); }} title="Pick staking rewards now" text="Choose the rewards whose stakers vote."/>
                                 </Flex>
                             )}
                             {stake ? (
@@ -783,6 +774,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                                 decimalsOf={denomDecimals}
                                 nativeDenom={nativeDenom}
                                 error={errorOf('rules')}
+                                coinPresentation={coinPresentation}
                             />
                             <Nav
                                 onBack={back}

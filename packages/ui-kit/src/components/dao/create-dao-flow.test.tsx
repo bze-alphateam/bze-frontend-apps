@@ -277,6 +277,10 @@ describe('creating', () => {
 
         fireEvent.click(screen.getByRole('button', {name: /Create DAO/}))
         await screen.findByText('The DAO was created')
+        const link = screen.getByRole('link', {name: 'View the transaction on Explorer'})
+        expect(link.getAttribute('href')).toMatch(/\/txs\/ABC$/)
+        expect(link.getAttribute('target')).toBe('_blank')
+        expect(link.getAttribute('data-app')).toBe('explorer')
         expect(onDraftChange).toHaveBeenLastCalledWith(undefined)
         expect(onCreated).not.toHaveBeenCalled()
     })
@@ -289,6 +293,10 @@ describe('creating', () => {
 
         fireEvent.click(screen.getByRole('button', {name: /Create DAO/}))
         await screen.findByText('Waiting for the chain')
+        const link = screen.getByRole('link', {name: 'View the transaction on Explorer'})
+        expect(link.getAttribute('href')).toMatch(/\/txs\/HASH1$/)
+        expect(link.getAttribute('target')).toBe('_blank')
+        expect(link.getAttribute('data-app')).toBe('explorer')
         expect((screen.getByRole('button', {name: /Create DAO/}) as HTMLButtonElement).disabled).toBe(true)
         fireEvent.click(screen.getByRole('button', {name: /Create DAO/}))
         expect(tx).toHaveBeenCalledTimes(1)
@@ -335,6 +343,18 @@ describe('the SubDAO mode', () => {
         await screen.findByTestId('review')
     }
 
+    it('opens the coin list of the rules inside its host when asked, on a phone too', async () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({matches: query.includes('max-width'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}}))
+        renderSub(subDao(), {coinPresentation: 'popover'})
+        await screen.findByTestId('create-dao-flow')
+        fireEvent.click(screen.getByTestId('type-stake'))
+        next(); fillName(); next()
+        next()
+        fireEvent.click(await screen.findByTestId('rules-cost-coin'))
+        expect(screen.getByTestId('create-dao-flow').contains(screen.getByTestId('rules-cost-coin-popover'))).toBe(true)
+        expect(screen.queryByTestId('rules-cost-coin-sheet')).toBeNull()
+    })
+
     it('needs no wallet: the parent DAO is the creator, with a fixed "Run by" line and five steps, no Admin step', async () => {
         chain.address = ''
         renderSub(subDao())
@@ -342,7 +362,7 @@ describe('the SubDAO mode', () => {
         expect(screen.queryByText('Connect your wallet')).toBeNull()
         expect(screen.getByTestId('subdao-run-by').textContent).toContain('Run by Hive Council')
         fireEvent.click(within(screen.getByTestId('subdao-run-by')).getByRole('button', {name: 'About Run by'}))
-        expect(screen.getByTestId('subdao-run-by').textContent).toContain("Hive Council's proposals act for it, without its own vote.")
+        expect(screen.getByTestId('subdao-run-by').textContent).toContain("Proposals of Hive Council act for it, without its own vote.")
         expect(document.querySelector('[data-state="active"]')!.textContent).toContain('Step 1 of 5 · Type')
         expect(screen.queryByTestId('step-admin')).toBeNull()
     })
@@ -366,7 +386,7 @@ describe('the SubDAO mode', () => {
         expect(screen.getByTestId('review-run by').textContent).toBe('Hive Council')
         expect(screen.getByTestId('review-rules').textContent).toContain('Token community')
         expect(screen.getByTestId('review-proposal deposit').textContent).toContain('None')
-        expect(screen.getByTestId('fee-amount').textContent).toBe("Paid from Hive Council's treasury: 50,000 BZE, burned")
+        expect(screen.getByTestId('fee-amount').textContent).toBe("Paid from the treasury of Hive Council: 50,000 BZE, burned")
         expect(screen.getByTestId('fee-balance').textContent).toBe('Treasury holds enough BZE')
         expect(txMock.current).not.toHaveBeenCalled()
 
@@ -407,6 +427,7 @@ describe('the SubDAO mode', () => {
         await screen.findByTestId('create-dao-flow')
         fireEvent.click(screen.getByTestId('type-stake'))
         next(); fillName(); next()
+        expect(screen.getByTestId('voters-now').textContent).toContain('Choose the rewards whose stakers vote.')
         fireEvent.click(screen.getByTestId('voters-now'))
         await screen.findByTestId('source-picker')
         expect(screen.getByTestId('step-error').textContent).toBe('Pick at least one staking reward, or choose "None yet".')
@@ -453,7 +474,7 @@ describe('the SubDAO mode', () => {
         const mode = subDao({treasury: [{denom: 'ubze', amount: '30000000000'}], runsNow: true, addLabel: 'Add to the list'})
         renderSub(mode)
         await stakersToReview()
-        expect(screen.getByTestId('fee-amount').textContent).toBe("Paid from Hive Council's treasury now: 50,000 BZE, burned")
+        expect(screen.getByTestId('fee-amount').textContent).toBe("Paid from the treasury of Hive Council now: 50,000 BZE, burned")
         expect(screen.getByTestId('treasury-short').textContent).toBe('The treasury holds 30,000 BZE; the fee is 50,000 BZE. Add funds first: this runs now, all or nothing.')
         expect((screen.getByRole('button', {name: /Add to the list/}) as HTMLButtonElement).disabled).toBe(true)
     })

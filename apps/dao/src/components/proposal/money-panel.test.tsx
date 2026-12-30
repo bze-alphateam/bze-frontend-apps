@@ -1,9 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {render, screen} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import type {Dao, DaoParams} from "@bze/bze-ui-kit";
-import {modelFromChain} from "@/lib/proposal-model";
-import type {ProposalPageData} from "@/lib/proposal-loader";
+import {modelFromChain, type Dao, type DaoParams, type ProposalPageData} from "@bze/bze-ui-kit";
 import {CONFIG, PROPOSAL, RESPONSE} from "@/test/proposal-fixtures";
 import {MoneyPanel} from "./timeline-money";
 
@@ -23,12 +21,12 @@ const renderPanel = (dao: Dao | null) =>
 describe("MoneyPanel", () => {
     it("a deposit kept by the DAO's own address goes to the DAO's treasury", () => {
         renderPanel({address: DAO_ADDRESS} as Dao);
-        expect(screen.getByTestId("deposit-released")).toHaveTextContent("Kept, sent to the DAO's treasury");
+        expect(screen.getByTestId("deposit-released")).toHaveTextContent("Kept, to the DAO's treasury");
         expect(screen.getByTestId("money-panel")).not.toHaveTextContent("bze1da");
     });
 
     it("without the DAO's address the destination stays a short address", () => {
         renderPanel(null);
-        expect(screen.getByTestId("deposit-released")).toHaveTextContent("Kept, sent to bze1da…xxxxx");
+        expect(screen.getByTestId("deposit-released")).toHaveTextContent("Kept, to bze1da…xxxxx");
     });
 });

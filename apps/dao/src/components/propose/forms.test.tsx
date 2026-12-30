@@ -3,10 +3,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {ctxWith, DAO_ADDRESS, FIFTH, FOURTH, OTHER, STAKE_DAO, THIRD, WALLET} from "@/test/composer-fixtures";
-import {membersEntry} from "@/lib/actions/members";
-import {rulesEntry} from "@/lib/actions/rules";
-import type {ActionContext, ActionFields} from "@/lib/actions/types";
-import {MembersForm, RulesForm} from "./forms";
+import {membersEntry, rulesEntry, type ActionContext, type ActionFields} from "@bze/bze-ui-kit";
+import {ElectorateForm, MembersForm, RulesForm} from "./forms";
 
 // DAO members: WALLET and OTHER
 
@@ -44,6 +42,15 @@ const addBox = () => screen.getByRole("textbox", {name: "Addresses to add"}) as 
 const typeAdds = (value: string) => fireEvent.change(addBox(), {target: {value}});
 const addErrors = () => screen.queryAllByTestId("members-add-error").map((e) => e.textContent);
 const importFile = (text: string) => fireEvent.change(screen.getByTestId("import-csv-file"), {target: {files: [{text: async () => text}]}});
+
+it("the voters form says when there is no source, in the names the DAO page uses", () => {
+    render(
+        <ChakraProvider value={defaultSystem}>
+            <ElectorateForm fields={{srIds: "", drDenom: ""}} onChange={vi.fn()} ctx={ctxWith({dao: STAKE_DAO, sources: []})} error={undefined} renderActions={() => null} />
+        </ChakraProvider>,
+    );
+    expect(screen.getByTestId("no-sources")).toHaveTextContent("There is no Simple reward or Compounded reward to vote with.");
+});
 
 describe("the members form: a text box to add, one row per member to remove", () => {
     it("starts with an empty mono add box and no Remove row", () => {
@@ -270,11 +277,11 @@ describe("the change-the-rules form", () => {
         expect(screen.queryByTestId("rules-sentence")).toBeNull();
     });
 
-    it("its explanations open on click and name the term", () => {
+    it("its explanations open on click", () => {
         renderRules();
         const [tip] = screen.getAllByRole("button", {name: "About Turnout"});
         fireEvent.click(tip);
-        expect(screen.getByRole("status").textContent).toBe("Quorum: the share of all members that must vote.");
+        expect(screen.getByRole("status").textContent).toBe("The share of all members that must vote.");
     });
 
     it("starts on Current rules, the first preset, with nothing marked as edited", () => {

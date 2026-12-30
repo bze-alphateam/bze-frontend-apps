@@ -46,6 +46,7 @@ import {
     daoSupplyOf,
     type CreateDaoContext,
     type CreateDaoDraft,
+    withExpedite,
 } from './create'
 import {validateDaoConfig} from './validate'
 import type {DaoStakeSource} from './create-sources'
@@ -217,13 +218,13 @@ describe('rulesToConfig', () => {
     })
 
     it('reports the chain boundaries of the percentages and periods', () => {
-        expect(run({quorumPct: '0'})).toHaveProperty('error', expect.stringContaining('quorum'))
-        expect(run({thresholdPct: '100'})).toHaveProperty('error', expect.stringContaining('threshold'))
-        expect(run({quorumPct: 'abc'})).toEqual({error: 'The quorum must be a percentage.'})
-        expect(run({votingDays: '91'})).toHaveProperty('error', expect.stringContaining('voting period'))
+        expect(run({quorumPct: '0'})).toHaveProperty('error', expect.stringContaining('Turnout'))
+        expect(run({thresholdPct: '100'})).toHaveProperty('error', expect.stringContaining('Yes'))
+        expect(run({quorumPct: 'abc'})).toEqual({error: 'Turnout must be a percentage.'})
+        expect(run({votingDays: '91'})).toHaveProperty('error', expect.stringContaining('Voting time'))
         expect(run({votingDays: '0.04'})).toHaveProperty('error') // below one hour
-        expect(run({allowExpedite: true, votingDays: '1', expeditedDays: '2'})).toHaveProperty('error', expect.stringContaining('expedited'))
-        expect(run({allowExpedite: true, expediteQuorumPct: '10'})).toHaveProperty('error', expect.stringContaining('expedite quorum'))
+        expect(run({allowExpedite: true, votingDays: '1', expeditedDays: '2'})).toHaveProperty('error', expect.stringContaining('Expedited voting time'))
+        expect(run({allowExpedite: true, expediteQuorumPct: '10'})).toHaveProperty('error', expect.stringContaining('Expedited turnout'))
     })
 
     it('with expedite off, its hidden settings follow the visible ones instead of failing', () => {
@@ -584,7 +585,7 @@ describe('a SubDAO draft', () => {
 
     it('a Stakers SubDAO refuses an expedited duration shorter than the minimum expedite delay; a member list does not', () => {
         const short = {...presetRules('token-community'), expeditedDays: '12', expeditedUnit: 'hours' as const}
-        const error = 'The expedited period must be at least 1 day: a stakers DAO settles an expedited vote early at the earliest 1 day after it is submitted, so a shorter one could never settle early.'
+        const error = 'Expedited voting time must be at least 1 day: a stakers DAO settles an expedited vote early at the earliest 1 day after it is submitted, so a shorter one could never settle early.'
         expect(validateSubDaoStep('rules', sub({type: 'DAO_TYPE_STAKE', rules: short}), subCtx)).toBe(error)
         expect(subDaoArgsFromDraft(sub({type: 'DAO_TYPE_STAKE', rules: short}), subCtx)).toEqual({error})
         expect(validateSubDaoStep('rules', sub({rules: short, membersText: addr(3)}), subCtx)).toBeUndefined()
@@ -672,7 +673,7 @@ describe('the rules form model', () => {
     it('puts each problem under its field, in field words, and none under a hidden field', () => {
         const c = ctx()
         expect(rulesFieldErrors(sm, c)).toEqual({})
-        expect(rulesFieldErrors({...sm, allowExpedite: true, expeditedDays: '10'}, c)).toEqual({expeditedDays: 'At most the voting duration (7 days).'})
+        expect(rulesFieldErrors({...sm, allowExpedite: true, expeditedDays: '10'}, c)).toEqual({expeditedDays: 'At most the voting time (7 days).'})
         expect(rulesFieldErrors({...sm, allowExpedite: true, expediteQuorumPct: '30'}, c)).toEqual({expediteQuorumPct: 'At least the turnout for a normal vote (40%).'})
         expect(rulesFieldErrors({...sm, allowExpedite: true, expediteThresholdPct: '20'}, c)).toEqual({expediteThresholdPct: 'At least the yes share for a normal vote (50%).'})
         expect(rulesFieldErrors({...sm, costAmount: '0.0000001'}, c)).toEqual({cost: 'BZE has at most 6 decimals.'})
@@ -727,7 +728,7 @@ describe('durations in hours or days', () => {
         expect(rulesFieldErrors({...sm, votingDays: 'x', votingUnit: 'hours'}, c)).toEqual({votingDays: 'Enter a number of hours.'})
         expect(rulesFieldErrors({...sm, votingDays: '30', votingUnit: 'hours'}, c)).toEqual({})
         expect(rulesFieldErrors({...sm, votingDays: '30', votingUnit: 'hours', allowExpedite: true, expeditedDays: '2'}, c))
-            .toEqual({expeditedDays: 'At most the voting duration (1 day 6 hours).'})
+            .toEqual({expeditedDays: 'At most the voting time (1 day 6 hours).'})
         expect(rulesFieldErrors({...sm, votingDays: '0.5', votingUnit: 'hours'}, c)).toEqual({votingDays: 'Between 1 hour and 90 days.'})
     })
 
@@ -747,7 +748,7 @@ describe('the minimum expedite delay of a stakers DAO', () => {
     it('refuses a shorter expedited period under its field, and in the config', () => {
         const c = {...ctx(), stake: true}
         expect(rulesFieldErrors(short, c)).toEqual({expeditedDays: `At least 1 day: ${why}`})
-        expect(rulesToConfig(short, c)).toEqual({error: `The expedited period must be at least 1 day: ${why}`})
+        expect(rulesToConfig(short, c)).toEqual({error: `Expedited voting time must be at least 1 day: ${why}`})
         // exactly the delay passes
         expect(rulesFieldErrors({...short, expeditedDays: '24'}, c)).toEqual({})
         expect(rulesToConfig({...short, expeditedDays: '24'}, c)).toHaveProperty('config')
@@ -768,7 +769,7 @@ describe('the minimum expedite delay of a stakers DAO', () => {
         expect(rulesFieldErrors(hourly, c)).toEqual({expeditedDays: noFit})
         expect(rulesFieldErrors({...hourly, expeditedDays: '2', expeditedUnit: 'hours'}, c)).toEqual({expeditedDays: noFit})
         // a member list only hears the voting-duration cap
-        expect(rulesFieldErrors(hourly, ctx())).toEqual({expeditedDays: 'At most the voting duration (5 hours).'})
+        expect(rulesFieldErrors(hourly, ctx())).toEqual({expeditedDays: 'At most the voting time (5 hours).'})
     })
 
     it('changing an existing DAO: an unchanged shorter expedited period is not checked, a new one is', () => {
@@ -789,7 +790,7 @@ describe('the minimum expedite delay of a stakers DAO', () => {
     })
 
     it('the steps of a stakers DAO refuse it, those of a member list do not', () => {
-        expect(validateCreateDaoStep('rules', stakeDraft({rules: short}), ctx())).toBe(`The expedited period must be at least 1 day: ${why}`)
+        expect(validateCreateDaoStep('rules', stakeDraft({rules: short}), ctx())).toBe(`Expedited voting time must be at least 1 day: ${why}`)
         expect(validateCreateDaoStep('rules', draft({rules: short}), ctx())).toBeUndefined()
         expect(rulesFieldErrorCount(short, {...ctx(), stake: true})).toBe(1)
     })
@@ -871,5 +872,17 @@ describe('member CSV import', () => {
         expect(MEMBER_CSV_EXAMPLE.split('\n')[1]).toBe('address_1,name_1')
         expect(MEMBER_CSV_EXAMPLE).not.toMatch(/bze1/)
         expect(readMemberCsv(MEMBER_CSV_EXAMPLE).addresses).toEqual([])
+    })
+})
+
+describe('withExpedite', () => {
+    it('brings the hidden fields up to the normal vote before it shows them', () => {
+        const rules = {...presetRules('simple-majority'), quorumPct: '60', thresholdPct: '55', votingDays: '2', expeditedDays: '3', expediteQuorumPct: '40', expediteThresholdPct: '70'}
+        expect(withExpedite(rules, true)).toMatchObject({allowExpedite: true, expediteQuorumPct: '60', expediteThresholdPct: '70', expeditedDays: '2'})
+    })
+
+    it('keeps the fields when it is turned off', () => {
+        const rules = presetRules('token-community')
+        expect(withExpedite(rules, false)).toEqual({...rules, allowExpedite: false})
     })
 })

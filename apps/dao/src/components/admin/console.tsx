@@ -4,18 +4,13 @@ import {useEffect, useMemo, useState} from 'react';
 import NextLink from 'next/link';
 import {useRouter} from 'next/navigation';
 import {chakra, Flex} from '@chakra-ui/react';
-import {Notice, PageState, useSDKTx} from '@bze/bze-ui-kit';
-import type {TxLanding} from '@bze/bze-ui-kit';
+import {
+    Notice, PageState, useSDKTx, useAsync, LEDGER_NOTE, browserStorage, createdByTx, createsDao, type TxLanding, type ActionKind, type NominationChain,
+    type DaoView, type Relations, type SubDaoLookup,
+} from '@bze/bze-ui-kit';
 import {useAdminFlow} from '@/hooks/useAdminFlow';
-import {useAsync} from '@/hooks/useAsync';
-import type {ActionKind} from '@/hooks/useActionFlow';
+import {useLandedToast} from '@/hooks/useLandedToast';
 import {consoleRole} from '@/lib/admin/access';
-import {LEDGER_NOTE} from '@/lib/ledger-note';
-import type {NominationChain} from '@/lib/admin/nomination';
-import type {DaoView} from '@/lib/dao-view-loader';
-import {browserStorage} from '@/lib/browser-storage';
-import type {Relations} from '@/lib/propose/relations';
-import {createdByTx, createsDao, type SubDaoLookup} from '@/lib/sub-dao-created';
 import {FlowMessage, TxLink} from '@/components/flow-message';
 import {AcceptPanel, AdminHero, ExecutePanel, HandOverCard, HandOverPanel} from './panels';
 
@@ -57,7 +52,8 @@ export const Console = ({view, relations, wallet, flowWallet, nominationChain, r
     const router = useRouter();
     const {tx, progressTrack} = useSDKTx();
     const storage = useMemo(() => browserStorage(), []);
-    const {flow, run, foreignLock} = useAdminFlow({sign: tx, daoId: dao.id, wallet: flowWallet, storage, refresh, fingerprint, lookupTx});
+    const landedToast = useLandedToast();
+    const {flow, run, foreignLock} = useAdminFlow({sign: tx, daoId: dao.id, wallet: flowWallet, storage, refresh, fingerprint, lookupTx, onLanded: landedToast});
 
     const back = `/dao/${dao.id}`;
     const done = flow.state.phase === 'sent' && flow.state.reread === 'ok';
@@ -78,7 +74,7 @@ export const Console = ({view, relations, wallet, flowWallet, nominationChain, r
 
     return (
         <Flex direction="column" gap="24px" minW="0" data-testid="admin-console" data-role={role}>
-            <FlowMessage state={flow.state} progress={progressTrack} onRecheck={() => void flow.recheck()} sentTitle={(kind) => SENT[kind]} subject="DAO" onRelease={flow.state.phase === 'unconfirmed' && flow.state.kind === 'admin-execute' ? flow.release : undefined} />
+            <FlowMessage state={flow.state} progress={progressTrack} onRecheck={() => void flow.recheck()} sentTitle={(kind) => SENT[kind]} subject="DAO" checking={flow.checking} onRelease={flow.state.phase === 'unconfirmed' && flow.state.kind === 'admin-execute' ? () => void flow.release() : undefined} />
 
             {created.data && created.data.length > 0 && (
                 <div data-testid="sub-dao-created-note">

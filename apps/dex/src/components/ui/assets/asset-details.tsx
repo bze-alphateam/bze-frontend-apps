@@ -10,6 +10,7 @@ import {
     LuFactory,
 } from 'react-icons/lu'
 import {
+    AppLink,
     Asset,
     ASSET_TYPE_FACTORY,
     ASSET_TYPE_IBC,
@@ -384,9 +385,10 @@ export function AssetDetails({ asset, surface = 'inset' }: { asset: Asset; surfa
                         <InfoTile label="Creator" mono link surface={surface}>{assetCreatorAddress}</InfoTile>
                         <InfoTile label="Admin" mono={!daoAdmin} link surface={surface}>
                             {authority === undefined ? '…' : authority.admin === '' ? 'Nobody' : daoAdmin ? (
-                                <chakra.a href={daoPageHref(getDaoApp().href, daoAdmin.id)} target="_blank" rel="noopener noreferrer" color="hg.link" title={authority.admin} data-testid="dao-admin-link">
-                                    Run by DAO {daoAdmin.name}
-                                </chakra.a>
+                                <Flex as="span" align="center" wrap="wrap" gap="2px 6px">
+                                    <chakra.span color="fg" title={authority.admin}>Run by {daoAdmin.name}</chakra.span>
+                                    <AppLink app="dao" href={daoPageHref(getDaoApp().href, daoAdmin.id)} aria-label={`Open DAO ${daoAdmin.name}`}>DAO</AppLink>
+                                </Flex>
                             ) : authority.admin}
                         </InfoTile>
                     </Grid>

@@ -4,24 +4,14 @@ import {useEffect, useId} from 'react';
 import NextLink from 'next/link';
 import {Box, Button, chakra, Flex, Table} from '@chakra-ui/react';
 import {LuPlus} from 'react-icons/lu';
-import {HgCard, hgVariant, Notice, Shimmer, truncateAddress} from '@bze/bze-ui-kit';
+import {
+    HgCard, hgVariant, Notice, Shimmer, truncateAddress, useAsync, useNow, usePagedList, useProposerStatus, loadRowCloseTimes, rowNeedsCloseTime, rowWhen,
+    clampPage, cursorCount, rangeCount, activeRuleAfter, isActiveRow, loadProposalPage, PROPOSAL_FILTERS, PROPOSALS_PAGE, resultLine, rowStatus,
+    segmentCounts, proposeBlock, type ProposalFilter, type ProposalListPage as ProposalPage, type ProposalDeps, type DaoView, type DaoViewDeps,
+    type ProposalRow,
+} from '@bze/bze-ui-kit';
 import {Pagination, PrevNext} from '@/components/ui/pagination';
 import {useProposalsUrl} from '@/hooks/useDaoTabUrl';
-import {useAsync} from '@/hooks/useAsync';
-import {useNow} from '@/hooks/useNow';
-import {usePagedList} from '@/hooks/usePagedList';
-import {useProposerStatus} from '@/hooks/useProposerStatus';
-import {loadRowCloseTimes, rowNeedsCloseTime} from '@/lib/close-times';
-import {formatDay, formatRelative} from '@/lib/format';
-import {clampPage, cursorCount, rangeCount} from '@/lib/pagination';
-import {
-    activeRuleAfter, isActiveRow, loadProposalPage, PROPOSAL_FILTERS, PROPOSALS_PAGE, resultLine, rowStatus, segmentCounts, whenLine,
-    type ProposalFilter, type ProposalPage,
-} from '@/lib/proposal-list';
-import type {ProposalDeps} from '@/lib/proposal-loader';
-import type {DaoView, DaoViewDeps} from '@/lib/dao-view-loader';
-import {proposeBlock} from '@/lib/propose/eligibility';
-import type {ProposalRow} from '@/lib/proposal-model';
 import {Pill} from './bits';
 import {useCoinFormat} from './use-coin-format';
 
@@ -97,11 +87,6 @@ interface RowsProps {
     closed: Record<string, string> | 'loading';
 }
 
-const whenOf = (row: ProposalRow, nowMs: number, closed: Record<string, string> | 'loading') => {
-    const at = closed === 'loading' ? null : closed[row.id];
-    const close: Parameters<typeof whenLine>[4] = closed === 'loading' ? (rowNeedsCloseTime(row) ? 'loading' : null) : at ? {time: at, day: formatDay(at)} : null;
-    return whenLine(row, nowMs, formatRelative(row.votingEnd, nowMs), formatDay(row.votingEnd), close);
-};
 const NO_TIMES: Record<string, string> = {};
 const byOf = (row: ProposalRow, nameOf: NameOf) => (row.proposer ? `by ${nameOf(row.proposer) ?? truncateAddress(row.proposer)}` : '');
 
@@ -183,7 +168,7 @@ const ProposalTable = ({rows, loading, grouped, nowMs, nameOf, closed}: RowsProp
                                     </Table.Cell>
                                     <Table.Cell {...cell}><StatusCell row={row} nowMs={nowMs} /></Table.Cell>
                                     <Table.Cell {...cell} textAlign="end" color="hg.text.secondary" whiteSpace="nowrap" data-testid="row-result">{resultLine(row.tally)}</Table.Cell>
-                                    <Table.Cell {...cell} pe="24px" fontSize="13px" whiteSpace="nowrap" color={isActiveRow(row) ? 'fg' : 'hg.text.faint'} data-testid="row-ends">{whenOf(row, nowMs, closed)}</Table.Cell>
+                                    <Table.Cell {...cell} pe="24px" fontSize="13px" whiteSpace="nowrap" color={isActiveRow(row) ? 'fg' : 'hg.text.faint'} data-testid="row-ends">{rowWhen(row, nowMs, closed)}</Table.Cell>
                                 </Table.Row>
                             );
                         })}
@@ -204,7 +189,7 @@ const ProposalCards = ({rows, loading, nowMs, nameOf, closed}: Omit<RowsProps, '
             ))
             : rows.map((row) => {
                 const active = isActiveRow(row);
-                const when = whenOf(row, nowMs, closed);
+                const when = rowWhen(row, nowMs, closed);
                 return (
                     <HgCard key={row.id} interactive asChild p="14px" borderRadius="14px" {...(active ? {borderColor: RULE} : {})}>
                         <NextLink href={`/proposal/${row.id}`} data-testid="proposal-card" data-active={active ? 'true' : undefined}>

@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {actionPhrase, handOverLine, heroLine, reviewLine, runLabel, votersPhrase, type ReviewContext} from "./review";
-import type {MsgAction} from "../proposal-describe";
+import type {MsgAction} from "@bze/bze-ui-kit";
 
 const ADDRESS = "bze1gr0000000000000000000000000000000a77k";
 const ctx: ReviewContext = {
@@ -46,7 +46,7 @@ describe("actionPhrase", () => {
     it("members, rules, voters and raw messages", () => {
         expect(actionPhrase({type: "update_members", add: [ADDRESS], remove: ["bze1a", "bze1b"]}, ctx)).toBe("add bze1gr…0a77k and remove 2 members");
         expect(actionPhrase({type: "update_config", changes: [{field: "a", label: "A", before: "1", after: "2"}], unchanged: false} as MsgAction, ctx)).toBe("change 1 voting rule");
-        expect(actionPhrase({type: "update_electorate", srIds: ["1"], drDenom: ""}, ctx)).toBe("change its voters");
+        expect(actionPhrase({type: "update_electorate", srIds: ["1"], drDenom: "", drToken: ""}, ctx)).toBe("change its voters");
         expect(actionPhrase({type: "other", typeUrl: "/x.MsgY", title: "MsgY", json: "{}"}, ctx)).toBe('send "MsgY"');
     });
 });
@@ -80,9 +80,14 @@ describe("actionPhrase: the token messages", () => {
     it("names the account, the amount and the token", () => {
         expect(actionPhrase({type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ADDRESS}, ctx)).toBe("make bze1gr…0a77k the admin of HONEY");
         expect(actionPhrase({type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ""}, ctx)).toBe("give up the admin of HONEY");
-        expect(actionPhrase({type: "token_mint", coin: {denom: HONEY, amount: "5000000"}, to: "bze1dao"}, ctx)).toBe("mint 5 BZE to Builders Grant Fund");
-        expect(actionPhrase({type: "token_burn", coin: {denom: HONEY, amount: "2000000"}, from: "bze1dao"}, ctx)).toBe("burn 2 BZE");
-        expect(actionPhrase({type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Honey", symbol: "HONEY", description: "", uri: ""}, ctx))
+        expect(actionPhrase({type: "token_mint", coin: {denom: HONEY, amount: "5000000"}, to: "bze1dao", subDao: null}, ctx)).toBe("mint 5 BZE to its treasury");
+        expect(actionPhrase({type: "token_burn", coin: {denom: HONEY, amount: "2000000"}, from: "bze1dao", subDao: null}, ctx)).toBe("burn 2 BZE from its treasury");
+        expect(actionPhrase({type: "token_disable_minting", denom: HONEY, token: "HONEY"}, ctx)).toBe("turn off minting of HONEY for good");
+        expect(actionPhrase({type: "token_set_fees", denom: HONEY, token: "HONEY", fees: {communityPool: "", transferFeePct: "1", gasSurchargePct: "0"}}, ctx)).toBe("change HONEY's fees");
+        expect(actionPhrase({type: "token_set_branding", denom: HONEY, token: "HONEY", branding: null}, ctx)).toBe("remove HONEY's brand kit");
+        expect(actionPhrase({type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Honey", symbol: "HONEY", description: "", uri: "", textsOnly: true}, ctx))
+            .toBe("change HONEY's name and description");
+        expect(actionPhrase({type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Honey", symbol: "HNY", description: "", uri: ""}, ctx))
             .toBe("change HONEY's name, logo and description");
     });
 });

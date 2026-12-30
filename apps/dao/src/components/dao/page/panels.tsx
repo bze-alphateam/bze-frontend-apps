@@ -1,14 +1,12 @@
 'use client';
 
-import {useState} from 'react';
+import {Fragment, useState} from 'react';
 import {Button, chakra, Dialog, Flex, Portal} from '@chakra-ui/react';
-import type {Dao, DaoCoin, DaoParams} from '@bze/bze-ui-kit';
-import {hgVariant, Notice, TokenLogo, useAssets, useBalances, WalletSendForm} from '@bze/bze-ui-kit';
-import {describeRules} from '@/lib/dao-rules';
-import {treasuryView, type TreasuryRow} from '@/lib/dao-treasury';
-import type {Part} from '@/lib/dao-view-loader';
-import {Card, Dl} from './bits';
-import {Panel} from './panel';
+import {
+    hgVariant, Notice, TokenLogo, useAssets, useBalances, WalletSendForm, describeRules, treasuryView, type Dao, type DaoCoin, type DaoParams, type RuleRow,
+    type TreasuryRow, type Part,
+} from '@bze/bze-ui-kit';
+import {Card, Dl, Eyebrow} from './bits';
 import {useCoinFormat} from './use-coin-format';
 
 /** The token's logo; the coloured letter badge when it has none or it does not load (R9). */
@@ -123,16 +121,34 @@ export const TreasuryPanel = ({treasury, sendTo}: {treasury: Part<DaoCoin[]>; se
     );
 };
 
-/** The voting rules in plain words, one row each (the "See governance rules" list of the DAO page). */
+/** The rows split where a caption starts, so each caption can stand between two lists. */
+const captioned = (rows: RuleRow[]): {caption?: string; rows: RuleRow[]}[] => {
+    const groups: {caption?: string; rows: RuleRow[]}[] = [];
+    for (const row of rows) {
+        if (groups.length === 0 || row.caption) groups.push({caption: row.caption, rows: [row]});
+        else groups[groups.length - 1].rows.push(row);
+    }
+    return groups;
+};
+
+/** The governance rules as label → value rows in captioned sections (the "See governance rules" list of the DAO page). */
 export const RulesRows = ({dao, params}: {dao: Pick<Dao, 'type' | 'config'>; params: Part<DaoParams>}) => {
     const coins = useCoinFormat();
     const rules = describeRules(dao.type, dao.config, params.ok ? params.value : null, coins.format);
-    return <Dl wide rows={rules.rows.map((row) => ({key: row.id, label: row.label, value: row.value, testId: `rule-${row.id}`}))} />;
+    return (
+        <Flex direction="column" gap="16px">
+            {rules.sections.map((section) => (
+                <Flex key={section.id} direction="column" gap="4px" data-testid={`rules-section-${section.id}`}>
+                    {section.title && <Eyebrow>{section.title}</Eyebrow>}
+                    {captioned(section.rows).map((group) => (
+                        <Fragment key={group.rows[0].id}>
+                            {group.caption && <chakra.span pt="8px" fontSize="12px" color="hg.text.faint" borderTopWidth="1px" borderColor="hg.divider" data-testid="rules-caption">{group.caption}</chakra.span>}
+                            <Dl wide rows={group.rows.map((row) => ({key: row.id, label: row.label, value: row.value, testId: `rule-${row.id}`}))} />
+                        </Fragment>
+                    ))}
+                    {section.note && <chakra.span pt="8px" fontSize={{base: '13px', md: '14px'}} lineHeight="1.5" color="fg.muted" borderTopWidth="1px" borderColor="hg.divider" data-testid="rules-note">{section.note}</chakra.span>}
+                </Flex>
+            ))}
+        </Flex>
+    );
 };
-
-/** The voting rules as a card. */
-export const RulesPanel = ({dao, params}: {dao: Dao; params: Part<DaoParams>}) => (
-    <Panel id="rules" title="Voting rules" testId="rules-panel">
-        <RulesRows dao={dao} params={params} />
-    </Panel>
-);

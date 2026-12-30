@@ -1,7 +1,6 @@
 import {loadDaoPage, PAGE_SIZE, type DaoDeps, type DaoFilter, type DaoListResult} from '@/lib/dao-loader';
-import type {DaoCard} from '@/lib/dao-types';
+import {usePagedList, type DaoCard} from '@bze/bze-ui-kit';
 import {searchTerm} from '@/lib/home-query';
-import {usePagedList} from './usePagedList';
 
 type Ok = Extract<DaoListResult, {state: 'ok'}>;
 type Other = Exclude<DaoListResult, {state: 'ok'}>;

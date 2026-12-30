@@ -3,7 +3,7 @@ import {act, render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
-import type {Dao, DaoProposalMessage} from "@bze/bze-ui-kit";
+import type {Dao, DaoProposalMessage, DaoProposalScan, ProposalChain, ProposalDeps} from "@bze/bze-ui-kit";
 
 const wallet = vi.hoisted(() => ({address: undefined as string | undefined}));
 
@@ -11,6 +11,7 @@ vi.mock("@interchain-kit/react", () => ({useChain: () => ({address: wallet.addre
 vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
     getChainName: () => "beezee",
+    useNow: () => clock.now ?? Date.now(),
     useAssets: () => ({
         getAsset: (denom: string) => (denom === "ubze" ? {denom, decimals: 6} : undefined),
         denomTicker: (denom: string) => (denom === "ubze" ? "BZE" : denom),
@@ -22,10 +23,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
 }));
 vi.mock("@/lib/dao-chain", () => ({liveProposalDeps: {}}));
 const clock = vi.hoisted(() => ({now: null as number | null}));
-vi.mock("@/hooks/useNow", () => ({useNow: () => clock.now ?? Date.now()}));
 
-import type {DaoProposalScan} from "@/lib/dao-proposal-scan";
-import type {ProposalChain, ProposalDeps} from "@/lib/proposal-loader";
 import {PROPOSAL, RESPONSE, SCAN} from "@/test/proposal-fixtures";
 import {ProposalPage} from "./proposal-page";
 
@@ -104,6 +102,24 @@ describe("ProposalPage", () => {
         expect(within(aside).getAllByRole("heading", {level: 2}).map((h) => h.textContent)).toEqual(["Your vote", "Timeline", "Deposit and cost"]);
     });
 
+    it("a metadata message says it changes only the texts once the token's metadata is read, and that it replaces everything otherwise", async () => {
+        const HONEY = "factory/bze1x/uhoney";
+        const now = {base: HONEY, display: "honey", name: "Honey", symbol: "HONEY", description: "", uri: "", uri_hash: "", denom_units: [{denom: HONEY, exponent: 0, aliases: []}, {denom: "honey", exponent: 6, aliases: []}]};
+        const page = (tokenMetadata: ProposalDeps["tokenMetadata"]) => renderPage({
+            ...deps({getProposal: vi.fn(async () => ({...RESPONSE, proposal: {...PROPOSAL, msgs: [{"@type": "/bze.tokenfactory.MsgSetDenomMetadata", creator: DAO_ADDRESS, metadata: {...now, name: "Sweet"}}]}}))}),
+            tokenMetadata,
+        });
+        const read = page(async () => now);
+        await waitFor(() => expect(screen.getByTestId("action-title")).toHaveTextContent("name and description"));
+        read.unmount();
+        const failing = vi.fn(async () => { throw new Error("HTTP 500"); });
+        page(failing);
+        await screen.findByTestId("action-title");
+        await waitFor(() => expect(failing).toHaveBeenCalled());
+        expect(screen.getByTestId("action-title")).toHaveTextContent("name / logo / description");
+        expect(screen.getByTestId("actions-panel")).toHaveTextContent("It replaces the token's whole metadata");
+    });
+
     it("the raw JSON lists every message in order, and the actions name the DAOs they act on", async () => {
         renderPage(deps());
         await screen.findAllByTestId("action");
@@ -121,7 +137,7 @@ describe("ProposalPage", () => {
     it("tells a staker which stake does not count, because it was added after the proposal started", async () => {
         wallet.address = ME;
         renderPage(deps());
-        expect(await screen.findByTestId("not-counted")).toHaveTextContent(/^Your 12(\.0+)? BZE in Staking reward 17 doesn't count here: it was added after this proposal started\.$/);
+        expect(await screen.findByTestId("not-counted")).toHaveTextContent(/^Your 12(\.0+)? BZE in Simple reward #17 doesn't count here: it was added after this proposal started\.$/);
     });
 
     it("after a top-up the stake held before still counts and only the added part is explained", async () => {
@@ -131,7 +147,7 @@ describe("ProposalPage", () => {
             getVotingPower: vi.fn(async () => ({current: "12500000", proposals: [{proposal_id: "7", eligible_weight: "12000000", shares: [{source: "sr/000000000017", amount: "12000000"}]}]})),
         }));
         expect(await screen.findByTestId("vote-weight-note")).toHaveTextContent(/Your vote counts for\s*12/);
-        expect(screen.getByTestId("not-counted")).toHaveTextContent(/^Your 0\.50* BZE in Staking reward 17 doesn't count here: it was added after this proposal started\.$/);
+        expect(screen.getByTestId("not-counted")).toHaveTextContent(/^Your 0\.50* BZE in Simple reward #17 doesn't count here: it was added after this proposal started\.$/);
     });
 
     it("says nothing about it when the stake joined before the proposal", async () => {

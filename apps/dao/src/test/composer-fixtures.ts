@@ -1,7 +1,7 @@
 // Hand-written inputs for the composer's unit tests (the testnet has no DAO yet; written from the protos at
 // v8.3.0-rc1). Not imported by the app.
-import type {Dao, DaoConfig, DaoParams} from '@bze/bze-ui-kit';
-import type {ActionContext, SubDao} from '@/lib/actions/types';
+import BigNumber from 'bignumber.js';
+import type {AdminToken, Dao, DaoConfig, DaoParams, ActionContext, SubDao} from '@bze/bze-ui-kit';
 
 // valid bze1… addresses (BIP-173 over a 20-byte payload)
 export const [DAO_ADDRESS, WALLET, OTHER, THIRD] = [
@@ -103,3 +103,39 @@ export const SUB_DAO: SubDao = {
 
 /** A DAO with an external admin (not the DAO itself). */
 export const ADMINISTERED_DAO: ActionContext['dao'] = {...DAO, admin: THIRD};
+
+/** The base denom of the fixture token, "ALPHA" with 6 decimals. */
+export const ALPHA = `factory/${DAO_ADDRESS}/alpha`;
+
+/** A factory token `DAO` is the admin of: 210,322 ALPHA, mintable, with no fees. */
+export const tokenWith = (over: Partial<AdminToken> = {}): AdminToken => {
+    const denom = over.denom ?? ALPHA;
+    return {
+        denom,
+        admin: DAO_ADDRESS,
+        mintable: true,
+        metadata: {
+            description: 'The token of the Alpha team.',
+            denom_units: [{denom, exponent: 0, aliases: ['ualpha']}, {denom: 'alpha', exponent: 6, aliases: []}],
+            base: denom,
+            display: 'alpha',
+            name: 'AlphaTeam',
+            symbol: 'ALPHA',
+            uri: 'ipfs://logo',
+            uri_hash: 'abc',
+        },
+        supply: '210322000000',
+        fees: {communityPool: '', transferFee: new BigNumber(0), gasSurcharge: new BigNumber(0)},
+        brandKit: {kit: null},
+        ...over,
+    };
+};
+
+/** A context whose DAO is the admin of ALPHA and holds 15,000 of it. */
+export const tokenCtx = (over: Partial<ActionContext> = {}): ActionContext => ctxWith({
+    tokens: [tokenWith()],
+    treasury: [{denom: 'ubze', amount: '250000000'}, {denom: ALPHA, amount: '15000000000'}],
+    decimalsOf: (denom) => (denom === 'ubze' || denom === ALPHA ? 6 : null),
+    ticker: (denom) => (denom === 'ubze' ? 'BZE' : denom === ALPHA ? 'ALPHA' : 'ULMN'),
+    ...over,
+});

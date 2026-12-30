@@ -3,18 +3,14 @@
 import {useState, type ReactNode} from 'react';
 import NextLink from 'next/link';
 import {chakra, Flex} from '@chakra-ui/react';
-import {LuChevronDown} from 'react-icons/lu';
-import {useAsync} from '@/hooks/useAsync';
-import {describeControl, type ControlStep} from '@/lib/dao-control';
-import {waitingForDaoText} from '@/lib/dao-nominations';
-import {loadSubDaoCounts, loadSubDaos, SUBDAO_PREVIEW, subDaoOpenText, type SubDaoDeps} from '@/lib/dao-subdaos';
+import {LuCircleCheck} from 'react-icons/lu';
 import {daoTabHref} from '@/lib/dao-tabs';
-import type {ScanDaoDetail} from '@/lib/dao-types';
-import type {DaoView} from '@/lib/dao-view-loader';
-import {Card, CopyAddress, Eyebrow, OutLink, Pill} from './bits';
+import {Card, CopyAddress, Eyebrow, Pill} from './bits';
 import {AddressLine} from './panel';
-import {getExplorerAccountURL, truncateAddress} from '@bze/bze-ui-kit';
-import {RulesRows} from './panels';
+import {
+    useAsync, describeControl, waitingForDaoText, loadSubDaoCounts, loadSubDaos, SUBDAO_PREVIEW, subDaoOpenText, AppLink, getExplorerAccountURL,
+    truncateAddress, type ControlStep, type SubDaoDeps, type ScanDaoDetail, type DaoView,
+} from '@bze/bze-ui-kit';
 import {governancePill} from './header';
 import {useCoinFormat} from './use-coin-format';
 
@@ -22,30 +18,18 @@ type NameOf = (address: string) => string | undefined;
 
 const same = (a: string, b: string | null): boolean => !!b && a !== '' && a.toLowerCase() === b.toLowerCase();
 
-const Label = Eyebrow;
-
-const edge = (token: string, percent: number) => `color-mix(in srgb, var(--chakra-colors-${token}) ${percent}%, transparent)`;
-const EDGES = {amber: edge('hg-warning', 40), indigo: edge('hg-accent', 30), plain: 'hg.divider'} as const;
-
-const Cell = ({tone, testId, kind, children}: {tone: keyof typeof EDGES; testId: string; kind?: string; children: ReactNode}) => (
-    <Flex
-        direction="column"
-        gap={{base: '4px', md: '6px'}}
-        p={{base: '14px', md: '16px'}}
-        borderRadius="14px"
-        bg="hg.inset"
-        borderWidth="1px"
-        borderColor={EDGES[tone]}
-        minW="0"
-        data-testid={testId}
-        data-kind={kind}
-    >
-        {children}
-    </Flex>
+/** One label → value item; what else the value has to say goes under it. */
+const Item = ({label, testId, kind, value, children}: {label: string; testId: string; kind?: string; value: ReactNode; children?: ReactNode}) => (
+    <chakra.div display="grid" gridTemplateColumns={{base: '72px minmax(0, 1fr)', md: 'auto minmax(0, 1fr)'}} gap="12px" alignItems="start" minW="0" data-testid={testId} data-kind={kind}>
+        <chakra.dt minH="28px" display="flex" alignItems="center"><Eyebrow>{label}</Eyebrow></chakra.dt>
+        <chakra.dd m="0" display="flex" flexDirection="column" gap="4px" minW="0" fontSize="15px">
+            <Flex minH="28px" align="center" gap="6px" minW="0">{value}</Flex>
+            {children}
+        </chakra.dd>
+    </chakra.div>
 );
 
 const Line = ({children}: {children: ReactNode}) => <chakra.span fontSize="13px" lineHeight="1.5" color="fg.muted">{children}</chakra.span>;
-const NoVote = ({here}: {here?: boolean}) => <chakra.strong color="fg">{here ? 'without a vote here' : 'without a vote'}</chakra.strong>;
 
 const Step = ({step, nameOf}: {step: ControlStep; nameOf: NameOf}) => {
     if (step.kind === 'dao') {
@@ -59,11 +43,15 @@ const Step = ({step, nameOf}: {step: ControlStep; nameOf: NameOf}) => {
     return <span>{`voters of ${step.of.dao?.name ?? 'the last DAO'}`}</span>;
 };
 
+/** Beside the plain account that ends up in control: it needs no vote. */
+const ExternalTag = () => (
+    <Pill tone="amber" title="This account can run any action as the DAO, including spending its treasury." testId="control-external">Can act without a vote</Pill>
+);
+
 /** An account as the admin: its label, else its short address in amber mono, with copy and Explorer. */
-const AdminAccount = ({address, name}: {address: string; name: string | undefined}) => (
+const AdminAccount = ({address, name, external}: {address: string; name: string | undefined; external: boolean}) => (
     <Flex gap="4px 10px" align="center" wrap="wrap" minW="0">
         <chakra.strong
-            fontSize="16px"
             color="hg.warning.text"
             fontFamily={name ? undefined : 'mono'}
             fontWeight={name ? '700' : '500'}
@@ -75,13 +63,14 @@ const AdminAccount = ({address, name}: {address: string; name: string | undefine
         </chakra.strong>
         <Flex align="center" gap="2px">
             <CopyAddress address={address} label={`Copy address ${address}`} />
-            <OutLink href={getExplorerAccountURL(address)}>Explorer</OutLink>
+            <AppLink app="explorer" href={getExplorerAccountURL(address)}>Explorer</AppLink>
         </Flex>
+        {external && <ExternalTag />}
     </Flex>
 );
 
-/** The Admin cell: no admin, an account (you, maybe), or a parent DAO, each with what it can do without a vote. */
-const AdminCell = ({view, wallet, detail, nameOf}: {view: DaoView; wallet: string | null; detail: ScanDaoDetail | null | undefined; nameOf: NameOf}) => {
+/** Admin: nobody (with a green check), an account (you, maybe), or a parent DAO. */
+const AdminItem = ({view, wallet, detail, nameOf}: {view: DaoView; wallet: string | null; detail: ScanDaoDetail | null | undefined; nameOf: NameOf}) => {
     const {dao} = view;
     const state = describeControl(dao, view.controller.ok ? view.controller.value : null, view.knownDaos, view.unresolved);
     // the chain could not tell what the admin is: Scan's label may still say it is a DAO
@@ -92,60 +81,58 @@ const AdminCell = ({view, wallet, detail, nameOf}: {view: DaoView; wallet: strin
                 : state.kind;
     const parent = view.knownDaos.get(dao.admin);
 
+    const value = {
+        none: (
+            <>
+                <chakra.span display="inline-flex" flex="none" color="hg.success.text" aria-hidden data-testid="control-check"><LuCircleCheck size={16} /></chakra.span>
+                <chakra.strong color="fg" data-testid="control-headline">{state.headline}</chakra.strong>
+            </>
+        ),
+        you: (
+            <Flex gap="4px 10px" align="center" wrap="wrap" minW="0">
+                <chakra.strong color="hg.warning.text" data-testid="control-headline">
+                    {'You '}
+                    <chakra.span fontFamily="mono" fontWeight="500" fontSize="14px" title={dao.admin}>{truncateAddress(dao.admin)}</chakra.span>
+                </chakra.strong>
+                {/* a wallet is an account, also when the chain could not say what the admin is */}
+                <ExternalTag />
+            </Flex>
+        ),
+        account: <AdminAccount address={dao.admin} name={nameOf(dao.admin)} external={state.externalAccount} />,
+        unknown: <AdminAccount address={dao.admin} name={nameOf(dao.admin)} external={state.externalAccount} />,
+        dao: (
+            <Flex gap="0 8px" align="center" wrap="wrap" minW="0">
+                {parent
+                    ? <chakra.a asChild fontWeight="700" color="hg.warning.text" overflowWrap="anywhere"><NextLink href={daoTabHref(parent.id)} data-testid="control-headline">{parent.name}</NextLink></chakra.a>
+                    : <chakra.strong color="hg.warning.text" overflowWrap="anywhere" data-testid="control-headline">{scanDao ?? nameOf(dao.admin) ?? dao.admin}</chakra.strong>}
+                <Line>Parent DAO</Line>
+            </Flex>
+        ),
+    }[kind];
+
     return (
-        <Cell tone={kind === 'none' ? 'plain' : 'amber'} testId="control-admin" kind={kind}>
-            <Label>Admin</Label>
-            {kind === 'none' && (
-                <>
-                    <chakra.strong fontSize={{base: '16px', md: '18px'}} color="fg" data-testid="control-headline">No admin</chakra.strong>
-                    <Line>Nobody can act for the DAO on their own. Every change, payment or rule needs a passed proposal.</Line>
-                </>
-            )}
-            {kind === 'you' && (
-                <>
-                    <chakra.strong fontSize="16px" color="hg.warning.text" data-testid="control-headline">
-                        {'You '}
-                        <chakra.span fontFamily="mono" fontWeight="500" fontSize="14px" title={dao.admin}>{truncateAddress(dao.admin)}</chakra.span>
-                    </chakra.strong>
-                    <Line>You can run any action as the DAO and change its rules <NoVote />, from the Admin console tab.</Line>
-                </>
-            )}
-            {kind === 'account' && (
-                <>
-                    <AdminAccount address={dao.admin} name={nameOf(dao.admin)} />
-                    <Line>One account. It can run any action as the DAO and change its rules <NoVote />.</Line>
-                </>
-            )}
-            {kind === 'unknown' && (
-                <>
-                    <AdminAccount address={dao.admin} name={nameOf(dao.admin)} />
-                    <Line>It could not be checked right now whether this is an account or a DAO. Either way it can run any action as the DAO and change its rules <NoVote />.</Line>
-                </>
-            )}
+        <Item label="Admin" testId="control-admin" kind={kind} value={value}>
+            {kind === 'unknown' && <Line>It could not be checked right now whether this is an account or a DAO.</Line>}
             {kind === 'dao' && (
                 <>
-                    {parent
-                        ? <chakra.a asChild fontSize="16px" fontWeight="700" color="hg.warning.text" alignSelf="flex-start" overflowWrap="anywhere"><NextLink href={daoTabHref(parent.id)} data-testid="control-headline">{parent.name}</NextLink></chakra.a>
-                        : <chakra.strong fontSize="16px" color="hg.warning.text" overflowWrap="anywhere" data-testid="control-headline">{scanDao ?? nameOf(dao.admin) ?? dao.admin}</chakra.strong>}
-                    <Line>Its parent DAO. Its proposals can act for this DAO and change its rules <NoVote here />.</Line>
                     {(state.steps.length > 3 || (state.steps.length > 2 && state.steps[state.steps.length - 1].kind !== 'voters')) && (
                         <Flex gap="6px 8px" align="center" wrap="wrap" fontSize="13px" data-testid="control-chain">
                             {state.steps.map((step, i) => (
-                                <Flex key={i} align="center" gap="8px" minW="0">
+                                <Flex key={i} align="center" gap="4px 8px" wrap="wrap" minW="0">
                                     {i > 0 && <span aria-hidden>→</span>}
                                     <Step step={step} nameOf={nameOf} />
+                                    {state.externalAccount && step.kind === 'account' && <ExternalTag />}
                                 </Flex>
                             ))}
                         </Flex>
                     )}
-                    {state.warning && <Line>{state.warning}</Line>}
                     {state.note && <Line>{state.note}</Line>}
                     {!view.controller.ok && <Line>The rest of the admin chain could not be read right now.</Line>}
                 </>
             )}
             {/* F7: a self-owned DAO has no Admin console, so the pending DAO nominee lives here, in an amber box */}
             {state.pending && kind === 'none' && state.pending.nomineeDao ? (
-                <Flex direction="column" gap="4px" mt="4px" px="12px" py="10px" borderRadius="12px" borderWidth="1px" borderColor="hg.warning/38" bg="hg.warning/10" fontSize="13px" lineHeight="1.5" data-testid="control-pending">
+                <Flex direction="column" gap="4px" px="12px" py="10px" borderRadius="12px" borderWidth="1px" borderColor="hg.warning/38" bg="hg.warning/10" fontSize="13px" lineHeight="1.5" data-testid="control-pending">
                     <Flex gap="8px" align="center" wrap="wrap">
                         <chakra.strong color="fg" overflowWrap="anywhere">
                             {'Nominated '}
@@ -156,45 +143,24 @@ const AdminCell = ({view, wallet, detail, nameOf}: {view: DaoView; wallet: strin
                     <chakra.span color="hg.text.secondary">{waitingForDaoText(state.pending.nomineeDao.name)}</chakra.span>
                 </Flex>
             ) : state.pending && (
-                <chakra.span fontSize="13px" lineHeight="1.5" color="hg.warning.text" data-testid="control-pending">{state.pending.text}</chakra.span>
+                <chakra.span fontSize="13px" lineHeight="1.5" color="hg.warning.text" overflowWrap="anywhere" data-testid="control-pending">{state.pending.text}</chakra.span>
             )}
-        </Cell>
+        </Item>
     );
 };
 
-/** The Voters cell: the member count of a member list, or the token staked in a stakers DAO's sources. */
-const VotersCell = ({view}: {view: DaoView}) => {
+/** Voters: the member count of a member list, or the token staked in a stakers DAO's sources ("Who votes" has the rest). */
+const VotersItem = ({view}: {view: DaoView}) => {
     const {dao} = view;
     const coins = useCoinFormat();
-    const alongside = dao.admin === dao.address
-        ? 'Their passed proposals are the only way the DAO acts.'
-        : 'Their passed proposals act as the DAO too, next to the admin.';
 
     if (dao.type === 'DAO_TYPE_STATIC_LIST') {
         const n = dao.members.length;
-        return (
-            <Cell tone="indigo" testId="control-voters">
-                <Label>Voters</Label>
-                <chakra.strong fontSize={{base: '16px', md: '18px'}} color="fg" data-testid="member-total">{`${n} ${n === 1 ? 'member' : 'members'}`}</chakra.strong>
-                <Line>{`A member list, one vote each. ${alongside}`}</Line>
-            </Cell>
-        );
+        return <Item label="Voters" testId="control-voters" value={<chakra.strong color="fg" data-testid="member-total">{`${n} ${n === 1 ? 'member' : 'members'}`}</chakra.strong>} />;
     }
 
-    const sources = view.sources.ok ? view.sources.value : null;
-    const tickers = sources ? [...new Set(sources.map((s) => coins.ticker(s.stakingDenom)))] : [];
-    const rewards = sources?.length === 1 ? 'the reward' : `the ${sources?.length ?? ''} rewards`;
-    return (
-        <Cell tone="indigo" testId="control-voters">
-            <Label>Voters</Label>
-            <chakra.strong fontSize={{base: '16px', md: '18px'}} color="fg">{tickers.length > 0 ? `${tickers.join(', ')} stakers` : 'Stakers'}</chakra.strong>
-            {!sources && <Line>The staking sources could not be read right now.</Line>}
-            {sources?.length === 0 && <Line>No staking source is set yet, so nobody can vote.</Line>}
-            {sources && sources.length > 0 && (
-                <Line>{`Anyone staking ${tickers.join(' or ')} in ${rewards} below, voting power = stake. ${alongside}`}</Line>
-            )}
-        </Cell>
-    );
+    const tickers = view.sources.ok ? [...new Set(view.sources.value.map((s) => coins.ticker(s.stakingDenom)))] : [];
+    return <Item label="Voters" testId="control-voters" value={<chakra.strong color="fg" overflowWrap="anywhere">{tickers.length > 0 ? `${tickers.join(', ')} Stakers` : 'Stakers'}</chakra.strong>} />;
 };
 
 const SubDaoOpen = ({open}: {open: number | null}) => (open === null ? null : (
@@ -227,7 +193,7 @@ const SubDaos = ({deps, view}: {deps: SubDaoDeps; view: DaoView}) => {
 
     return (
         <Flex direction="column" px="16px" py="4px" borderRadius="14px" borderWidth="1px" borderColor="hg.divider" data-testid="subdaos">
-            <chakra.span pt="10px" pb="6px"><Label>{`SubDAOs · ${rows.length}`}</Label></chakra.span>
+            <chakra.span pt="10px" pb="6px"><Eyebrow>{`SubDAOs · ${rows.length}`}</Eyebrow></chakra.span>
             {shown.map((row) => (
                 <chakra.a key={row.id} asChild textDecoration="none" color="fg" _hover={{'& strong': {color: 'hg.link.hover'}}}>
                     <NextLink href={daoTabHref(row.id)} data-testid="subdao-row">
@@ -259,53 +225,13 @@ export interface ControlBoxProps {
     subDaoDeps: SubDaoDeps;
 }
 
-/** "Who controls it": the admin and the voters side by side, the SubDAOs, and the governance rules on demand. */
-export const ControlBox = ({view, wallet, detail, nameOf, subDaoDeps}: ControlBoxProps) => {
-    const [rules, setRules] = useState(false);
-
-    return (
-        <Card title="Who controls it" titleId="control-title" testId="control-panel" gap={'16px'}>
-            <chakra.div display="grid" gridTemplateColumns={{base: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))'}} gap="12px">
-                <AdminCell view={view} wallet={wallet} detail={detail} nameOf={nameOf} />
-                <VotersCell view={view} />
-            </chakra.div>
-            <SubDaos deps={subDaoDeps} view={view} />
-            <Flex justify="flex-end">
-                <chakra.button
-                    type="button"
-                    display="inline-flex"
-                    alignItems="center"
-                    justifyContent="center"
-                    gap="6px"
-                    w={{base: '100%', md: 'auto'}}
-                    h={{base: '44px', md: '36px'}}
-                    px="12px"
-                    borderRadius="10px"
-                    borderWidth="1px"
-                    borderColor={edge('hg-accent', 35)}
-                    bg="transparent"
-                    color="hg.link"
-                    fontWeight="600"
-                    fontSize={{base: '14px', md: '13px'}}
-                    cursor="pointer"
-                    _hover={{bg: 'hg.hoverFill'}}
-                    aria-expanded={rules}
-                    aria-controls="governance-rules"
-                    onClick={() => setRules((open) => !open)}
-                    data-testid="rules-toggle"
-                >
-                    {rules ? 'Hide governance rules' : 'See governance rules'}
-                    <chakra.span display="inline-flex" transform={rules ? 'rotate(180deg)' : undefined} transition="transform .15s"><LuChevronDown size={14} aria-hidden /></chakra.span>
-                </chakra.button>
-            </Flex>
-            {rules && (
-                <Flex id="governance-rules" direction="column" gap="8px" borderTopWidth="1px" borderColor="hg.divider" pt="14px" data-testid="rules-list">
-                    <chakra.span fontSize="12px" lineHeight="1.5" color="hg.text.faint">
-                        Changed only by a passed proposal or the admin. Open proposals keep the rules they started with.
-                    </chakra.span>
-                    <RulesRows dao={view.dao} params={view.params} />
-                </Flex>
-            )}
-        </Card>
-    );
-};
+/** Admin → who, Voters → who, side by side (stacked on a phone), then the SubDAOs. */
+export const ControlBox = ({view, wallet, detail, nameOf, subDaoDeps}: ControlBoxProps) => (
+    <Card label="Control" testId="control-panel">
+        <chakra.dl m="0" display="grid" gridTemplateColumns={{base: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))'}} gap={{base: '6px', md: '24px'}}>
+            <AdminItem view={view} wallet={wallet} detail={detail} nameOf={nameOf} />
+            <VotersItem view={view} />
+        </chakra.dl>
+        <SubDaos deps={subDaoDeps} view={view} />
+    </Card>
+);

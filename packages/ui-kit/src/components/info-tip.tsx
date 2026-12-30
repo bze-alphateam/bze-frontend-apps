@@ -9,8 +9,8 @@ export interface InfoTipProps {
     label: string;
     /** What the tip says: one or two short sentences. */
     children: ReactNode;
-    /** Which edge of the button the tip lines up with: `end` (default) grows to the left, `start` to the right. */
-    align?: 'start' | 'end';
+    /** Where the tip sits: `end` (default) lines up with the button's end and grows to the left, `start` grows to the right, `center` to both sides. */
+    align?: 'start' | 'center' | 'end';
     testId?: string;
 }
 
@@ -30,13 +30,16 @@ export const InfoTip = ({label, children, align = 'end', testId}: InfoTipProps) 
             if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
         };
         const escape = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setOpen(false);
+            if (e.key !== 'Escape') return;
+            // marks the key as used: a dialog that looks at `defaultPrevented` stays open, any other closes with the tip
+            e.preventDefault();
+            setOpen(false);
         };
         document.addEventListener('pointerdown', away);
-        document.addEventListener('keydown', escape);
+        document.addEventListener('keydown', escape, true);
         return () => {
             document.removeEventListener('pointerdown', away);
-            document.removeEventListener('keydown', escape);
+            document.removeEventListener('keydown', escape, true);
         };
     }, [open]);
 
@@ -75,8 +78,9 @@ export const InfoTip = ({label, children, align = 'end', testId}: InfoTipProps) 
                     onClick={keep}
                     position="absolute"
                     top="calc(100% + 6px)"
-                    left={align === 'start' ? '0' : undefined}
+                    left={align === 'start' ? '0' : align === 'center' ? '50%' : undefined}
                     right={align === 'end' ? '0' : undefined}
+                    transform={align === 'center' ? 'translateX(-50%)' : undefined}
                     data-align={align}
                     zIndex="popover"
                     w="max-content"

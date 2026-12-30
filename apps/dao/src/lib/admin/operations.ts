@@ -1,7 +1,4 @@
-import type {Dao} from '@bze/bze-ui-kit';
-import {nomineeProblem} from '../actions/admin';
-import {handOverProblem} from '../actions/electorate';
-import type {ElectorateOption} from '../actions/types';
+import {nomineeProblem, handOverProblem, type Dao, type ElectorateOption} from '@bze/bze-ui-kit';
 
 /** Why an operation cannot be signed now, as a sentence, or undefined when it can. */
 export type Blocked = string | undefined;

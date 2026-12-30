@@ -6,6 +6,7 @@ import {DEFAULT_DENOM_BRANDING, isFactoryDenom, useAsset, useLiquidityPools} fro
 
 import {useEarnOpportunities} from "@/hooks/token-site/useEarnOpportunities";
 import {useTokenBrandKit} from "@/hooks/token-site/useTokenBrandKit";
+import {useTokenDao} from "@/hooks/token-site/useTokenDao";
 import {TokenFeeModeProvider} from "@/hooks/token-site/useTokenFeeMode";
 import {TokenWalletProvider} from "@/hooks/token-site/useTokenWallet";
 import {siteSections} from "@/lib/token-site/sections";
@@ -15,11 +16,13 @@ import {isTradable} from "@/lib/token-site/swap";
 import {TokenSiteTheme, ts, tsContainer} from "./kit";
 import {ActivitySnippet} from "./activity";
 import {BurnRaffle, BurnSection} from "./burn";
+import {DaoSection} from "./dao";
 import {EarnSection} from "./earn";
 import {Hero} from "./hero";
 import {KeyNumbers} from "./key-numbers";
 import {PhoneActionBar, phoneActionBarSpace} from "./phone-action-bar";
 import {SiteFooter} from "./site-footer";
+import {SiteFrame} from "./site-frame";
 import {StakeSection} from "./stake";
 import {SiteHeader} from "./site-header";
 import {TokenDetails} from "./token-details";
@@ -47,6 +50,7 @@ export function TokenSite({denom}: { denom: string }) {
     const kit = useTokenBrandKit(resolved?.denom);
     const {pools} = useLiquidityPools();
     const {opportunities} = useEarnOpportunities(resolved?.denom);
+    const {tokenDao, reload: reloadDao} = useTokenDao(resolved?.denom);
     // Undefined until the holders pool has loaded; the first Earn card is featured only without one.
     const [hasHoldersPool, setHasHoldersPool] = useState<boolean>();
     // Undefined until the fixed-term programs have loaded: whether one staking T still runs.
@@ -61,9 +65,10 @@ export function TokenSite({denom}: { denom: string }) {
         return <TokenNotFound/>;
     }
 
-    // Stake, Burn and Activity always exist (R5, R10), Earn while something pays T (R7), Trade while T sits in a pool (R8).
+    // Stake, Burn and Activity always exist (R5, R10), DAO while T's stakers vote in one, Earn while something pays T (R7), Trade while T sits in a pool (R8).
     const sections = siteSections({
         denom: resolved.denom,
+        hasDao: tokenDao?.status === "qualifies",
         hasEarn: opportunities.length > 0,
         hasTrade: isTradable(resolved.denom, pools),
         page: "main",
@@ -75,7 +80,7 @@ export function TokenSite({denom}: { denom: string }) {
         <TokenSiteTheme kit={kit}>
             <TokenFeeModeProvider denom={resolved.denom}>
                 <TokenWalletProvider>
-                    <Box position="relative" pb={{base: phoneActionBarSpace(), md: "0"}}>
+                    <SiteFrame footer={<SiteFooter asset={resolved}/>} pb={{base: phoneActionBarSpace(), md: "0"}}>
                         <Box
                             aria-hidden="true"
                             data-testid="token-site-glow"
@@ -97,15 +102,15 @@ export function TokenSite({denom}: { denom: string }) {
                                 onPoolKnown={setHasHoldersPool}
                                 onProgramsKnown={setHasRunningPrograms}
                             />
+                            <DaoSection asset={resolved} tokenDao={tokenDao} onRetry={reloadDao}/>
                             <EarnSection asset={resolved} opportunities={opportunities} featureFirst={hasHoldersPool === false}/>
                             <TradeSection asset={resolved}/>
                             <BurnSection asset={resolved} raffle={<BurnRaffle asset={resolved}/>}/>
                             <ActivitySnippet asset={resolved}/>
                             <TokenDetails asset={resolved}/>
                         </chakra.main>
-                        <SiteFooter asset={resolved}/>
                         <PhoneActionBar asset={resolved} hasStake={hasStake}/>
-                    </Box>
+                    </SiteFrame>
                     <WalletDrawer asset={resolved}/>
                 </TokenWalletProvider>
             </TokenFeeModeProvider>

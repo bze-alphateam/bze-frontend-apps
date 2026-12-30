@@ -83,7 +83,7 @@ type Clock = () => number;
 
 /**
  * A per-denom cache of brand kits in front of `fetchKit`. Fails open: a failed query resolves to
- * `null` (default theme) and is not cached, so the next visit retries. Callers asking for a denom
+ * the last kit known, else `null` (default theme), and is not cached, so the next visit retries. Callers asking for a denom
  * while its query is still under way share that one query.
  */
 export function createBrandKitCache(
@@ -101,14 +101,22 @@ export function createBrandKitCache(
 
     const reading = new Map<string, Promise<DenomBranding | null>>();
 
+    const listeners = new Set<(denom: string) => void>();
+    // How often each kit was asked for again: a read started before may hold the kit from before the change.
+    const reloads = new Map<string, number>();
+
     const read = async (denom: string): Promise<DenomBranding | null> => {
+        const round = reloads.get(denom);
         try {
             const kit = await fetchKit(denom);
+            if (reloads.get(denom) !== round) return get(denom);
             entries.set(denom, {kit, at: now()});
             return kit;
         } catch (e) {
             console.error("failed to load the brand kit of", denom, e);
-            return null;
+            if (reloads.get(denom) !== round) return get(denom);
+            // After a failed reload the kit from before it stays, until the next read.
+            return entries.get(denom)?.kit ?? null;
         }
     };
 
@@ -128,7 +136,23 @@ export function createBrandKitCache(
         return started;
     };
 
-    return {get, peek};
+    /** Asks for the kit of `denom` again, whatever is cached, and tells `onReload`'s listeners to `get` it. */
+    const reload = async (denom: string): Promise<void> => {
+        reloads.set(denom, (reloads.get(denom) ?? 0) + 1);
+        reading.delete(denom);
+        const entry = entries.get(denom);
+        if (entry) entries.set(denom, {...entry, at: Number.NEGATIVE_INFINITY});
+        const started = get(denom);
+        listeners.forEach((listener) => listener(denom));
+        await started;
+    };
+
+    const onReload = (listener: (denom: string) => void): (() => void) => {
+        listeners.add(listener);
+        return () => { listeners.delete(listener); };
+    };
+
+    return {get, peek, reload, onReload};
 }
 
 /**

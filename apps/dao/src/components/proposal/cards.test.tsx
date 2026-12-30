@@ -2,18 +2,13 @@ import type {ReactNode} from "react";
 import {describe, expect, it, vi} from "vitest";
 import {render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import type {DaoParams} from "@bze/bze-ui-kit";
-import {modelFromChain, type ScanOutcome} from "@/lib/proposal-model";
-import type {ProposalPageData} from "@/lib/proposal-loader";
-import {describeMessages, type MsgAction} from "@/lib/proposal-describe";
-import {truncateAddress} from "@bze/bze-ui-kit";
+import {
+    modelFromChain, describeMessages, getExplorerBlockURL, truncateAddress, nominateEntry, withdrawEntry, electorateEntry, membersEntry, metadataEntry,
+    type DaoParams, type DaoProposalMessage, type ScanOutcome, type ProposalPageData, type MsgAction,
+} from "@bze/bze-ui-kit";
 import {CONFIG, PROPOSAL, RESPONSE} from "@/test/proposal-fixtures";
 import {TallyPanel} from "./tally-panel";
 import {MoneyPanel, TimelinePanel} from "./timeline-money";
-import {nominateEntry, withdrawEntry} from "@/lib/actions/admin";
-import {electorateEntry} from "@/lib/actions/electorate";
-import {membersEntry} from "@/lib/actions/members";
-import {metadataEntry} from "@/lib/actions/metadata";
 import {actionEffects, WhatItDoes} from "./what-it-does";
 
 const wrap = (ui: ReactNode) => render(<ChakraProvider value={defaultSystem}>{ui}</ChakraProvider>);
@@ -34,35 +29,75 @@ describe("TallyPanel", () => {
         expect(screen.getByTestId("tally-yes")).toHaveTextContent("Yes 300 HONEY");
         expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-value")).toHaveTextContent("45%");
         expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-met")).toHaveTextContent("Met");
-        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-text")).toHaveTextContent("Needs at least 40% of 1000 HONEY");
-        expect(within(screen.getByTestId("bar-threshold")).getByTestId("bar-text")).toHaveTextContent("Needs more than 50% of yes + no");
+        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-text")).toHaveTextContent(/^At least 40%$/);
+        expect(within(screen.getByTestId("bar-threshold")).getByTestId("bar-text")).toHaveTextContent(/^More than 50% of yes \+ no$/);
         expect(screen.getByTestId("tally-verdict")).toHaveTextContent("If voting ended now, this proposal would pass.");
-        expect(screen.getByTestId("tally-panel")).toHaveTextContent("Counted against 1000 HONEY, the voting power when it was submitted, and the rules it started with.");
+        expect(screen.getByTestId("tally-panel")).not.toHaveTextContent(/Counted against|Needs|bars/);
+        // one group only: no caption, and none read out
+        expect(screen.getByTestId("tally-panel")).not.toHaveTextContent(/To settle early|At the end of voting/);
+        expect(screen.getByRole("img", {name: "Turnout: 45%, at least 40%"})).toBeInTheDocument();
+        expect(screen.getByRole("img", {name: "Yes: 75%, more than 50% of yes + no"})).toBeInTheDocument();
         expect(screen.getByText("Updated every 60 s while voting")).toBeInTheDocument();
+    });
+
+    it("an expedited stake proposal: short captions, names and needs, and the group read out with each bar", () => {
+        wrap(<TallyPanel model={modelOf({expedited: true, pinned_config: {...CONFIG, expedite_quorum: "0.600000000000000000", expedite_threshold: "0.700000000000000000"}, yes: "800", no: "0", abstain: "0"})} formatWeight={(a) => `${a} HONEY`} />);
+        const panel = screen.getByTestId("tally-panel");
+        expect(within(panel).getByText("To settle early")).toBeInTheDocument();
+        expect(within(panel).getByText("At the end of voting")).toBeInTheDocument();
+        expect(within(panel).getAllByTestId("bar-text").map((e) => e.textContent)).toEqual([
+            "More than 70% of all 1000 HONEY", "At least 60%", "At least 40%", "More than 50% of yes + no",
+        ]);
+        expect(within(panel).getAllByRole("img").slice(1).map((e) => e.getAttribute("aria-label"))).toEqual([
+            "To settle early, Yes: 80%, more than 70% of all 1000 HONEY",
+            "To settle early, Turnout: 80%, at least 60%",
+            "At the end of voting, Turnout: 80%, at least 40%",
+            "At the end of voting, Yes: 100%, more than 50% of yes + no",
+        ]);
+        expect(panel).not.toHaveTextContent(/Counted against|Needs|bars|voting power/);
+    });
+
+    it("a member-list proposal that is not expedited: the turnout in members, the same short needs", () => {
+        wrap(<TallyPanel model={modelOf({pinned_denominator: "5", yes: "2", no: "0", abstain: "0"}, "DAO_TYPE_STATIC_LIST")} formatWeight={(a) => a} />);
+        const panel = screen.getByTestId("tally-panel");
+        expect(within(panel).getAllByTestId("bar-text").map((e) => e.textContent)).toEqual(["At least 40%", "More than 50% of yes + no"]);
+        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-value")).toHaveTextContent("2 of 5");
+        expect(panel).not.toHaveTextContent(/Counted against|Needs|To settle early|At the end of voting/);
     });
 
     it("an expedited member-list proposal: the expedite pair first, counted in members, then the regular bars", () => {
         const config = {...CONFIG, expedite_threshold: "0.500000000000000000", expedite_quorum: "0.500000000000000000"};
         wrap(<TallyPanel model={modelOf({expedited: true, pinned_config: config, pinned_denominator: "5", yes: "2", no: "0", abstain: "0"}, "DAO_TYPE_STATIC_LIST")} formatWeight={(a) => a} />);
         const panel = screen.getByTestId("tally-panel");
-        expect(panel).toHaveTextContent("To settle early (expedite bars, against all 5 members)");
+        expect(within(panel).getByText("To settle early")).toBeInTheDocument();
+        expect(within(panel).getByText("At the end of voting")).toBeInTheDocument();
         const ids = Array.from(panel.querySelectorAll("[data-testid^='bar-'][data-met]")).map((e) => e.getAttribute("data-testid"));
         expect(ids).toEqual(["bar-expedite-yes", "bar-expedite-quorum", "bar-quorum", "bar-threshold"]);
         const yes = screen.getByTestId("bar-expedite-yes");
-        expect(yes).toHaveTextContent("Yes of all members");
+        expect(within(yes).getByText("Yes")).toBeInTheDocument();
+        expect(within(yes).getByRole("img", {name: "To settle early, Yes: 2 of 5, more than 50%: 3 of 5 members"})).toBeInTheDocument();
         expect(within(yes).getByTestId("bar-value")).toHaveTextContent("2 of 5");
         expect(within(yes).getByTestId("bar-met")).toHaveTextContent("Not met yet");
-        expect(within(yes).getByTestId("bar-text")).toHaveTextContent("Needs more than 50%, so 3 of 5");
-        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-text")).toHaveTextContent("Needs at least 40% of members");
+        expect(within(yes).getByTestId("bar-text")).toHaveTextContent(/^More than 50%: 3 of 5 members$/);
+        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-text")).toHaveTextContent(/^At least 40%$/);
         expect(within(panel).getByText("Expedited")).toBeInTheDocument();
-        expect(panel).toHaveTextContent("Counted against 5 members, the voting power when it was submitted");
+        expect(panel).not.toHaveTextContent(/Counted against|bars/);
+    });
+
+    it.each([
+        ["a stake DAO", "DAO_TYPE_STAKE", "5000", "More than 66.7% of all 5,000 ALPHA"],
+        ["a member list", "DAO_TYPE_STATIC_LIST", "5", "More than 66.7%: 4 of 5 members"],
+    ])("a two-thirds bar to settle early, %s", (_name, daoType, all, yesNeed) => {
+        const config = {...CONFIG, expedite_quorum: "0.667000000000000000", expedite_threshold: "0.667000000000000000"};
+        wrap(<TallyPanel model={modelOf({expedited: true, pinned_config: config, pinned_denominator: all, yes: all, no: "0", abstain: "0"}, daoType)} formatWeight={(a) => `${Number(a).toLocaleString("en-US")} ALPHA`} />);
+        expect(within(screen.getByTestId("bar-expedite-yes")).getByTestId("bar-text").textContent).toBe(yesNeed);
+        expect(within(screen.getByTestId("bar-expedite-quorum")).getByTestId("bar-text").textContent).toBe("At least 66.7%");
     });
 
     it("a member list of one: '1 member', never '1 members'", () => {
         wrap(<TallyPanel model={modelOf({expedited: true, pinned_denominator: "1", yes: "1", no: "0", abstain: "0"}, "DAO_TYPE_STATIC_LIST")} formatWeight={(a) => a} />);
         const panel = screen.getByTestId("tally-panel");
-        expect(panel).toHaveTextContent("To settle early (expedite bars, against the 1 member)");
-        expect(panel).toHaveTextContent("Counted against 1 member, the voting power when it was submitted, and the rules it started with.");
+        expect(within(screen.getByTestId("bar-expedite-yes")).getByTestId("bar-text")).toHaveTextContent(/: 1 of 1 member$/);
         expect(panel).not.toHaveTextContent("1 members");
     });
 
@@ -78,9 +113,13 @@ describe("TallyPanel", () => {
         expect(screen.getByTestId("tally-verdict")).toHaveTextContent("When it's settled, this proposal will not pass.");
     });
 
-    it("settled: whether the tally meets the regular bars", () => {
+    it("settled: whether the tally passes", () => {
+        const {unmount} = wrap(<TallyPanel model={modelOf({status: "EXECUTED"})} formatWeight={(a) => a} />);
+        expect(screen.getByTestId("tally-verdict")).toHaveTextContent("The tally passes.");
+        expect(screen.getByTestId("tally-panel")).not.toHaveTextContent("Counted against");
+        unmount();
         wrap(<TallyPanel model={modelOf({status: "REJECTED", yes: "100", no: "300"})} formatWeight={(a) => a} />);
-        expect(screen.getByTestId("tally-verdict")).toHaveTextContent("The tally does not meet the regular bars.");
+        expect(screen.getByTestId("tally-verdict")).toHaveTextContent("The tally does not pass.");
         expect(within(screen.getByTestId("bar-threshold")).getByTestId("bar-met")).toHaveTextContent("Not met");
     });
 
@@ -91,8 +130,14 @@ describe("TallyPanel", () => {
         expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-value")).toHaveTextContent("45%");
         expect(screen.queryByTestId("tally-verdict")).toBeNull();
         expect(screen.queryAllByTestId("bar-met")).toHaveLength(0);
-        expect(panel).not.toHaveTextContent(/Met|pass|regular bars/);
-        expect(panel).toHaveTextContent("Counted against 1000 HONEY, the voting power when it was submitted, and the rules it started with.");
+        expect(panel).not.toHaveTextContent(/Met|pass/);
+        expect(panel).toHaveTextContent("Counted against 1000 HONEY, as of submission.");
+    });
+
+    it.each([["5", "5 members"], ["1", "1 member"]])("cancelled on a member list of %s: counted in members", (all, members) => {
+        wrap(<TallyPanel model={modelOf({status: "CANCELLED", pinned_denominator: all, yes: "1", no: "0", abstain: "0"}, "DAO_TYPE_STATIC_LIST")} formatWeight={(a) => a} />);
+        expect(screen.getByText(`Counted against ${members}, as of submission.`)).toBeInTheDocument();
+        expect(screen.queryByTestId("tally-verdict")).toBeNull();
     });
 });
 
@@ -127,7 +172,7 @@ describe("WhatItDoes", () => {
         const actions: MsgAction[] = [
             {type: "update_metadata", name: "Hive", description: ""},
             {type: "update_members", add: ["bze1newmember"], remove: []},
-            {type: "update_electorate", srIds: ["1"], drDenom: ""},
+            {type: "update_electorate", srIds: ["1"], drDenom: "", drToken: ""},
             {type: "nominate_admin", daoId: "4", nominee: "bze1desk", toVoters: false},
             {type: "nominate_admin", daoId: "4", nominee: "", toVoters: true},
             {type: "withdraw_nomination", daoId: "4"},
@@ -146,6 +191,16 @@ describe("WhatItDoes", () => {
         expect(titles.slice(0, 3)).toEqual([metadataEntry.label, membersEntry.label, electorateEntry.label]);
         expect(titles[3]?.startsWith(nominateEntry.label)).toBe(true);
         expect(titles[5]?.startsWith(withdrawEntry.label)).toBe(true);
+    });
+
+    it("an electorate change names its sources, the Denom Reward by the token's ticker and not the raw denom", () => {
+        const denom = "factory/bze1x/ualpha";
+        const msgs: DaoProposalMessage[] = [{"@type": "/bze.dao.MsgUpdateElectorate", electorate: {sr_ids: ["000000000017"], dr_denom: denom}}];
+        const actions = describeMessages(msgs, {daoAddress: "bze1dao", before: null, formatCoin: ctx.formatCoin, tickerOf: (d) => (d === denom ? "ALPHA" : d)});
+        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" {...ctx} />);
+        const card = screen.getByTestId("action");
+        expect(card).toHaveTextContent("Compounded reward of ALPHA, Simple reward #17");
+        expect(card).not.toHaveTextContent(denom);
     });
 
     it("two members changes chain: the second counts from the first", () => {
@@ -172,7 +227,7 @@ describe("WhatItDoes", () => {
         it("before it runs: Become the admin of <X>, and what that means in one line", () => {
             wrap(<WhatItDoes actions={[accept]} raw={[]} memberCount={null} voting status="VOTING" {...named} />);
             expect(screen.getByTestId("action-title")).toHaveTextContent("Become the admin of Wax Works");
-            expect(screen.getByTestId("accept-line")).toHaveTextContent("Hive Council's proposals will act for Wax Works, its treasury included.");
+            expect(screen.getByTestId("accept-line")).toHaveTextContent("Proposals of Hive Council will act for Wax Works, its treasury included.");
             expect(screen.getByTestId("action")).not.toHaveTextContent(/1135|stale/i);
         });
 
@@ -187,7 +242,7 @@ describe("WhatItDoes", () => {
         it("a nomination that went out of date: a Stale pill, and what it would have done", () => {
             wrap(<WhatItDoes actions={[accept]} raw={[]} memberCount={null} voting={false} status="EXPIRED" staleAccepts={new Map([["9", {parent: {id: "12", name: "Meadow DAO"}, changed: {id: "12", name: "Meadow DAO"}}]])} {...named} />);
             expect(screen.getByTestId("accept-stale")).toHaveTextContent("Stale");
-            expect(screen.getByTestId("accept-line")).toHaveTextContent("Hive Council's proposals would act for Wax Works, its treasury included.");
+            expect(screen.getByTestId("accept-line")).toHaveTextContent("Proposals of Hive Council would act for Wax Works, its treasury included.");
         });
     });
 
@@ -230,11 +285,11 @@ describe("WhatItDoes: a SubDAO", () => {
         expect(within(first).getByTestId("action-title")).toHaveTextContent("Created SubDAO Bounty Board");
         expect(within(first).getByTestId("created-sub-dao-link")).toHaveAttribute("href", "/dao/21");
         expect(within(first).getByTestId("sub-dao-done")).toHaveTextContent("Done");
-        expect(within(first).getByTestId("sub-dao-created")).toHaveTextContent("Now listed under SubDAOs on Hive Council's Overview.");
+        expect(within(first).getByTestId("sub-dao-created")).toHaveTextContent("Now listed under SubDAOs on the Overview of Hive Council.");
         // the second one could not be found: no link
         expect(within(last).getByTestId("action-title")).toHaveTextContent("Created SubDAO Grants Desk");
         expect(within(last).queryByTestId("created-sub-dao-link")).toBeNull();
-        expect(within(last).getByTestId("sub-dao-created")).toHaveTextContent("Find it under SubDAOs on Hive Council's Overview.");
+        expect(within(last).getByTestId("sub-dao-created")).toHaveTextContent("Find it under SubDAOs on the Overview of Hive Council.");
     });
 
     it("when it failed: Not run", () => {
@@ -251,6 +306,10 @@ describe("TimelinePanel and MoneyPanel", () => {
         expect(items.map((i) => i.getAttribute("data-kind"))).toEqual(["submitted", "voting-end", "settle-next", "retry-until"]);
         expect(items[0]).toHaveTextContent("Submitted by bze1proposer");
         expect(within(items[0]).getByTestId("timeline-block")).toHaveTextContent("block 100");
+        const block = within(items[0]).getByRole("link", {name: "View block 100 on Explorer"});
+        expect(block).toHaveAttribute("href", getExplorerBlockURL(100));
+        expect(block).toHaveAttribute("target", "_blank");
+        expect(block).toHaveAttribute("data-app", "explorer");
         expect(items.map((i) => i.getAttribute("data-dot"))).toEqual(["done", "next", "later", "later"]);
         expect(items[2]).toHaveTextContent("Settled: counted, and if it passed its actions run");
         expect(items[2]).toHaveTextContent("From 30 Oct, 11:20 UTC, by anyone");
@@ -283,10 +342,21 @@ describe("TimelinePanel and MoneyPanel", () => {
     it("Deposit and cost as rows", () => {
         wrap(<MoneyPanel data={dataOf({})} formatCoin={(c) => `${Number(c.amount) / 1e6} BZE`} />);
         expect(screen.getByTestId("money-panel")).toHaveTextContent("Deposit and cost");
-        expect(screen.getByTestId("money-deposit")).toHaveTextContent("9 BZE, held by the module");
-        expect(screen.getByTestId("deposit-if-passes")).toHaveTextContent("Back to the proposer");
-        expect(screen.getByTestId("deposit-rule")).toHaveTextContent("Burned");
-        expect(screen.getByTestId("money-cost")).toHaveTextContent("5 BZE, sent to the DAO's treasury. Never refunded.");
+        const valueOf = (testId: string) => screen.getByTestId(testId).querySelector("dd")!;
+        expect(valueOf("money-deposit").textContent).toBe("9 BZE");
+        expect(valueOf("deposit-if-passes").textContent).toBe("Refunded");
+        expect(valueOf("deposit-rule").textContent).toBe("Burned");
+        expect(within(valueOf("money-cost")).getByText("5 BZE")).toBeInTheDocument();
+        expect(screen.getByTestId("money-cost-destination").textContent).toBe("To the DAO's treasury");
+        expect(valueOf("money-cost")).not.toHaveTextContent("Never refunded");
+    });
+
+    it("the cost has no line beneath it when its destination is not known", () => {
+        const data = dataOf({});
+        const model = {...data.model, config: {...data.model.config!, cost_destination: null}};
+        wrap(<MoneyPanel data={{...data, model}} formatCoin={(c) => `${Number(c.amount) / 1e6} BZE`} />);
+        expect(screen.getByTestId("money-cost").querySelector("dd")!.textContent).toBe("5 BZE");
+        expect(screen.queryByTestId("money-cost-destination")).toBeNull();
     });
 });
 
@@ -308,12 +378,16 @@ describe("WhatItDoes: token messages", () => {
         const cards = screen.getAllByTestId("action");
         expect(cards.map((c) => within(c).getByTestId("action-title").textContent)).toEqual([
             `Make ${truncateAddress(BOB)} the admin of HONEY`,
-            "Mint 500 HONEY to Honey DAO",
-            "Burn 20 HONEY",
+            "Mint 500 HONEY to the DAO",
+            "Burn 20 HONEY from the DAO",
             "Change HONEY's name / logo / description",
         ]);
         expect(screen.queryByTestId("action-raw")).toBeNull();
-        expect(cards[2]).toHaveTextContent("Burned from the balance of");
+        expect(cards[0]).toHaveTextContent("The DAO leaves HONEY's page");
+        // a burn's title says it all: the amount and whose tokens they are, with no line under it
+        expect(cards[2]).toHaveTextContent("Burn 20 HONEY from the DAO");
+        expect(within(cards[2]).queryByTestId("token-detail")).toBeNull();
+        expect(cards[3]).toHaveTextContent("It replaces the token's whole metadata");
         expect(cards[3]).toHaveTextContent("Name: Honey");
         expect(cards[3]).toHaveTextContent("Symbol: HONEY");
         expect(cards[3]).toHaveTextContent("URI: https://example.org/h.png");
@@ -323,12 +397,59 @@ describe("WhatItDoes: token messages", () => {
         expect(JSON.parse(screen.getByTestId("raw-messages-json").textContent ?? "null")).toHaveLength(4);
     });
 
-    it("giving the admin up says only chain governance can name a new one", () => {
+    it("a metadata change of the texts alone says only those", () => {
+        const actions: MsgAction[] = [{type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Sweet", symbol: "HONEY", description: "", uri: "https://example.org/h.png", textsOnly: true}];
+        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} />);
+        const card = screen.getByTestId("action");
+        expect(card).toHaveTextContent("Change HONEY's name and description");
+        expect(card).toHaveTextContent("Name: Sweet");
+        expect(card).not.toHaveTextContent(/Symbol:|URI:|whole metadata/);
+    });
+
+    it("a metadata message that changes the symbol says so", () => {
+        const actions: MsgAction[] = [{type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Honey", symbol: "SUGAR", description: "", uri: ""}];
+        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} />);
+        expect(screen.getByTestId("action")).toHaveTextContent("Symbol: SUGAR");
+        expect(screen.getByTestId("action")).toHaveTextContent("No description");
+    });
+
+    it("minting off and the fees, and a mint's supply before and after while the token is known", () => {
+        const actions: MsgAction[] = [
+            {type: "token_disable_minting", denom: HONEY, token: "HONEY"},
+            {type: "token_set_fees", denom: HONEY, token: "HONEY", fees: {communityPool: "", transferFeePct: "1", gasSurchargePct: "0"}},
+            {type: "token_mint", coin: {denom: HONEY, amount: "500"}, to: DAO, subDao: null},
+        ];
+        const page = (tokenFacts?: (denom: string) => {supply: string; decimals: number; fees: null}) => (
+            <WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} tokenFacts={tokenFacts} />
+        );
+        const {unmount} = wrap(page(() => ({supply: "1000", decimals: 0, fees: null})));
+        expect(screen.getAllByTestId("action-title").map((t) => t.textContent)).toEqual(["Turn off minting of HONEY for good", "Change HONEY's fees", "Mint 500 HONEY to the DAO"]);
+        expect(screen.getAllByTestId("token-detail").map((t) => t.textContent)).toEqual([
+            "Nobody can mint it again", "Transfer fee 1% · Gas surcharge 0% · No community pool", "Supply 1,000 → 1,500",
+        ]);
+        unmount();
+        wrap(page());
+        expect(screen.getAllByTestId("token-detail")).toHaveLength(2);
+    });
+
+    it("each supply line starts from what the actions before it leave, a SubDAO's included", () => {
+        const change = (type: "token_mint" | "token_burn", amount: string): MsgAction => (type === "token_mint"
+            ? {type, coin: {denom: HONEY, amount}, to: DAO, subDao: null}
+            : {type, coin: {denom: HONEY, amount}, from: DAO, subDao: null});
+        const actions: MsgAction[] = [
+            change("token_mint", "500"),
+            {type: "admin_execute", daoId: "9", actions: [change("token_burn", "200"), change("token_mint", "10")]},
+            change("token_mint", "1"),
+        ];
+        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} tokenFacts={() => ({supply: "1000", decimals: 0, fees: null})} />);
+        expect(screen.getAllByTestId("token-detail").map((t) => t.textContent)).toEqual(["Supply 1,000 → 1,500", "Supply 1,300 → 1,310", "Supply 1,310 → 1,311"]);
+    });
+
+    it("giving the admin up says what ends", () => {
         const actions: MsgAction[] = [{type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ""}];
         wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} />);
         expect(screen.getByTestId("action-title")).toHaveTextContent("Give up the admin of HONEY");
-        expect(screen.getByTestId("action")).toHaveTextContent("The DAO can no longer mint it or change it, and only chain governance can assign a new admin.");
-        expect(screen.getByTestId("action")).not.toHaveTextContent(/for good|cannot be undone/);
+        expect(screen.getByTestId("action")).toHaveTextContent("Ends minting for good, and every other change");
     });
 
     it("a metadata change with an empty name and symbol shows no blank label", () => {

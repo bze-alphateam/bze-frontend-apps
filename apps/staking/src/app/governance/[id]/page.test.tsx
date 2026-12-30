@@ -181,8 +181,12 @@ describe("Proposal page", () => {
         const timeline = screen.getByTestId("timeline");
         expect(timeline).toHaveTextContent("Voting now2 days 22 hours left");
         expect(screen.getByTestId("deposit")).toHaveTextContent("100,000 BZE · returned unless vetoed");
-        expect(screen.getByRole("link", { name: "bze1dt…zfx4f" }))
-            .toHaveAttribute("href", "https://explorer.getbze.com/accounts/bze1dte8cgjyxnsg4zmrlhfv4h4hnxv5vy8khzfx4f");
+        const proposer = screen.getByTitle("bze1dte8cgjyxnsg4zmrlhfv4h4hnxv5vy8khzfx4f");
+        expect(proposer).toHaveTextContent(/^bze1dt…zfx4f$/);
+        expect(proposer.closest("a")).toBeNull();
+        const proposerLink = screen.getByRole("link", { name: "View bze1dt…zfx4f on Explorer" });
+        expect(proposerLink).toHaveAttribute("href", "https://explorer.getbze.com/accounts/bze1dte8cgjyxnsg4zmrlhfv4h4hnxv5vy8khzfx4f");
+        expect(proposerLink).toHaveAttribute("data-app", "explorer");
     });
 
     it("asks the voter for nothing without a wallet", () => {

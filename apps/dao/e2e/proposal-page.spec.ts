@@ -43,10 +43,10 @@ test.describe("a static-list proposal in voting", () => {
         // a member list counts the turnout in members
         await expect(page.getByTestId("bar-quorum").getByTestId("bar-value")).toHaveText("1 of 2");
         await expect(page.getByTestId("bar-quorum").getByTestId("bar-met")).toHaveText("Met");
-        await expect(page.getByTestId("bar-quorum").getByTestId("bar-text")).toHaveText("Needs at least 40% of members");
+        await expect(page.getByTestId("bar-quorum").getByTestId("bar-text")).toHaveText("At least 40%");
         await expect(page.getByTestId("bar-quorum")).toHaveAttribute("data-met", "true");
         await expect(page.getByTestId("bar-threshold").getByTestId("bar-value")).toHaveText("100%");
-        await expect(page.getByTestId("bar-threshold").getByTestId("bar-text")).toHaveText("Needs more than 50% of yes + no");
+        await expect(page.getByTestId("bar-threshold").getByTestId("bar-text")).toHaveText("More than 50% of yes + no");
         await expect(page.getByTestId("bar-expedite-yes")).toHaveCount(0);
         await expect(page.getByTestId("tally-verdict")).toHaveText("If voting ended now, this proposal would pass.");
         await expect(page.getByTestId("money-none")).toHaveText("None: proposals in this DAO are free.");
@@ -140,8 +140,8 @@ test.describe("a stake proposal in voting", () => {
         await expect(actions).toHaveCount(4);
         await expect(actions.nth(0)).toContainText("1");
         await expect(actions.nth(0).getByTestId("action-title")).toHaveText("Pay from the treasury");
-        await expect(actions.nth(1).getByTestId("config-change").first()).toContainText("quorum: 40% → 50%");
-        await expect(actions.nth(1)).toContainText("voting period: 3 days → 2 days");
+        await expect(actions.nth(1).getByTestId("config-change").first()).toContainText("turnout: 40% → 50%");
+        await expect(actions.nth(1)).toContainText("voting time: 3 days → 2 days");
         await expect(actions.nth(2).getByTestId("action-title")).toContainText("Change admin of Stakers club to its own voters");
         await expect(actions.nth(3).getByTestId("action-raw")).toContainText("/cosmos.staking.v1beta1.MsgDelegate");
 
@@ -154,20 +154,21 @@ test.describe("a stake proposal in voting", () => {
 
         await expect(page.getByTestId("tally-yes")).toContainText("BZE");
         await expect(page.getByTestId("bar-quorum").getByTestId("bar-value")).toHaveText("80%");
-        await expect(page.getByTestId("bar-quorum").getByTestId("bar-text")).toContainText("Needs at least 40% of");
+        await expect(page.getByTestId("bar-quorum").getByTestId("bar-text")).toHaveText("At least 40%");
         await expect(page.getByTestId("bar-threshold").getByTestId("bar-value")).toHaveText("93.75%");
         await expect(page.getByTestId("bar-expedite-quorum").getByTestId("bar-value")).toHaveText("80%");
-        await expect(page.getByTestId("bar-expedite-quorum").getByTestId("bar-text")).toHaveText("Needs at least 60%");
+        await expect(page.getByTestId("bar-expedite-quorum").getByTestId("bar-text")).toHaveText("At least 60%");
         await expect(page.getByTestId("bar-expedite-yes").getByTestId("bar-value")).toHaveText("75%");
-        await expect(page.getByTestId("bar-expedite-yes").getByTestId("bar-text")).toContainText("Needs more than 70% of");
+        await expect(page.getByTestId("bar-expedite-yes").getByTestId("bar-text")).toContainText("More than 70% of all");
         await expect(page.getByTestId("bar-expedite-yes")).toHaveAttribute("data-met", "true");
         // the expedite pair first, then the regular bars
-        await expect(page.getByTestId("tally-panel")).toContainText("To settle early (expedite bars, against all");
-        await expect(page.getByTestId("tally-panel")).toContainText("At the end of voting (regular bars)");
+        await expect(page.getByTestId("tally-panel")).toContainText("To settle early");
+        await expect(page.getByTestId("tally-panel")).toContainText("At the end of voting");
 
-        await expect(page.getByTestId("money-cost")).toContainText("sent to the DAO's treasury");
-        await expect(page.getByTestId("money-deposit")).toContainText("held by the module");
-        await expect(page.getByTestId("deposit-if-passes")).toContainText("Back to the proposer");
+        await expect(page.getByTestId("money-cost-destination")).toHaveText("To the DAO's treasury");
+        await expect(page.getByTestId("money-cost")).not.toContainText("Never refunded");
+        await expect(page.getByTestId("money-deposit")).not.toContainText("held by the module");
+        await expect(page.getByTestId("deposit-if-passes")).toContainText("Refunded");
         await expect(page.getByTestId("deposit-rule")).toContainText("Burned");
 
         await expect(page.locator('[data-testid="timeline-item"]')).toHaveCount(4);
@@ -246,7 +247,7 @@ test.describe("a stake proposal in voting", () => {
         await expect(page.getByTestId("your-vote")).toContainText("Can't vote");
         await expect(page.getByTestId("vote-disabled-reason")).toContainText("You joined after this proposal started, so your stake counts 0 here.");
         // 1 BZE in staking reward 17, none of it counted, joined at block 150 (the proposal started at 100)
-        await expect(page.getByTestId("not-counted")).toHaveText(/^Your 1 T?BZE in Staking reward 17 doesn't count here: it was added after this proposal started\.$/);
+        await expect(page.getByTestId("not-counted")).toHaveText(/^Your 1 T?BZE in Simple reward #17 doesn't count here: it was added after this proposal started\.$/);
     });
 
     test("with Scan down it still renders from the chain: stake denom from the electorate, votes from the chain's ballots", async ({page, network}) => {
@@ -277,9 +278,9 @@ test.describe("a proposal whose actions failed", () => {
         await expect(page.locator('[data-kind="retry"]')).toContainText("Retry deadline");
         // failed: the chain's retry_deadline, not voting end + the window
         await expect(page.locator('[data-kind="retry-until"]')).toHaveCount(0);
-        await expect(page.getByTestId("tally-verdict")).toHaveText("The tally meets the regular bars.");
+        await expect(page.getByTestId("tally-verdict")).toHaveText("The tally passes.");
         // passed: Scan's record of the deposit
-        await expect(page.getByTestId("deposit-released")).toContainText("Back to the proposer");
+        await expect(page.getByTestId("deposit-released")).toContainText("Refunded");
     });
 });
 
@@ -291,8 +292,8 @@ test.describe("a proposal the chain cleaned up", () => {
         await expect(page.getByTestId("proposal-status")).toHaveText("Rejected");
         await expect(page.getByTestId("settle-banner")).toHaveCount(0);
         await expect(page.getByTestId("proposal-summary")).toContainText("Rejected long ago.");
-        await expect(page.getByTestId("tally-verdict")).toHaveText("The tally does not meet the regular bars.");
-        await expect(page.getByTestId("deposit-released")).toContainText("Kept");
+        await expect(page.getByTestId("tally-verdict")).toHaveText("The tally does not pass.");
+        await expect(page.getByTestId("deposit-released")).toContainText("Burned");
         await expect(page.getByTestId("archived-note")).toContainText("BZE Scan's record");
         await expect(page.locator('[data-kind="cleaned"]')).toBeVisible();
         await expect(page.getByTestId("vote-row")).toHaveCount(2);

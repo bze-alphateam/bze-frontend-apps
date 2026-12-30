@@ -1,8 +1,11 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
-import {act, render, screen, waitFor} from "@testing-library/react";
+import {act, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
-import type {Dao} from "@bze/bze-ui-kit";
+import {
+    AddressWatchProvider, createAddressWatchRegistry, useAddressWatchRegistry, type Dao, type NominationNoticeDeps, type SubDaoDeps, type ScanDaoDetail,
+    type DaoViewDeps, type ProposalDeps, type AddressWatchRegistry, type TreasuryScan,
+} from "@bze/bze-ui-kit";
 
 // The chain feed's NewBlock subscription, captured so a test can deliver blocks.
 const feed = vi.hoisted(() => {
@@ -43,14 +46,7 @@ vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveProposalDeps: {}, li
 
 import {FOURTH, PARAMS, THIRD, WALLET} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
-import type {NominationNoticeDeps} from "@/lib/dao-nominations";
-import type {SubDaoDeps} from "@/lib/dao-subdaos";
-import type {ScanDaoDetail} from "@/lib/dao-types";
-import type {DaoViewDeps} from "@/lib/dao-view-loader";
-import type {ProposalDeps} from "@/lib/proposal-loader";
-import {AddressWatchProvider, createAddressWatchRegistry, useAddressWatchRegistry, type AddressWatchRegistry} from "@/contexts/address-watch";
 import {useBlockchainListener} from "@/hooks/useBlockchainListener";
-import type {TreasuryScan} from "@/lib/treasury-activity";
 import {DaoPage} from "./dao-page";
 
 function deps(dao: Dao, detail: Partial<ScanDaoDetail> | null = {proposals_open: 1, proposals_total: 3}): DaoViewDeps {
@@ -138,12 +134,13 @@ describe("the DAO page", () => {
         });
     });
 
-    it("opens on the Overview: Who controls it, Who votes, Treasury and the wallet's power", async () => {
+    it("opens on the Overview: admin and voters, Who votes with the rules, Treasury and the wallet's power", async () => {
         renderPage(pageDao(), {address: WALLET});
         expect(await screen.findByTestId("overview-tab")).toBeInTheDocument();
         expect(screen.getByTestId("dao-tab-overview")).toHaveAttribute("aria-current", "page");
         expect(screen.getByTestId("control-panel")).toBeInTheDocument();
-        expect(screen.getByTestId("voters-panel")).toBeInTheDocument();
+        expect(screen.queryByText("Who controls it")).toBeNull();
+        expect(within(screen.getByTestId("voters-panel")).getByTestId("rules-toggle")).toHaveAttribute("aria-expanded", "false");
         expect(screen.getByTestId("treasury-panel")).toBeInTheDocument();
         expect(await screen.findByTestId("power-panel")).toBeInTheDocument();
         expect(await screen.findByTestId("proposals-counter")).toHaveTextContent("1/3");
@@ -157,7 +154,9 @@ describe("the DAO page", () => {
         expect(screen.queryByTestId("leave-dao")).toBeNull();
         expect(screen.queryByTestId("request-to-join")).toBeNull();
         expect(screen.queryByText(/Leave/)).toBeNull();
-        expect(screen.queryByTestId("rules-panel")).toBeNull();
+        // the rules are one closed toggle inside Who votes
+        expect(within(screen.getByTestId("voters-panel")).getAllByTestId("rules-toggle")).toHaveLength(1);
+        expect(screen.queryByTestId("rules-list")).toBeNull();
         expect(screen.queryByText(/held by the DAO module/)).toBeNull();
         expect(screen.queryByText(/Proposals are free here/)).toBeNull();
         expect(screen.queryByText(/Member since/)).toBeNull();

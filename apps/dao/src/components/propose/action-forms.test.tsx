@@ -2,10 +2,8 @@ import {useState} from "react";
 import {describe, expect, it, vi} from "vitest";
 import {fireEvent, render, screen, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import type {CoinOption} from "@bze/bze-ui-kit";
+import {payEntry, type CoinOption, type ActionContext, type ActionFields} from "@bze/bze-ui-kit";
 import {ctxWith, OTHER} from "@/test/composer-fixtures";
-import {payEntry} from "@/lib/actions/pay";
-import type {ActionContext, ActionFields} from "@/lib/actions/types";
 import {ACTION_FORMS} from "./action-forms";
 
 const PayForm = ACTION_FORMS.pay;

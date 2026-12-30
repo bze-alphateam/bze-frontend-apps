@@ -1,9 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {fireEvent, render, screen, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import type {DaoProposalMessage} from "@bze/bze-ui-kit";
-import {describeMessages, type MsgAction} from "@/lib/proposal-describe";
-import {truncateAddress} from "@bze/bze-ui-kit";
+import {describeMessages, truncateAddress, type DaoProposalMessage, type MsgAction} from "@bze/bze-ui-kit";
 import {ActionsPanel} from "./actions-panel";
 
 const DAO = "bze1h0neydaoaccountxxxxxxxxxxxxxxxxxey7q";
@@ -40,6 +38,16 @@ describe("ActionsPanel", () => {
     it("has no raw view without the messages, or for a text-only proposal", () => {
         renderPanel(describeMessages(MSGS, {daoAddress: DAO, before: null, formatCoin}));
         expect(screen.queryByTestId("raw-messages")).toBeNull();
+    });
+
+    it("an electorate change names its sources, the Denom Reward by the token's ticker and not the raw denom", () => {
+        const denom = "factory/bze1x/ualpha";
+        const msgs: DaoProposalMessage[] = [{"@type": "/bze.dao.MsgUpdateElectorate", electorate: {sr_ids: ["000000000017"], dr_denom: denom}}];
+        const actions = describeMessages(msgs, {daoAddress: DAO, before: null, formatCoin, tickerOf: (d) => (d === denom ? "ALPHA" : d)});
+        renderPanel(actions, {expanded: true});
+        const card = screen.getByTestId("action");
+        expect(card).toHaveTextContent("Compounded reward of ALPHA, Simple reward #17");
+        expect(card).not.toHaveTextContent(denom);
     });
 
     it("names the DAOs a message names by number, never its id while it is known", () => {
@@ -98,16 +106,17 @@ describe("ActionsPanel: token messages", () => {
         const cards = screen.getAllByTestId("action");
         expect(cards.map((c) => within(c).getByTestId("action-title").textContent)).toEqual([
             `Make ${truncateAddress(DESK)} the admin of HONEY`,
-            `Mint 500 ${HONEY} to Honey DAO`,
-            `Burn 20 ${HONEY}`,
+            `Mint 500 ${HONEY} to the DAO`,
+            `Burn 20 ${HONEY} from the DAO`,
             "Change HONEY's name / logo / description",
             "Give up the admin of HONEY",
         ]);
         expect(screen.queryByTestId("action-raw")).toBeNull();
-        expect(cards[3]).toHaveTextContent("Name: Honey · Symbol: HONEY");
+        expect(cards[3]).toHaveTextContent("It replaces the token's whole metadata");
+        expect(cards[3]).toHaveTextContent("Name: Honey");
+        expect(cards[3]).toHaveTextContent("Symbol: HONEY");
         expect(cards[3]).toHaveTextContent("URI: https://example.org/h.png");
-        expect(cards[4]).toHaveTextContent("only chain governance can assign a new admin");
-        expect(cards[4]).not.toHaveTextContent(/for good|cannot be undone/);
+        expect(cards[4]).toHaveTextContent("Ends minting for good, and every other change");
         expect(JSON.parse(screen.getByTestId("raw-messages-json").textContent ?? "null")).toHaveLength(5);
     });
 

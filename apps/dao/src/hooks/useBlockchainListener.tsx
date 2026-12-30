@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-    getSettings, getChainName, blockchainEventManager,
-    CURRENT_WALLET_BALANCE_EVENT, EPOCH_START_EVENT, SUPPLY_CHANGED_EVENT,
-    TendermintEvent, getChainNativeAssetDenom,
-    getChainFeed, getNewBlockEvents, blockHasAddressTransfer,
-    isBurnEvent, isCoinbaseEvent, isEpochStartEvent, getMintedAmount,
+    getSettings, getChainName, blockchainEventManager, CURRENT_WALLET_BALANCE_EVENT, EPOCH_START_EVENT, SUPPLY_CHANGED_EVENT, TendermintEvent,
+    getChainNativeAssetDenom, getChainFeed, getNewBlockEvents, blockHasAddressTransfer, isBurnEvent, isCoinbaseEvent, isEpochStartEvent, getMintedAmount,
+    type AddressWatchRegistry,
 } from "@bze/bze-ui-kit";
 import {useChain} from "@interchain-kit/react";
-import type {AddressWatchRegistry} from "@/contexts/address-watch";
 
 const dispatchBlockEvents = (events: TendermintEvent[]) => {
     if (!events) return;
