@@ -151,6 +151,25 @@ test("a token whose admin is no DAO has no DAO section, no link and says so on t
     await expect(page.getByRole("heading", {level: 1, name: "NOAD has no DAO"})).toBeVisible();
 });
 
+test("only the token's admin can create its DAO", async ({page}) => {
+    await page.goto(daoPage({create: "new"}));
+
+    await expect(page.getByRole("heading", {level: 1, name: "Create a DAO for NOAD"})).toBeVisible();
+    await expect(page.getByRole("heading", {name: "Only NOAD's admin can do this"})).toBeVisible();
+    await expect(page.getByRole("textbox")).toHaveCount(0);
+    await page.getByRole("link", {name: "Back to NOAD"}).click();
+    await expect(page).toHaveURL(tokenPage);
+});
+
+test("a token with a DAO needs no other one", async ({page, network}) => {
+    answerWithDaos(network);
+    await page.goto(daoPage({create: "new"}));
+
+    await expect(page.getByRole("heading", {name: "NOAD already has a DAO"})).toBeVisible();
+    await page.getByRole("link", {name: "Open the DAO"}).click();
+    await expect(page.getByRole("heading", {level: 1, name: "NOAD Council"})).toBeVisible();
+});
+
 test("the token page sums up the DAO its stakers vote in, right under Stake", async ({page, network}) => {
     answerWithDaos(network);
     await page.goto(tokenPage);

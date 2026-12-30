@@ -556,6 +556,16 @@ export const freeProposalsWarning = (config: DaoConfig, maxOpen?: string): strin
     return `Proposals are free here, so anyone allowed to submit can keep ${slots} busy. Fine for a council you trust; for open DAOs add a cost or a deposit that isn't always refunded. A self-owned DAO can only fix this by a proposal.`;
 }
 
+/** The short Free proposals warning: one sentence with the real number of slots, and why a deposit does not stop it. */
+export const freeProposalsLine = (config: DaoConfig, maxOpen?: string): string => {
+    const slots = maxOpen ? `all ${maxOpen} proposal slots` : 'every proposal slot';
+    // free only with no cost: a deposit then means one that always comes back
+    const refundedDeposit = !!config.proposal_deposit && /[1-9]/.test(config.proposal_deposit.amount);
+    return refundedDeposit
+        ? `Proposals cost nothing here: the deposit always comes back, so anyone who can submit can fill ${slots}.`
+        : `Proposals are free: anyone who can submit can fill ${slots}.`;
+};
+
 // ---------------------------------------------------------------------------
 // The draft
 
@@ -981,6 +991,25 @@ export const visibleRulesFields = (rules: DaoRulesDraft): DaoRulesField[] => {
                 return true;
         }
     });
+};
+
+/**
+ * The rules with expedited proposals switched on or off. Switching them on shows their fields, so the ones below the
+ * normal vote's (or longer than its voting time) are brought up to it first: they open valid.
+ */
+export const withExpedite = (rules: DaoRulesDraft, on: boolean): DaoRulesDraft => {
+    if (!on) return {...rules, allowExpedite: false};
+    const below = (v: string, floor: string) => !NUMBER.test(v.trim()) || (NUMBER.test(floor.trim()) && new BigNumber(v.trim()).isLessThan(floor.trim()));
+    const expedited = durationFieldSeconds(rules.expeditedDays, rules.expeditedUnit);
+    const voting = durationFieldSeconds(rules.votingDays, rules.votingUnit);
+    const longer = expedited === undefined || (voting !== undefined && expedited > voting);
+    return {
+        ...rules,
+        allowExpedite: true,
+        expediteQuorumPct: below(rules.expediteQuorumPct, rules.quorumPct) ? rules.quorumPct : rules.expediteQuorumPct,
+        expediteThresholdPct: below(rules.expediteThresholdPct, rules.thresholdPct) ? rules.thresholdPct : rules.expediteThresholdPct,
+        ...(longer ? {expeditedDays: rules.votingDays, expeditedUnit: rules.votingUnit} : {}),
+    };
 };
 
 const sameNumber = (a: string, b: string): boolean => {

@@ -3,7 +3,7 @@ import BigNumber from "bignumber.js";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {
-    type Asset, createSubDaoConsent, type Dao, type DaoParams, type DaoProposal, type DaoProposalResponse, type ProposalDeps, type ScanActivity, type StakeSource, type SubDaoConsentScan,
+    type Asset, browserStorage, createSubDaoConsent, type Dao, type DaoParams, type DaoProposal, type DaoProposalResponse, type DaoStakeSource, type ProposalDeps, type ScanActivity, type StakeSource, type SubDaoConsentScan, withPageMemory,
 } from "@bze/bze-ui-kit";
 
 import {type DaoReads, DaoReadsProvider} from "@/hooks/token-site/useDaoReads";
@@ -67,8 +67,16 @@ const scanRow = (item: DaoProposal) => ({
     denominator: item.pinned_denominator, settled_height: null, message_types: [],
 }) as Awaited<ReturnType<ProposalDeps["scan"]["listForDao"]>>["items"][number];
 
+/** What stakes ALPHA: the holders pool, a program and one that unlocks too soon for a DAO; and one of another token. */
+export const STAKING: DaoStakeSource[] = [
+    {kind: "dr", id: ALPHA, stakingDenom: ALPHA, lock: 7, staked: "12500000000"},
+    {kind: "sr", id: "0012", stakingDenom: ALPHA, lock: 14, staked: "0"},
+    {kind: "sr", id: "0013", stakingDenom: ALPHA, lock: 3, staked: "800000000"},
+    {kind: "sr", id: "0014", stakingDenom: "ubze", lock: 14, staked: "5"},
+];
+
 /** The chain's limits. */
-const PARAMS: DaoParams = {
+export const PARAMS: DaoParams = {
     max_sr_per_dao: "5", max_static_members: "128", max_open_proposals: "10", max_msgs_per_proposal: "16", max_proposal_bytes: "20000", max_title_len: "140",
     max_summary_len: "5000", min_voting_period: "3600s", max_voting_period: "7776000s", execution_window: "1209600s", cleanup_batch_size: "100",
     dao_creation_fee: {denom: "ubze", amount: "50000000000"}, dao_creation_fee_destination: "burner", min_electorate_lock_days: 5, min_expedite_delay: "86400s",
@@ -222,6 +230,19 @@ export function daoReads(over: Partial<DaoWorld> = {}): DaoReads {
         nominations: {getController, getDaoByAddress},
         daoSearch: null,
         transactions: {landing: async () => "notfound", events: async () => []},
+        setup: {
+            getParams,
+            getSources: async () => STAKING,
+            getDao,
+            denomAdmin: async () => WALLET,
+            stakingRewardDenom: async () => ALPHA,
+            scan: {filtersSupported: async () => "yes", listDaos: async () => ({items: [], next_cursor: null, supported: true, total: null})},
+            daoDetail: async () => null,
+            landing: async () => "notfound",
+            events: async () => [],
+        },
+        // A new one each time, as after a reload of the page.
+        setupStorage: withPageMemory(browserStorage),
         ...reads,
     };
 }

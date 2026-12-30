@@ -7,9 +7,10 @@ import {getAddressBalances} from '../../query/bank';
 import {getDenomReward, getDenomRewardParticipations} from '../../query/denom_rewards';
 import {getRestClient} from '../../query/client';
 import {getDenomConfigInfo} from '../../query/denom_config';
-import {getFactoryDenomAuthority} from '../../query/factory';
+import {getFactoryDenomAdmin, getFactoryDenomAuthority} from '../../query/factory';
+import {getStakingRewardDenom} from '../../query/staking_reward_denom';
 import {getAllSupplyMetadata} from '../../query/supply';
-import {getDaoStakeSources, getTxEvents} from '../../query/dao_sources';
+import {getDaoStakeSources, getTxEvents, getTxLanding} from '../../query/dao_sources';
 import {getStakingRewardParticipantByAddress} from '../../query/rewards';
 import {bze} from '@bze/bzejs';
 import {PageRequest} from '@bze/bzejs/cosmos/base/query/v1beta1/pagination';
@@ -27,6 +28,7 @@ import {createRelationScan, type RelationChain, type RelationDeps} from './propo
 import type {SubDaoDeps} from './dao-subdaos';
 import {createDaoSearch, type DaoSearchClient} from './dao-search';
 import type {SubDaoLookup} from './sub-dao-created';
+import type {TokenDaoSetupDeps} from './token-dao-setup';
 import {createSubDaoConsent, type SubDaoConsent} from './sub-dao-consent';
 import type {ConsentedSubDaosServices} from './consented-sub-daos';
 import {defaultDirectSubDaosServices} from '../../utils/dao/direct-sub-daos';
@@ -77,6 +79,19 @@ export const liveDaoViewChain: DaoViewChain = {
 export const liveDaoViewDeps: DaoViewDeps = {
     chain: liveDaoViewChain,
     scan: createDaoPageScan(browserScanGetter),
+};
+
+/** What setting a token's DAO up reads. */
+export const liveTokenDaoSetupDeps: TokenDaoSetupDeps = {
+    getParams: getDaoParams,
+    getSources: getDaoStakeSources,
+    getDao,
+    denomAdmin: getFactoryDenomAdmin,
+    stakingRewardDenom: getStakingRewardDenom,
+    scan: liveDaoScan,
+    daoDetail: (id) => liveDaoViewDeps.scan.daoDetail(id),
+    landing: getTxLanding,
+    events: getTxEvents,
 };
 
 /** The DAO page's Treasury tab: Scan's activity of the DAO's account. */

@@ -32,7 +32,7 @@ describe("resolveTokenDao", () => {
     });
 
     it("none: the admin is a wallet", async () => {
-        expect(await resolveTokenDao(HONEY, services(null))).toEqual({status: "none", reason: "not-a-dao"});
+        expect(await resolveTokenDao(HONEY, services(null))).toEqual({status: "none", reason: "not-a-dao", admin: DAO_ADDRESS});
     });
 
     it("none: the admin was renounced, and no DAO is looked up", async () => {

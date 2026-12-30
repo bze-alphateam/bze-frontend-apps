@@ -14,9 +14,7 @@ import {useCoinOptions} from '../../hooks/useCoinOptions';
 import {useBalance, useBalances} from '../../hooks/useBalances';
 import {useBZETx} from '../../hooks/useTx';
 import {useCreateDao} from '../../hooks/useCreateDao';
-import {useFeeEstimate} from '../../hooks/useFeeEstimate';
-import {useGasFeeEstimate} from '../../hooks/useGasFeeEstimate';
-import {useTxFeeDenom} from '../../hooks/useTxFeeDenom';
+import {useDaoCreationFee} from '../../hooks/useDaoCreationFee';
 import {AppLink} from '../app-identity/app-button';
 import {FeeEstimateRow} from '../fee-estimate';
 import {canAffordTx} from '../../utils/gas_fee';
@@ -39,10 +37,8 @@ import {
     CreateDaoLocked,
     CreateDaoPreset,
     CreateDaoStep,
-    daoCreationFeeText,
     daoSupplyOf,
     daoFeeDestinationTail,
-    daoFeeDestinationText,
     describeProposalMoney,
     freeProposalsWarning,
     withPresetDeposit,
@@ -262,16 +258,8 @@ const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) =
     const {denomTicker, denomDecimals} = useAssets();
     const {tx} = useBZETx();
     const {submit, check, status, error: submitError, txHash} = useCreateDao({tx, fetchTxEvents: services.fetchTxEvents, getTxLanding: services.getTxLanding});
-    const fee = params.dao_creation_fee;
-    const hasFee = /[1-9]/.test(fee.amount);
-    const gas = useGasFeeEstimate('create-dao');
-    const estimate = useFeeEstimate(hasFee ? {denom: fee.denom, amount: fee.amount} : undefined, {gasFee: gas.estimate});
-    const {denom: txFeeDenom} = useTxFeeDenom();
-    // what the chain will really take (fee token or BZE) and the balance it is taken from
-    const payDenom = estimate.resolvedFee?.denom ?? fee.denom;
+    const {fee, hasFee, gas, estimate, payDenom, text: feeText, cannotPay} = useDaoCreationFee(params);
     const {balance} = useBalance(payDenom);
-    const feeText = daoCreationFeeText({fee, destination: params.dao_creation_fee_destination, txFeeDenom, decimalsOf: denomDecimals, tickerOf: denomTicker});
-    const cannotPay = hasFee && !estimate.isLoading && estimate.method === 'insufficient';
     const {getBalanceByDenom} = useBalances();
     // how much is missing once the gas and the fee are summed, preferring the denom the fee is taken in
     const shortfalls = cannotPay
