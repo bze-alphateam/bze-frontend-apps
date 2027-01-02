@@ -321,7 +321,7 @@ class Writer {
  */
 export function builderToJson(table: DescriptorTable, typeUrl: string, values: MessageValue, daoAddress: string): BuiltMessage {
     const protoName = table.types[typeUrl];
-    if (!protoName) return {ok: false, problems: [{path: '', message: `The builder does not know ${typeUrl}.`}]};
+    if (!protoName) return {ok: false, problems: [{path: '', message: `The builder does not know ${typeUrl}.`}], text: JSON.stringify({'@type': typeUrl}, null, 2)};
     const writer = new Writer(table);
     const json = writer.message(protoName, withSigner(values, signerLock(typeUrl), daoAddress), '');
     const text = JSON.stringify({'@type': typeUrl, ...json}, null, 2);
