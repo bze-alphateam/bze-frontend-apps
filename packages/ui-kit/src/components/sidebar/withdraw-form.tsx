@@ -34,6 +34,7 @@ import {getChainName} from '../../constants/chain';
 import {MaxInputGroup} from '../max-input-group';
 import {useIbcRouteStatus} from '../../hooks/useIbcRouteStatus';
 import {RouteStoppedNotice} from './route-stopped-notice';
+import {TransferAddressRow} from './transfer-address-row';
 import {usePausedMessages} from '../../hooks/usePausedMessages';
 import {PausedActionNotice} from '../paused-action-notice';
 import {useRouteLimit} from '../../hooks/useRouteLimit';
@@ -141,7 +142,7 @@ export const WithdrawForm = () => {
         };
     }, [selectedAsset, amount]);
 
-    const {executeTransfer, isExecuting, progressMessage} = useBridgeTransfer({
+    const {executeTransfer, isExecuting, progressMessage, destAddress} = useBridgeTransfer({
         direction: 'withdraw',
         asset: selectedAsset,
         destination: selectedDestination,
@@ -250,6 +251,8 @@ export const WithdrawForm = () => {
     }, [amount, sourceBalance]);
 
     const destDisplayName = selectedDestination?.displayName ?? '';
+    const destConnected = !!selectedDestination && destWalletStatus === WalletState.Connected;
+    const preview = amount ? routePreview : undefined;
 
     return (
         <VStack gap="14px" align="stretch">
@@ -403,11 +406,16 @@ export const WithdrawForm = () => {
                 </Box>
             )}
 
-            {/* Route preview */}
-            {routePreview && amount && (
+            {/* Summary: the receiving address as soon as its chain is connected, the rest once there is an amount */}
+            {(preview || destConnected) && (
                 <DrawerRoute>
-                    <DrawerKV label="Recipient gets" size={14}><DrawerMono size={14}><b>{routePreview.estimatedOutput} {routePreview.estimatedOutputTicker}</b></DrawerMono></DrawerKV>
-                    <DrawerKV label="Estimated time" size={12}>{formatDuration(routePreview.estimatedDurationSeconds)}</DrawerKV>
+                    {preview && (
+                        <DrawerKV label="Recipient gets" size={14}><DrawerMono size={14}><b>{preview.estimatedOutput} {preview.estimatedOutputTicker}</b></DrawerMono></DrawerKV>
+                    )}
+                    {destConnected && <TransferAddressRow label="To" address={destAddress}/>}
+                    {preview && (
+                        <DrawerKV label="Estimated time" size={12}>{formatDuration(preview.estimatedDurationSeconds)}</DrawerKV>
+                    )}
                 </DrawerRoute>
             )}
 
