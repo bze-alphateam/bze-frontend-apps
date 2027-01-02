@@ -1,44 +1,13 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 
-// Each chain has the address the wallet library restored from localStorage (`cached`) and the
-// address the extension reports now (`live`). The wallet behaves as the library's does:
-// refreshAccount() moves the live address into the cache and never throws, a failed read marks
-// the chain disconnected and clears the cache, and getAccount() answers from the cache or asks
-// the extension again.
-const { chains, executeIbcTransfer, toastMock } = vi.hoisted(() => ({
-    chains: {} as Record<string, { cached?: string; live?: string; refreshFails?: boolean; hangs?: boolean; disconnected?: boolean }>,
+const { executeIbcTransfer, toastMock } = vi.hoisted(() => ({
     executeIbcTransfer: vi.fn(),
-    toastMock: { error: vi.fn() },
+    toastMock: { error: vi.fn(), warning: vi.fn() },
 }))
 
-vi.mock('@interchain-kit/react', () => ({
-    useChain: (chainName: string) => {
-        const chain = chains[chainName]
-        return {
-            address: chain.cached,
-            wallet: {
-                get walletState() {
-                    return chain.disconnected ? 'Disconnected' : 'Connected'
-                },
-                refreshAccount: async () => {
-                    if (chain.hangs) return new Promise<void>(() => {})
-                    if (chain.refreshFails) {
-                        chain.disconnected = true
-                        chain.cached = undefined
-                        return
-                    }
-                    chain.cached = chain.live
-                },
-                getAccount: async () => {
-                    if (!chain.cached) chain.cached = chain.live
-                    return chain.cached ? { address: chain.cached } : undefined
-                },
-            },
-        }
-    },
-}))
+vi.mock('@interchain-kit/react', async () => ({ useChain: (await import('./test/fake-chains')).useFakeChain }))
 vi.mock('./useIbcBridgeTransfer', () => ({
     useIbcBridgeTransfer: () => ({ executeIbcTransfer, isExecuting: false, progressMessage: '' }),
 }))
@@ -48,6 +17,7 @@ vi.mock('../constants/chain', async (importOriginal) => ({
     getChainName: () => 'beezee',
 }))
 
+import { chains } from './test/fake-chains'
 import { useBridgeTransfer } from './useBridgeTransfer'
 
 type Input = Parameters<typeof useBridgeTransfer>[0]
@@ -72,11 +42,15 @@ const DEPOSIT = {
     routePreview: undefined,
 } as unknown as Input
 
-const run = async (input: Input) => {
+/** Renders the hook, waits until the addresses are displayed, then sends. */
+const run = async (input: Input, beforeSend?: () => void) => {
     const { result } = renderHook(() => useBridgeTransfer(input))
+    await waitFor(() => expect(result.current.destAddress).toBeDefined())
+    if (input.direction === 'deposit') await waitFor(() => expect(result.current.sourceAddress).toBeDefined())
+    beforeSend?.()
     let ok = false
     await act(async () => { ok = await result.current.executeTransfer() })
-    return ok
+    return { ok, result }
 }
 
 beforeEach(() => {
@@ -90,7 +64,7 @@ describe('useBridgeTransfer', () => {
     it('withdraws to the address the wallet reports now, not the restored one', async () => {
         chains.atomone = { cached: 'atone1previous', live: 'atone1current' }
 
-        expect(await run(WITHDRAW)).toBe(true)
+        expect((await run(WITHDRAW)).ok).toBe(true)
 
         expect(executeIbcTransfer).toHaveBeenCalledWith({
             isDeposit: false,
@@ -106,7 +80,7 @@ describe('useBridgeTransfer', () => {
     it('deposits to the BeeZee address the wallet reports now', async () => {
         chains.beezee = { cached: 'bze1previous', live: 'bze1current' }
 
-        expect(await run(DEPOSIT)).toBe(true)
+        expect((await run(DEPOSIT)).ok).toBe(true)
 
         expect(executeIbcTransfer).toHaveBeenCalledWith({
             isDeposit: true,
@@ -120,20 +94,26 @@ describe('useBridgeTransfer', () => {
     })
 
     it('sends nothing when reading the destination address fails, even if a second read would answer', async () => {
-        chains.atomone = { cached: 'atone1previous', live: 'atone1current', refreshFails: true }
+        const { ok } = await run(WITHDRAW, () => { chains.atomone.refreshFails = true })
 
-        expect(await run(WITHDRAW)).toBe(false)
+        expect(ok).toBe(false)
 
         expect(executeIbcTransfer).not.toHaveBeenCalled()
         expect(toastMock.error).toHaveBeenCalledWith('Transfer failed', expect.stringContaining('reconnect'))
     })
 
-    it('sends nothing when the wallet does not answer', async () => {
+    it.each([
+        ['before any address was displayed', false],
+        ['after the address was displayed', true],
+    ])('sends nothing when the wallet does not answer, %s', async (_, displayed) => {
+        const never = new Promise<void>(() => {})
+        if (!displayed) chains.atomone = { cached: 'atone1previous', live: 'atone1current', answers: never }
+        const { result } = renderHook(() => useBridgeTransfer(WITHDRAW))
+        if (displayed) await waitFor(() => expect(result.current.destAddress).toBe('atone1current'))
+        chains.atomone.answers = never
+
         vi.useFakeTimers()
         try {
-            chains.atomone = { cached: 'atone1previous', live: 'atone1current', hangs: true }
-            const { result } = renderHook(() => useBridgeTransfer(WITHDRAW))
-
             let ok: boolean | undefined
             await act(async () => {
                 const pending = result.current.executeTransfer().then((r) => { ok = r })
@@ -143,18 +123,55 @@ describe('useBridgeTransfer', () => {
 
             expect(ok).toBe(false)
             expect(executeIbcTransfer).not.toHaveBeenCalled()
-            expect(toastMock.error).toHaveBeenCalledWith('Transfer failed', expect.stringContaining('reconnect'))
+            if (displayed) expect(toastMock.error).toHaveBeenCalledWith('Transfer failed', expect.stringContaining('reconnect'))
+            else expect(toastMock.warning).toHaveBeenCalledWith('Waiting for your wallet', expect.stringContaining('nothing was sent'))
         } finally {
             vi.useRealTimers()
         }
     })
 
     it('asks for a wallet connection when the destination chain is not connected', async () => {
-        chains.atomone = {}
+        chains.atomone = { disconnected: true }
+        const { result } = renderHook(() => useBridgeTransfer(WITHDRAW))
 
-        expect(await run(WITHDRAW)).toBe(false)
+        let ok: boolean | undefined
+        await act(async () => { ok = await result.current.executeTransfer() })
 
+        expect(ok).toBe(false)
+        expect(result.current.destAddress).toBeUndefined()
         expect(executeIbcTransfer).not.toHaveBeenCalled()
         expect(toastMock.error).toHaveBeenCalledWith('Transfer failed', expect.stringContaining('AtomOne'))
+    })
+
+    it('sends nothing when the destination address changed since it was displayed, then sends on a second confirmation', async () => {
+        const { ok, result } = await run(WITHDRAW, () => { chains.atomone.live = 'atone1other' })
+
+        expect(ok).toBe(false)
+        expect(executeIbcTransfer).not.toHaveBeenCalled()
+        expect(toastMock.warning).toHaveBeenCalledTimes(1)
+        await waitFor(() => expect(result.current.destAddress).toBe('atone1other'))
+
+        await act(async () => { await result.current.executeTransfer() })
+        expect(executeIbcTransfer).toHaveBeenCalledWith(expect.objectContaining({ destAddress: 'atone1other' }))
+    })
+
+    it('sends nothing when either end of a deposit changed since it was displayed', async () => {
+        expect((await run(DEPOSIT, () => { chains.atomone.live = 'atone1other' })).ok).toBe(false)
+        expect((await run(DEPOSIT, () => { chains.beezee.live = 'bze1other' })).ok).toBe(false)
+
+        expect(executeIbcTransfer).not.toHaveBeenCalled()
+        expect(toastMock.warning).toHaveBeenCalledTimes(2)
+    })
+
+    it('reads the address again when the destination changes', async () => {
+        chains.osmosis = { cached: 'osmo1previous', live: 'osmo1current' }
+        const toOsmosis = { ...WITHDRAW, destination: { chainName: 'osmosis', displayName: 'Osmosis', bzeSideChannelId: 'channel-0' } } as unknown as Input
+        const { result, rerender } = renderHook((input: Input) => useBridgeTransfer(input), { initialProps: WITHDRAW })
+        await waitFor(() => expect(result.current.destAddress).toBe('atone1current'))
+
+        rerender(toOsmosis)
+
+        expect(result.current.destAddress).toBeUndefined()
+        await waitFor(() => expect(result.current.destAddress).toBe('osmo1current'))
     })
 })

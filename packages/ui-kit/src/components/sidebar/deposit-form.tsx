@@ -33,6 +33,7 @@ import {DepositLimitNote} from './deposit-limit-note';
 import {MaxInputGroup} from '../max-input-group';
 import {useIbcRouteStatus} from '../../hooks/useIbcRouteStatus';
 import {RouteStoppedNotice} from './route-stopped-notice';
+import {TransferAddressRow} from './transfer-address-row';
 import {useRouteLimit} from '../../hooks/useRouteLimit';
 import {RouteLimitLine, routeLimitError} from './route-limit';
 import {clearRateLimitCache} from '../../query/rate_limit';
@@ -174,7 +175,7 @@ export const DepositForm = () => {
     }, [selectedAsset, amount]);
 
     // ─── Transfer ──────────────────────────────────────────────────────────
-    const {executeTransfer, isExecuting, progressMessage} = useBridgeTransfer({
+    const {executeTransfer, isExecuting, progressMessage, sourceAddress: shownSourceAddress, destAddress} = useBridgeTransfer({
         direction: 'deposit',
         asset: selectedAsset,
         amount,
@@ -274,6 +275,8 @@ export const DepositForm = () => {
     }, [amount, sourceBalance]);
 
     const sourceDisplayName = selectedAsset?.counterparty.displayName ?? '';
+    const sourceConnected = !!selectedAsset && sourceWalletStatus === WalletState.Connected;
+    const preview = amount ? routePreview : undefined;
 
     // A warning only, never an error: the amount is the whole source balance, compared in base
     // units, and the coin may pay the fee on the source chain, so the wallet may find nothing
@@ -481,11 +484,17 @@ export const DepositForm = () => {
                 ? <RouteLimitLine limit={routeLimit} decimals={selectedAsset.bzeAsset.decimals} ticker={selectedAsset.bzeAsset.ticker} direction="receive"/>
                 : (selectedAsset || sent ? <DepositLimitNote sent={sent}/> : null)}
 
-            {/* Route preview */}
-            {routePreview && amount && (
+            {/* Summary: both addresses as soon as the source chain is connected, the rest once there is an amount */}
+            {(preview || sourceConnected) && (
                 <DrawerRoute>
-                    <DrawerKV label="You receive on BeeZee" size={14}><DrawerMono size={14}><b>{routePreview.estimatedOutput} {routePreview.estimatedOutputTicker}</b></DrawerMono></DrawerKV>
-                    <DrawerKV label="Estimated time" size={12}>{formatDuration(routePreview.estimatedDurationSeconds)}</DrawerKV>
+                    {preview && (
+                        <DrawerKV label="You receive on BeeZee" size={14}><DrawerMono size={14}><b>{preview.estimatedOutput} {preview.estimatedOutputTicker}</b></DrawerMono></DrawerKV>
+                    )}
+                    {sourceConnected && <TransferAddressRow label="From" address={shownSourceAddress}/>}
+                    {sourceConnected && <TransferAddressRow label="To" address={destAddress}/>}
+                    {preview && (
+                        <DrawerKV label="Estimated time" size={12}>{formatDuration(preview.estimatedDurationSeconds)}</DrawerKV>
+                    )}
                     {feeDisplay && (
                         <DrawerKV label="Fee" size={12}>{feeDisplay}</DrawerKV>
                     )}

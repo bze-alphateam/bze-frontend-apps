@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ChakraProvider } from '@chakra-ui/react'
 
-const { executeTransfer, bridgeable, status, limitState } = vi.hoisted(() => ({
+const { executeTransfer, toastMock, bridgeable, status, limitState } = vi.hoisted(() => ({
     limitState: { value: { stopped: false } as Record<string, unknown>, calls: [] as unknown[][] },
     executeTransfer: vi.fn(),
+    toastMock: { error: vi.fn(), warning: vi.fn() },
     bridgeable: { assets: [] as unknown[] },
     status: { channels: [] as string[], denoms: [] as string[], afterRefresh: undefined as undefined | { channels?: string[]; denoms?: string[] } },
 }))
@@ -33,15 +34,15 @@ vi.mock('../../hooks/useRouteLimit', () => ({
 vi.mock('../../hooks/useBridgeableAssets', () => ({
     useBridgeableAssets: () => ({ assets: bridgeable.assets, chains: [], blockedAssets: [], isLoading: false }),
 }))
-vi.mock('../../hooks/useBridgeTransfer', () => ({
-    useBridgeTransfer: () => ({ executeTransfer, isExecuting: false, progressMessage: '' }),
+// The real useBridgeTransfer runs: only the signing below it is replaced.
+vi.mock('../../hooks/useIbcBridgeTransfer', () => ({
+    useIbcBridgeTransfer: () => ({ executeIbcTransfer: executeTransfer, isExecuting: false, progressMessage: '' }),
 }))
+vi.mock('../../hooks/useToast', () => ({ useToast: () => ({ toast: toastMock }) }))
 vi.mock('../../hooks/useCounterpartyBalance', () => ({
     useCounterpartyBalance: () => ({ amount: '5000000', status: 'ready', refetch: vi.fn() }),
 }))
-vi.mock('@interchain-kit/react', () => ({
-    useChain: () => ({ status: 'Connected', connect: vi.fn(), wallet: undefined, address: 'osmo1sender' }),
-}))
+vi.mock('@interchain-kit/react', async () => ({ useChain: (await import('../../hooks/test/fake-chains')).useFakeChain }))
 vi.mock('@interchain-kit/core', () => ({ WalletState: { Connected: 'Connected' } }))
 vi.mock('../../constants/chain', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../constants/chain')>()),
@@ -49,7 +50,17 @@ vi.mock('../../constants/chain', async (importOriginal) => ({
 }))
 
 import { createHiveGlowSystem } from '../../theme'
+import { chains } from '../../hooks/test/fake-chains'
 import { DepositForm } from './deposit-form'
+
+const ADDR = {
+    osmo: 'osmo1current0000000000000000000000aaaaa',
+    osmoOther: 'osmo1other000000000000000000000000ccccc',
+    osmoStale: 'osmo1previous000000000000000000000bbbbb',
+    cosmos: 'cosmos1current00000000000000000000aaaaa',
+    bze: 'bze1current00000000000000000000000aaaaa',
+    bzeStale: 'bze1previous0000000000000000000000bbbbb',
+}
 
 const route = (denom: string, ticker: string, chainName: string, channelId = 'channel-0') => ({
     bzeAsset: { denom, ticker, name: ticker, decimals: 6, logo: '', type: 'ibc', stable: false, verified: true, supply: BigInt(0) },
@@ -72,12 +83,24 @@ const pickAsset = (container: HTMLElement, denom: string) => {
 
 const typeAmount = (value: string) => fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value } })
 
+/** Both addresses were read from the wallet: a transfer goes through only after that. */
+const addressesShown = async (source = ADDR.osmo) => {
+    await screen.findByTitle(source)
+    await screen.findByTitle(ADDR.bze)
+}
+
 const send = async () => {
+    await addressesShown()
     fireEvent.click(screen.getByRole('button', { name: 'Transfer' }))
     await waitFor(() => expect(executeTransfer).toHaveBeenCalled())
 }
 
 beforeEach(() => {
+    toastMock.error.mockReset()
+    toastMock.warning.mockReset()
+    chains.beezee = { cached: ADDR.bze, live: ADDR.bze }
+    chains.osmosis = { cached: ADDR.osmo, live: ADDR.osmo }
+    chains.cosmoshub = { cached: ADDR.cosmos, live: ADDR.cosmos }
     status.channels = []
     status.denoms = []
     limitState.value = { stopped: false }
@@ -221,6 +244,7 @@ describe('DepositForm guardian stops', () => {
         const { container } = render(<DepositForm />, { wrapper })
         pickAsset(container, 'uosmo')
         fireEvent.change(await screen.findByPlaceholderText('0.00'), { target: { value: '1' } })
+        await addressesShown()
         status.afterRefresh = { channels: ['channel-0'] }
 
         fireEvent.click(submit())
@@ -234,6 +258,7 @@ describe('DepositForm guardian stops', () => {
         const { container } = render(<DepositForm />, { wrapper })
         pickAsset(container, 'uosmo')
         fireEvent.change(await screen.findByPlaceholderText('0.00'), { target: { value: '1' } })
+        await addressesShown()
 
         fireEvent.click(submit())
 
@@ -356,5 +381,68 @@ describe('DepositForm max fee warning', () => {
 
         await waitFor(() => expect((screen.getByPlaceholderText('0.00') as HTMLInputElement).value).toBe('5'))
         expect(screen.queryByText(WARNING)).toBeNull()
+    })
+})
+
+describe('DepositForm addresses', () => {
+    const submit = () => screen.getByRole('button', { name: 'Transfer' }) as HTMLButtonElement
+
+    it('shows both ends once connected, before any amount', async () => {
+        const { container } = render(<DepositForm />, { wrapper })
+        pickAsset(container, 'uosmo')
+        await addressesShown()
+
+        expect(screen.getByTestId('transfer-address-from').querySelector(`[title="${ADDR.osmo}"]`)).toBeTruthy()
+        expect(screen.getByTestId('transfer-address-to').querySelector(`[title="${ADDR.bze}"]`)).toBeTruthy()
+    })
+
+    it('shows the connect prompt and no address when the source chain is not connected', async () => {
+        chains.osmosis = { disconnected: true }
+        const { container } = render(<DepositForm />, { wrapper })
+        pickAsset(container, 'uosmo')
+
+        expect(await screen.findByRole('button', { name: 'Connect to osmosis' })).toBeTruthy()
+        expect(screen.queryByTestId('transfer-address-from')).toBeNull()
+        expect(screen.queryByTestId('transfer-address-to')).toBeNull()
+    })
+
+    it('never shows restored addresses the wallet no longer uses', async () => {
+        let answer = () => {}
+        const answers = new Promise<void>(r => { answer = () => r() })
+        chains.osmosis = { cached: ADDR.osmoStale, live: ADDR.osmo, answers }
+        chains.beezee = { cached: ADDR.bzeStale, live: ADDR.bze, answers }
+        const { container } = render(<DepositForm />, { wrapper })
+        pickAsset(container, 'uosmo')
+
+        expect((await screen.findByTestId('transfer-address-from')).textContent).toContain('Waiting for your wallet')
+        expect(screen.getByTestId('transfer-address-to').textContent).toContain('Waiting for your wallet')
+
+        answer()
+
+        await addressesShown()
+        expect(screen.queryByTitle(ADDR.osmoStale)).toBeNull()
+        expect(screen.queryByTitle(ADDR.bzeStale)).toBeNull()
+    })
+
+    it('sends nothing when an address changed since it was shown, and sends after a second confirmation', async () => {
+        executeTransfer.mockResolvedValue(true)
+        const { container } = render(<DepositForm />, { wrapper })
+        pickAsset(container, 'uosmo')
+        await addressesShown()
+        typeAmount('1')
+        chains.osmosis.live = ADDR.osmoOther
+
+        fireEvent.click(submit())
+
+        await addressesShown(ADDR.osmoOther)
+        expect(toastMock.warning).toHaveBeenCalledTimes(1)
+        expect(executeTransfer).not.toHaveBeenCalled()
+
+        fireEvent.click(submit())
+
+        await waitFor(() => expect(executeTransfer).toHaveBeenCalledWith(expect.objectContaining({
+            sourceAddress: ADDR.osmoOther,
+            destAddress: ADDR.bze,
+        })))
     })
 })

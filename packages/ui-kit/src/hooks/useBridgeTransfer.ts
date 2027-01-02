@@ -1,6 +1,6 @@
 'use client'
 
-import {useCallback, useMemo} from "react";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {useChain} from "@interchain-kit/react";
 import {WalletState} from "@interchain-kit/core";
 import type {RoutePreview} from "../types/cross_chain";
@@ -31,6 +31,13 @@ interface UseBridgeTransferReturn {
     executeTransfer: () => Promise<boolean>;
     isExecuting: boolean;
     progressMessage: string;
+    /**
+     * The addresses to show the user, as the wallet reports them now (never the restored copies).
+     * Undefined until the wallet answers or while the chain is not connected. A transfer is sent
+     * only when the addresses read at send time are these. `sourceAddress` is read for deposits only.
+     */
+    sourceAddress: string | undefined;
+    destAddress: string | undefined;
 }
 
 type ChainWallet = ReturnType<typeof useChain>['wallet'];
@@ -44,31 +51,64 @@ const LIVE_ADDRESS_TIMEOUT_MS = 2_000;
  * account switch the cached address of a counterparty chain can still be the previous account's.
  * A transfer must never be addressed from that copy.
  *
- * Undefined when the wallet does not answer in time or the read fails. refreshAccount() does not
- * throw on failure: it marks the chain disconnected, so that state is what tells a failed read.
+ * Undefined when the read fails. refreshAccount() does not throw on failure: it marks the chain
+ * disconnected, so that state is what tells a failed read.
  */
-const liveAddress = async (wallet: ChainWallet): Promise<string | undefined> => {
+const readAddress = async (wallet: ChainWallet): Promise<string | undefined> => {
     if (!wallet) return undefined;
-
-    const read = async (): Promise<string | undefined> => {
+    try {
         await wallet.refreshAccount();
         if (wallet.walletState !== WalletState.Connected) return undefined;
         return (await wallet.getAccount())?.address;
-    };
+    } catch (e) {
+        console.error('[useBridgeTransfer] could not read the live address', e);
+        return undefined;
+    }
+};
 
+/** readAddress() for the send: also undefined when the wallet does not answer in time. */
+const liveAddress = async (wallet: ChainWallet): Promise<string | undefined> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<undefined>((resolve) => {
         timer = setTimeout(() => resolve(undefined), LIVE_ADDRESS_TIMEOUT_MS);
     });
 
     try {
-        return await Promise.race([read(), timeout]);
-    } catch (e) {
-        console.error('[useBridgeTransfer] could not read the live address', e);
-        return undefined;
+        return await Promise.race([readAddress(wallet), timeout]);
     } finally {
         clearTimeout(timer);
     }
+};
+
+interface LiveRead {
+    chainName: string;
+    address: string;
+}
+
+/**
+ * The address to display for a chain: read from the wallet on mount and again whenever the chain,
+ * the wallet, `routeKey` or the library's own copy changes. A read writes its answer into that
+ * copy, so the two differ only when the account has changed since; nothing is shown then until the
+ * new read answers. No timeout here: a locked wallet may answer once the user unlocks it.
+ */
+const useDisplayedAddress = (chain: ReturnType<typeof useChain>, chainName: string, routeKey: string, enabled: boolean) => {
+    const {wallet, address: storedAddress, status} = chain;
+    const [lastRead, setLastRead] = useState<LiveRead | undefined>();
+    const isActive = enabled && status === WalletState.Connected;
+
+    useEffect(() => {
+        if (!isActive) return;
+        let current = true;
+        void readAddress(wallet).then((address) => {
+            if (current) setLastRead(address ? {chainName, address} : undefined);
+        });
+        return () => {
+            current = false;
+        };
+    }, [isActive, wallet, chainName, routeKey, storedAddress]);
+
+    const isShown = isActive && lastRead?.chainName === chainName && lastRead.address === storedAddress;
+    return {address: isShown ? lastRead?.address : undefined, setLastRead};
 };
 
 /**
@@ -104,6 +144,22 @@ export function useBridgeTransfer(input: UseBridgeTransferInput): UseBridgeTrans
 
     const ibcTransfer = useIbcBridgeTransfer(signingChainName);
 
+    const isDeposit = input.direction === 'deposit';
+    const hasRoute = input.direction === 'deposit' ? !!input.asset : !!input.destination;
+    // A withdraw shows only its receiver, so the BeeZee end is read for display on deposits only.
+    const {address: shownBzeAddress, setLastRead: setBzeRead} =
+        useDisplayedAddress(bzeChain, getChainName(), counterpartyChainName, hasRoute && isDeposit);
+    const {address: shownCounterpartyAddress, setLastRead: setCounterpartyRead} =
+        useDisplayedAddress(counterpartyChain, counterpartyChainName, counterpartyChainName, hasRoute);
+
+    // The library keeps one wallet object per wallet and chain, so this tells a send-time read
+    // whether the route it was made for is still the selected one.
+    const counterpartyWallet = counterpartyChain.wallet;
+    const selectedWallet = useRef(counterpartyWallet);
+    useEffect(() => {
+        selectedWallet.current = counterpartyWallet;
+    }, [counterpartyWallet]);
+
     const executeTransfer = useCallback(async (): Promise<boolean> => {
         if (!input.amount) {
             toast.error("Transfer failed", "Missing amount.");
@@ -128,9 +184,20 @@ export function useBridgeTransfer(input: UseBridgeTransferInput): UseBridgeTrans
         // Both ends are read from the wallet at send time, never from the restored state.
         const [bzeAddress, counterpartyAddress] = await Promise.all([
             liveAddress(bzeChain.wallet),
-            liveAddress(counterpartyChain.wallet),
+            liveAddress(counterpartyWallet),
         ]);
+        const isEveryAddressShown = !!shownCounterpartyAddress && (!isDeposit || !!shownBzeAddress);
+        const warnNothingShown = () => toast.warning(
+            "Waiting for your wallet",
+            "Your wallet had not given its address yet, so nothing was sent. Check the address once it appears, then press Transfer again. If it does not appear, reconnect your wallet.",
+        );
         if (!bzeAddress || !counterpartyAddress) {
+            // A failed read disconnects the chain; still connected means the wallet is slow to answer.
+            const isStillConnected = [bzeChain.wallet, counterpartyWallet].every(w => w?.walletState === WalletState.Connected);
+            if (!isEveryAddressShown && isStillConnected) {
+                warnNothingShown();
+                return false;
+            }
             toast.error(
                 "Transfer failed",
                 "Could not read your address from the wallet. Please reconnect your wallet and try again.",
@@ -177,8 +244,31 @@ export function useBridgeTransfer(input: UseBridgeTransferInput): UseBridgeTrans
             };
         }
 
+        // Send only to (and, for a deposit, from) the addresses the user was looking at.
+        const counterpartyMatches = counterpartyAddress === shownCounterpartyAddress;
+        const bzeMatches = !isDeposit || bzeAddress === shownBzeAddress;
+        if (!counterpartyMatches || !bzeMatches) {
+            // The pickers stay usable during the read: never overwrite the read of a newly picked route.
+            if (selectedWallet.current === counterpartyWallet) {
+                setCounterpartyRead({chainName: counterpartyChainName, address: counterpartyAddress});
+                if (isDeposit) setBzeRead({chainName: getChainName(), address: bzeAddress});
+            }
+            if (!isEveryAddressShown) {
+                warnNothingShown();
+                return false;
+            }
+            toast.warning(
+                "Check the address",
+                "The address in your wallet is not the one that was shown. Nothing was sent. Check the updated address, then press Transfer again.",
+            );
+            return false;
+        }
+
         return ibcTransfer.executeIbcTransfer(plan);
-    }, [input, bzeChain.address, bzeChain.wallet, counterpartyChain.address, counterpartyChain.wallet, ibcTransfer, toast]);
+    }, [
+        input, isDeposit, counterpartyChainName, bzeChain.address, bzeChain.wallet, counterpartyChain.address, counterpartyWallet,
+        shownBzeAddress, shownCounterpartyAddress, setBzeRead, setCounterpartyRead, ibcTransfer, toast,
+    ]);
 
     // routePreview is accepted for signature parity with the upcoming Skip
     // phase — today every transfer is pure IBC, so we don't branch on it.
@@ -188,5 +278,7 @@ export function useBridgeTransfer(input: UseBridgeTransferInput): UseBridgeTrans
         executeTransfer,
         isExecuting: ibcTransfer.isExecuting,
         progressMessage: ibcTransfer.progressMessage,
+        sourceAddress: isDeposit ? shownCounterpartyAddress : undefined,
+        destAddress: isDeposit ? shownBzeAddress : shownCounterpartyAddress,
     };
 }
