@@ -1,6 +1,6 @@
 'use client'
 
-import {useCallback, useEffect, useMemo, useState} from "react";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {useChain} from "@interchain-kit/react";
 import {WalletState} from "@interchain-kit/core";
 import type {RoutePreview} from "../types/cross_chain";
@@ -152,6 +152,14 @@ export function useBridgeTransfer(input: UseBridgeTransferInput): UseBridgeTrans
     const {address: shownCounterpartyAddress, setLastRead: setCounterpartyRead} =
         useDisplayedAddress(counterpartyChain, counterpartyChainName, counterpartyChainName, hasRoute);
 
+    // The library keeps one wallet object per wallet and chain, so this tells a send-time read
+    // whether the route it was made for is still the selected one.
+    const counterpartyWallet = counterpartyChain.wallet;
+    const selectedWallet = useRef(counterpartyWallet);
+    useEffect(() => {
+        selectedWallet.current = counterpartyWallet;
+    }, [counterpartyWallet]);
+
     const executeTransfer = useCallback(async (): Promise<boolean> => {
         if (!input.amount) {
             toast.error("Transfer failed", "Missing amount.");
@@ -176,9 +184,20 @@ export function useBridgeTransfer(input: UseBridgeTransferInput): UseBridgeTrans
         // Both ends are read from the wallet at send time, never from the restored state.
         const [bzeAddress, counterpartyAddress] = await Promise.all([
             liveAddress(bzeChain.wallet),
-            liveAddress(counterpartyChain.wallet),
+            liveAddress(counterpartyWallet),
         ]);
+        const isEveryAddressShown = !!shownCounterpartyAddress && (!isDeposit || !!shownBzeAddress);
+        const warnNothingShown = () => toast.warning(
+            "Waiting for your wallet",
+            "Your wallet had not given its address yet, so nothing was sent. Check the address once it appears, then press Transfer again. If it does not appear, reconnect your wallet.",
+        );
         if (!bzeAddress || !counterpartyAddress) {
+            // A failed read disconnects the chain; still connected means the wallet is slow to answer.
+            const isStillConnected = [bzeChain.wallet, counterpartyWallet].every(w => w?.walletState === WalletState.Connected);
+            if (!isEveryAddressShown && isStillConnected) {
+                warnNothingShown();
+                return false;
+            }
             toast.error(
                 "Transfer failed",
                 "Could not read your address from the wallet. Please reconnect your wallet and try again.",
@@ -229,8 +248,15 @@ export function useBridgeTransfer(input: UseBridgeTransferInput): UseBridgeTrans
         const counterpartyMatches = counterpartyAddress === shownCounterpartyAddress;
         const bzeMatches = !isDeposit || bzeAddress === shownBzeAddress;
         if (!counterpartyMatches || !bzeMatches) {
-            setCounterpartyRead({chainName: counterpartyChainName, address: counterpartyAddress});
-            if (isDeposit) setBzeRead({chainName: getChainName(), address: bzeAddress});
+            // The pickers stay usable during the read: never overwrite the read of a newly picked route.
+            if (selectedWallet.current === counterpartyWallet) {
+                setCounterpartyRead({chainName: counterpartyChainName, address: counterpartyAddress});
+                if (isDeposit) setBzeRead({chainName: getChainName(), address: bzeAddress});
+            }
+            if (!isEveryAddressShown) {
+                warnNothingShown();
+                return false;
+            }
             toast.warning(
                 "Check the address",
                 "The address in your wallet is not the one that was shown. Nothing was sent. Check the updated address, then press Transfer again.",
@@ -240,7 +266,7 @@ export function useBridgeTransfer(input: UseBridgeTransferInput): UseBridgeTrans
 
         return ibcTransfer.executeIbcTransfer(plan);
     }, [
-        input, isDeposit, counterpartyChainName, bzeChain.address, bzeChain.wallet, counterpartyChain.address, counterpartyChain.wallet,
+        input, isDeposit, counterpartyChainName, bzeChain.address, bzeChain.wallet, counterpartyChain.address, counterpartyWallet,
         shownBzeAddress, shownCounterpartyAddress, setBzeRead, setCounterpartyRead, ibcTransfer, toast,
     ]);
 

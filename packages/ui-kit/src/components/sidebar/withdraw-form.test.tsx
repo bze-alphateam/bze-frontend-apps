@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ChakraProvider } from '@chakra-ui/react'
 
 const { withdrawable, status, executeTransfer, toastMock, limitState, paused } = vi.hoisted(() => ({
@@ -366,6 +366,59 @@ describe('WithdrawForm destination address', () => {
 
         expect(await screen.findByTitle(ADDR.osmo)).toBeTruthy()
         expect(screen.queryByTitle(ADDR.osmoStale)).toBeNull()
+    })
+
+    it('sends nothing when Transfer is pressed before the address is shown, and says why', async () => {
+        let answer = () => {}
+        chains.osmosis = { cached: ADDR.osmo, live: ADDR.osmo, answers: new Promise<void>(r => { answer = () => r() }) }
+        const { container } = render(<WithdrawForm />, { wrapper })
+        pick(container, 0, 'ubze')
+        await fill()
+        expect(screen.getByTestId('transfer-address-to').textContent).toContain('Waiting for your wallet')
+
+        fireEvent.click(submit())
+        answer()
+
+        await waitFor(() => expect(toastMock.warning).toHaveBeenCalledWith('Waiting for your wallet', expect.stringContaining('nothing was sent')))
+        expect(executeTransfer).not.toHaveBeenCalled()
+        expect(await screen.findByTitle(ADDR.osmo)).toBeTruthy()
+    })
+
+    it('ignores a slow read of the previous destination', async () => {
+        let answer = () => {}
+        chains.osmosis = { cached: ADDR.osmo, live: ADDR.osmo, answers: new Promise<void>(r => { answer = () => r() }) }
+        const { container } = render(<WithdrawForm />, { wrapper })
+        pick(container, 0, 'ubze')
+        await screen.findByTestId('transfer-address-to')
+        pick(container, 1, 'cosmoshub')
+        await screen.findByTitle(ADDR.cosmos)
+
+        await act(async () => { answer() })
+        await act(async () => {})
+
+        expect(screen.queryByTitle(ADDR.osmo)).toBeNull()
+        expect(screen.getByTitle(ADDR.cosmos)).toBeTruthy()
+    })
+
+    it('keeps the address of the new destination when a send-time read of the previous one ends late', async () => {
+        const { container } = render(<WithdrawForm />, { wrapper })
+        pick(container, 0, 'ubze')
+        await fill()
+        await screen.findByTitle(ADDR.osmo)
+        let answer = () => {}
+        chains.osmosis.live = ADDR.osmoOther
+        chains.osmosis.answers = new Promise<void>(r => { answer = () => r() })
+
+        fireEvent.click(submit())
+        pick(container, 1, 'cosmoshub')
+        await screen.findByTitle(ADDR.cosmos)
+        answer()
+
+        await waitFor(() => expect(toastMock.warning).toHaveBeenCalledTimes(1))
+        await act(async () => {})
+        expect(executeTransfer).not.toHaveBeenCalled()
+        expect(screen.queryByTitle(ADDR.osmoOther)).toBeNull()
+        expect(screen.getByTitle(ADDR.cosmos)).toBeTruthy()
     })
 
     it('follows the chosen destination', async () => {

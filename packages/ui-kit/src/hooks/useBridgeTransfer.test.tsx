@@ -102,12 +102,18 @@ describe('useBridgeTransfer', () => {
         expect(toastMock.error).toHaveBeenCalledWith('Transfer failed', expect.stringContaining('reconnect'))
     })
 
-    it('sends nothing when the wallet does not answer', async () => {
+    it.each([
+        ['before any address was displayed', false],
+        ['after the address was displayed', true],
+    ])('sends nothing when the wallet does not answer, %s', async (_, displayed) => {
+        const never = new Promise<void>(() => {})
+        if (!displayed) chains.atomone = { cached: 'atone1previous', live: 'atone1current', answers: never }
+        const { result } = renderHook(() => useBridgeTransfer(WITHDRAW))
+        if (displayed) await waitFor(() => expect(result.current.destAddress).toBe('atone1current'))
+        chains.atomone.answers = never
+
         vi.useFakeTimers()
         try {
-            chains.atomone = { cached: 'atone1previous', live: 'atone1current', answers: new Promise<void>(() => {}) }
-            const { result } = renderHook(() => useBridgeTransfer(WITHDRAW))
-
             let ok: boolean | undefined
             await act(async () => {
                 const pending = result.current.executeTransfer().then((r) => { ok = r })
@@ -117,7 +123,8 @@ describe('useBridgeTransfer', () => {
 
             expect(ok).toBe(false)
             expect(executeIbcTransfer).not.toHaveBeenCalled()
-            expect(toastMock.error).toHaveBeenCalledWith('Transfer failed', expect.stringContaining('reconnect'))
+            if (displayed) expect(toastMock.error).toHaveBeenCalledWith('Transfer failed', expect.stringContaining('reconnect'))
+            else expect(toastMock.warning).toHaveBeenCalledWith('Waiting for your wallet', expect.stringContaining('nothing was sent'))
         } finally {
             vi.useRealTimers()
         }
