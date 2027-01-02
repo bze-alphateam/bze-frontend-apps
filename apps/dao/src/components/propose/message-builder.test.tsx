@@ -47,7 +47,9 @@ describe("the custom message's builder", () => {
         fireEvent.change(within(builder()).getByTestId("builder-search"), {target: {value: "token factory change admin"}});
         expect(within(builder()).getByTestId("builder-type-/bze.tokenfactory.MsgChangeAdmin")).toHaveTextContent("Token factory: change admin");
         fireEvent.change(within(builder()).getByTestId("builder-search"), {target: {value: "MsgUpdateStakingReward"}});
-        expect(within(builder()).getAllByRole("option")).toHaveLength(1);
+        // plain buttons in a list, one per type
+        expect(within(within(builder()).getByTestId("builder-types")).getAllByRole("button")).toHaveLength(1);
+        expect(within(builder()).queryByRole("listbox")).toBeNull();
         fireEvent.change(within(builder()).getByTestId("builder-search"), {target: {value: "zzz nothing"}});
         expect(within(builder()).getByTestId("builder-no-match")).toBeInTheDocument();
     });
@@ -151,6 +153,24 @@ describe("the custom message's builder", () => {
         expect(screen.queryByTestId("message-builder")).toBeNull();
         expect(JSON.parse(last().json)).toEqual({"@type": "/cosmos.feegrant.v1beta1.MsgGrantAllowance", granter: DAO_ADDRESS, grantee: OTHER});
         expect(last().builder).toBe("");
+        expect(screen.getByTestId("custom-raw-missing")).toHaveTextContent('"allowance"');
+    });
+
+    it("hands a bad value over to raw JSON as typed, and names the field only raw JSON can write until it is there", () => {
+        renderForm();
+        open();
+        choose("authz grant", "/cosmos.authz.v1beta1.MsgGrant");
+        type("grantee", OTHER);
+        type("grant.expiration", "tomorrow");
+        fireEvent.click(within(builder()).getByTestId("builder-to-raw"));
+        const json = screen.getByTestId("custom-json") as HTMLTextAreaElement;
+        expect(JSON.parse(json.value).grant).toEqual({expiration: "tomorrow"});
+        // the check refuses what was typed wrong: nothing is turned into a default
+        expect(screen.getByTestId("action-error")).toBeInTheDocument();
+        expect(screen.getByTestId("custom-raw-missing")).toHaveTextContent('"grant.authorization"');
+        const withAuthorization = {...JSON.parse(json.value), grant: {expiration: "2027-01-31T12:00:00Z", authorization: {type: "cosmos-sdk/GenericAuthorization", value: {msg: "/cosmos.bank.v1beta1.MsgSend"}}}};
+        fireEvent.change(json, {target: {value: JSON.stringify(withAuthorization)}});
+        expect(screen.queryByTestId("custom-raw-missing")).toBeNull();
     });
 
     it("runs the custom message's own check and shows its refusal", () => {

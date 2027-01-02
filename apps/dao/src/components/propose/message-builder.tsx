@@ -388,7 +388,7 @@ interface DialogProps {
     /** The message passed the custom message check: its JSON text and the builder's state. */
     onUse: (json: string, state: BuilderState) => void;
     /** Go on in the raw JSON editor with what the form builds so far. */
-    onRaw: (json: string) => void;
+    onRaw: (json: string, /** The fields only raw JSON can write, by JSON path: the raw editor names them. */ rawOnly: string[]) => void;
     onClose: () => void;
 }
 
@@ -487,20 +487,20 @@ export const MessageBuilderDialog = ({ctx, initial, onUse, onRaw, onClose}: Dial
                                         value={query} onChange={(e) => setQuery(e.target.value)} data-testid="builder-search"
                                     />
                                     {matches.length === 0 && <chakra.p m="0" fontSize="14px" color="hg.text.secondary" data-testid="builder-no-match">{`No message type matches "${query.trim()}".`}</chakra.p>}
-                                    <Flex direction="column" role="listbox" aria-label="Message types" gap="4px" data-testid="builder-types">
+                                    <chakra.ul listStyleType="none" m="0" p="0" display="flex" flexDirection="column" gap="4px" aria-label="Message types" data-testid="builder-types">
                                         {matches.map((o, i) => (
-                                            <Flex key={o.typeUrl} direction="column" gap="4px">
+                                            <chakra.li key={o.typeUrl} display="flex" flexDirection="column" gap="4px">
                                                 {i > 0 && o.common !== matches[i - 1].common && <chakra.hr borderColor="hg.hairline" my="6px" />}
                                                 <chakra.button
-                                                    type="button" role="option" aria-selected={false} textAlign="start" display="flex" flexDirection="column" gap="2px" px="12px" py="10px"
+                                                    type="button" w="100%" textAlign="start" display="flex" flexDirection="column" gap="2px" px="12px" py="10px"
                                                     borderRadius="12px" cursor="pointer" _hover={{bg: 'hg.inset'}} onClick={() => choose(o.typeUrl)} data-testid={`builder-type-${o.typeUrl}`}
                                                 >
                                                     <chakra.span fontSize="15px" fontWeight="600">{o.name}</chakra.span>
                                                     <chakra.span fontSize="12px" fontFamily="mono" color="hg.text.faint" wordBreak="break-all">{o.typeUrl}</chakra.span>
                                                 </chakra.button>
-                                            </Flex>
+                                            </chakra.li>
                                         ))}
-                                    </Flex>
+                                    </chakra.ul>
                                 </Flex>
                             ) : (
                                 <Flex direction="column" gap="16px" data-testid="builder-form">
@@ -535,7 +535,7 @@ export const MessageBuilderDialog = ({ctx, initial, onUse, onRaw, onClose}: Dial
                                 <>
                                     <Flex gap="4px" wrap="wrap">
                                         <Button variant="ghost" color="hg.link" onClick={() => { setState(null); setTried(false); setCheckError(null); setConfirming(false); }} data-testid="builder-change-type">Change type</Button>
-                                        <Button variant="ghost" color="hg.link" onClick={() => built && onRaw(built.text)} data-testid="builder-to-raw">Go on in raw JSON</Button>
+                                        <Button variant="ghost" color="hg.link" onClick={() => built && onRaw(built.text, built.ok ? [] : built.problems.filter((p) => p.rawOnly).map((p) => p.path))} data-testid="builder-to-raw">Go on in raw JSON</Button>
                                     </Flex>
                                     <Button variant={hgVariant('primary')} onClick={use} data-testid="builder-use">{confirming ? 'Use it as shown' : 'Use this message'}</Button>
                                 </>

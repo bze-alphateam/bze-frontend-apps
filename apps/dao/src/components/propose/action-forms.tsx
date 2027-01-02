@@ -72,6 +72,25 @@ const PayForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
 const customJsonHelp = (daoAddress: string): string =>
     `Field names exactly as in the chain's proto files, enums as numbers, durations as nanoseconds. It runs as the DAO, so every signer must be the DAO's own address (${daoAddress}).`;
 
+/** The value at a JSON path ("grant.authorization", "msgs[0].x") of a JSON text, undefined when it is not there or the text does not parse. */
+const valueAt = (json: string, path: string): unknown => {
+    let node: unknown;
+    try {
+        node = JSON.parse(json);
+    } catch {
+        return undefined;
+    }
+    for (const part of path.split(/\.|\[(\d+)\]/).filter((p) => p !== undefined && p !== '')) {
+        if (node === null || typeof node !== 'object') return undefined;
+        node = (node as Record<string, unknown>)[part];
+    }
+    return node;
+};
+
+/** The fields the builder handed over as raw-JSON-only (space-separated paths) that the JSON still lacks. */
+const stillMissing = (json: string, rawOnly: string): string[] =>
+    rawOnly.split(' ').filter((p) => p !== '' && valueAt(json, p) === undefined);
+
 /**
  * Custom message (BFE-436): the builder first (search a type, one input per field), raw JSON as the advanced way.
  * Both end in `fields.json`, which the entry checks with `parseCustomMessage`; `fields.builder` only lets Edit
@@ -82,6 +101,7 @@ const CustomForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
     const state = readBuilderState(fields, ctx.dao.address);
     const json = fields.json ?? '';
     const name = state ? msgTypeName(state.typeUrl) : null;
+    const missing = stillMissing(json, fields.rawOnly ?? '');
 
     return (
         <Flex direction="column" gap="16px">
@@ -108,6 +128,13 @@ const CustomForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
                 />
                 <Field.HelperText {...helper} data-testid="custom-json-help">{customJsonHelp(ctx.dao.address)}</Field.HelperText>
             </Field.Root>
+            {missing.length > 0 && (
+                <Notice status="warning" title="Still to add in the JSON">
+                    <span data-testid="custom-raw-missing">
+                        {`The builder cannot fill ${missing.map((p) => `"${p}"`).join(', ')}: add ${missing.length === 1 ? 'it' : 'them'} above.`}
+                    </span>
+                </Notice>
+            )}
             {error && (
                 <Notice status="danger" title="The chain would refuse this">
                     <span role="alert" data-testid="action-error">{error}</span>
@@ -117,8 +144,8 @@ const CustomForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
                 <MessageBuilderDialog
                     ctx={ctx}
                     initial={state}
-                    onUse={(text, next) => { onChange({...fields, json: text, builder: JSON.stringify(next)}); setBuilding(false); }}
-                    onRaw={(text) => { onChange({...fields, json: text, builder: ''}); setBuilding(false); }}
+                    onUse={(text, next) => { onChange({...fields, json: text, builder: JSON.stringify(next), rawOnly: ''}); setBuilding(false); }}
+                    onRaw={(text, rawOnly) => { onChange({...fields, json: text, builder: '', rawOnly: rawOnly.join(' ')}); setBuilding(false); }}
                     onClose={() => setBuilding(false)}
                 />
             )}

@@ -31,6 +31,8 @@ export type MapRow = [string, string];
 export interface FieldProblem {
     path: string;
     message: string;
+    /** A field only raw JSON can write: the raw editor has to add it. */
+    rawOnly?: true;
 }
 
 export type BuiltMessage =
@@ -229,7 +231,7 @@ class Writer {
     field(field: FieldDescriptor, value: FieldValue | undefined, path: string): unknown {
         if (field.kind === 'unsupported') {
             // never left out silently: the chain may need it, and only raw JSON can write it
-            this.problem(path, `The builder cannot fill this field${field.note ? ` (${field.note})` : ''}: go on in raw JSON to set it.`);
+            this.problems.push({path, message: `The builder cannot fill this field${field.note ? ` (${field.note})` : ''}: go on in raw JSON to set it.`, rawOnly: true});
             return undefined;
         }
         if (field.kind === 'map') return this.map(value, path);
@@ -256,7 +258,11 @@ class Writer {
                     return undefined;
                 }
                 const {value: written, error} = scalarToJson(this.table, field, text);
-                if (error) this.problem(path, `Write ${error}.`);
+                if (error) {
+                    this.problem(path, `Write ${error}.`);
+                    // kept as typed, so the JSON handed to the raw editor still has it and the custom message check refuses it
+                    return text;
+                }
                 return written;
             }
         }

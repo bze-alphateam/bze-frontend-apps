@@ -169,7 +169,7 @@ describe("nothing is left out silently", () => {
         const built = builderToJson(T, "/cosmos.feegrant.v1beta1.MsgGrantAllowance", {granter: DAO_ADDRESS, grantee: OTHER, allowance: null}, DAO_ADDRESS);
         expect(built).toMatchObject({ok: false, problems: [{path: "allowance", message: expect.stringMatching(/raw JSON/)}]});
         expect(JSON.parse(built.text)).toEqual({"@type": "/cosmos.feegrant.v1beta1.MsgGrantAllowance", granter: DAO_ADDRESS, grantee: OTHER});
-        expect(problemsOf("/cosmos.authz.v1beta1.MsgGrant", {grantee: OTHER, grant: {expiration: ""}})).toContainEqual({path: "grant.authorization", message: expect.stringMatching(/raw JSON/)});
+        expect(problemsOf("/cosmos.authz.v1beta1.MsgGrant", {grantee: OTHER, grant: {expiration: ""}})).toContainEqual({path: "grant.authorization", message: expect.stringMatching(/raw JSON/), rawOnly: true});
     });
 
     it("but not inside an optional message that is left out", () => {
@@ -210,6 +210,22 @@ describe("nothing is left out silently", () => {
         expect(defaultsLeft(T, MULTI_SEND, initialBuilderValues(T, MULTI_SEND, DAO_ADDRESS)).map((d) => d.path)).toEqual(["inputs[0].coins", "outputs"]);
     });
 
+    it("keeps a value that does not parse as typed, so the raw editor has it and the check refuses it", () => {
+        const values = {grantee: OTHER, grant: {expiration: "tomorrow", authorization: null}};
+        const built = builderToJson(T, "/cosmos.authz.v1beta1.MsgGrant", values, DAO_ADDRESS);
+        expect(built.ok).toBe(false);
+        expect(built.ok ? [] : built.problems).toEqual(expect.arrayContaining([
+            {path: "grant.expiration", message: expect.stringMatching(/UTC time/)},
+            {path: "grant.authorization", message: expect.stringMatching(/raw JSON/), rawOnly: true},
+        ]));
+        expect(JSON.parse(built.text).grant).toEqual({expiration: "tomorrow"});
+        expect(parseCustomMessage(built.text, ctxWith()).ok).toBe(false);
+        // a number typed wrong is kept too, never turned into the chain's default
+        const vote = builderToJson(T, GOV_VOTE, {proposal_id: "1.5", option: "", metadata: ""}, DAO_ADDRESS);
+        expect(JSON.parse(vote.text).proposal_id).toBe("1.5");
+        expect(parseCustomMessage(vote.text, ctxWith()).ok).toBe(false);
+    });
+
     it("knows the messages that replace a whole record", () => {
         expect([DAO_CONFIG, "/bze.dao.MsgUpdateMetadata", REWARDS_PARAMS, "/bze.guardian.v1.MsgUpdateParams"].every(replacesEverything)).toBe(true);
         expect(replacesEverything(SEND)).toBe(false);
@@ -217,16 +233,40 @@ describe("nothing is left out silently", () => {
 });
 
 describe("the unit of an amount", () => {
-    /** A field whose name says it may hold an amount; gas is not one. */
-    const AMOUNT_NAME = /amount|price|stake|lp_?tokens|min_?base|min_?quote|^coins$/i;
-    const NOT_AMOUNTS = new Set(["bze.rewards.Params.extraGasForExitStake"]);
+    /**
+     * Every text or number field of the registered types that holds no amount, by name (read through by hand: ids,
+     * addresses, denoms, texts, counts, fractions, durations, gas). A field that is not on this list needs a unit
+     * in `units.ts`: a new one fails here until somebody decides which it is.
+     */
+    const NOT_AMOUNTS = new Set([
+        "add", "address", "admin", "aliases", "authority", "background", "base", "chances", "channel_id", "channel_or_client_id", "community_pool",
+        "creation_height", "creator", "dao_id", "delegator_address", "denom", "denomRewardLock", "denoms", "depositor", "description", "display", "domain",
+        "dr_denom", "duration", "duration_hours", "encoding", "expedite_quorum", "expedite_threshold", "exponent", "extraGasForDenomExit", "extraGasForExitStake",
+        "fee", "fee_dest", "font", "from_address", "gas_surcharge", "grantee", "granter", "guardian", "limit", "lock", "market_id", "maxPrizeDenomsPerDr",
+        "max_percent_recv", "max_percent_send", "members", "memo", "metadata", "min_quorum", "msg_type_url", "msg_type_urls", "name", "newAdmin", "nominee",
+        "order_id", "order_type", "picture", "pool_id", "primary", "prize_denom", "proposal_id", "proposer", "publisher", "quote", "ratio", "reason", "receiver",
+        "remove", "revision_height", "revision_number", "reward_id", "routes", "schedule_id", "secondary", "sender", "signer", "slots", "sr_ids", "staking_denom",
+        "subdenom", "summary", "symbol", "text", "threshold", "tickets", "timeout_timestamp", "title", "to_address", "transfer_fee", "uri", "uri_hash", "url",
+        "validator_address", "validator_dst_address", "validator_src_address", "voter", "weight", "withdraw_address",
+    ]);
+    const TEXT_OR_NUMBER = ["string", "int32", "uint32", "int64", "uint64", "float", "decimal"];
 
-    it("is known for every registered field written as plain text or a number that looks like an amount", () => {
-        const missing = Object.entries(T.messages).flatMap(([name, msg]) => msg.fields
-            .filter((f) => ["string", "int32", "uint32", "int64", "uint64"].includes(f.kind) && AMOUNT_NAME.test(f.name) && !NOT_AMOUNTS.has(`${name}.${f.name}`))
-            .filter((f) => !fieldUnitHint(name, f.name))
+    it("is decided for every text or number field of the registered types: a unit, or on the list of non-amounts", () => {
+        const undecided = Object.entries(T.messages).flatMap(([name, msg]) => msg.fields
+            .filter((f) => TEXT_OR_NUMBER.includes(f.kind) && !NOT_AMOUNTS.has(f.name) && !fieldUnitHint(name, f.name))
             .map((f) => `${name}.${f.name}`));
-        expect(missing).toEqual([]);
+        expect(undecided).toEqual([]);
+    });
+
+    it("is never both: a field with a unit is not on the list of non-amounts", () => {
+        const both = Object.entries(T.messages).flatMap(([name, msg]) => msg.fields.filter((f) => NOT_AMOUNTS.has(f.name) && fieldUnitHint(name, f.name)).map((f) => `${name}.${f.name}`));
+        expect(both).toEqual([]);
+    });
+
+    it("is known for a liquidity pool's first deposit and a raffle's pot", () => {
+        expect(fieldUnitHint("bze.tradebin.MsgCreateLiquidityPool", "initial_base")).toMatch(/smallest unit/);
+        expect(fieldUnitHint("bze.tradebin.MsgCreateLiquidityPool", "initial_quote")).toMatch(/smallest unit/);
+        expect(fieldUnitHint("bze.burner.MsgStartRaffle", "pot")).toMatch(/smallest unit/);
     });
 
     it("says the smallest unit for a staking amount and the denom form for a coins text", () => {

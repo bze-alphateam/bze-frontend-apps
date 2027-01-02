@@ -1,7 +1,7 @@
 /**
  * The unit of the fields that hold an amount as plain text or a plain number: the builder shows it next to the
- * field, so 100 is never read as 100 BZE. Keyed by `<message proto name>.<field>`. Every registered field whose
- * name looks like an amount must be here (the builder's test checks it).
+ * field, so 100 is never read as 100 BZE. Keyed by `<message proto name>.<field>`. Every registered
+ * string or integer field is either here or on the test's list of fields that hold no amount.
  */
 const SMALLEST = "in the token's smallest unit, e.g. 1000000 for 1 BZE";
 const COIN_TEXT = "an amount glued to its denom, in the token's smallest unit, e.g. 1000000ubze";
@@ -10,6 +10,7 @@ const PRICE = "a price in smallest units: the quote token's smallest unit per sm
 const UNIT_HINTS: Record<string, string> = {
     'bze.burner.MsgFundBurner.amount': COIN_TEXT,
     'bze.burner.MsgStartRaffle.ticket_price': SMALLEST,
+    'bze.burner.MsgStartRaffle.pot': SMALLEST,
     'bze.cointrunk.MsgPayPublisherRespect.amount': COIN_TEXT,
     'bze.rewards.MsgCreateDenomRewardSchedule.daily_amount': SMALLEST,
     'bze.rewards.MsgCreateStakingReward.prize_amount': SMALLEST,
@@ -29,6 +30,8 @@ const UNIT_HINTS: Record<string, string> = {
     'bze.tradebin.MsgAddLiquidity.min_lp_tokens': SMALLEST,
     'bze.tradebin.MsgCreateOrder.amount': SMALLEST,
     'bze.tradebin.MsgCreateOrder.price': PRICE,
+    'bze.tradebin.MsgCreateLiquidityPool.initial_base': SMALLEST,
+    'bze.tradebin.MsgCreateLiquidityPool.initial_quote': SMALLEST,
     'bze.tradebin.MsgRemoveLiquidity.lp_tokens': SMALLEST,
     'bze.tradebin.MsgRemoveLiquidity.min_base': SMALLEST,
     'bze.tradebin.MsgRemoveLiquidity.min_quote': SMALLEST,
