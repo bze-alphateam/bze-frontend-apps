@@ -11,6 +11,8 @@ import {GovernanceCallout} from '@/components/governance/governance-callout';
 import {MyValidators} from '@/components/staking/my-validators';
 import {UnbondingDelegations} from '@/components/staking/unbonding-delegations';
 import {ValidatorsList} from '@/components/staking/validators-list';
+import {HallOfFameSection} from '@/components/staking/hall-of-fame';
+import {useHallOfFame} from '@/hooks/useHallOfFame';
 import {ValidatorsLoading} from '@/components/staking/validators-loading';
 import {VALIDATORS_ANCHOR} from '@/lib/validator-list';
 import {quietButton} from '@/components/ui/staking/parts';
@@ -26,6 +28,8 @@ export default function StakingPage() {
     const {status} = useChain(getChainName());
     const {isLoading, reload, fullData} = useNativeStakingData();
     const {logos} = useValidatorLogos(fullData?.allValidators ?? []);
+    // BZE Scan's Hall of Fame: null until it answers or when it fails, and then nothing shows.
+    const fame = useHallOfFame();
     const [isRefreshing, setIsRefreshing] = useState(false);
     const isConnected = status === WalletState.Connected;
     const {toast} = useToast();
@@ -183,6 +187,16 @@ export default function StakingPage() {
                     />
                 )}
 
+                {/* Hall of Fame, above the full list */}
+                {fullData && fullData.allValidators.length > 0 && (
+                    <HallOfFameSection
+                        fame={fame}
+                        validators={fullData.allValidators}
+                        logos={logos}
+                        onDelegate={openDelegate}
+                    />
+                )}
+
                 {/* All Validators */}
                 {fullData && fullData.allValidators.length > 0 && (
                     <ValidatorsList
@@ -191,6 +205,7 @@ export default function StakingPage() {
                         logos={logos}
                         highlightedOperator={highlighted}
                         actions={showMyValidators ? undefined : refreshButton}
+                        fame={fame}
                     />
                 )}
             </PageContainer>
