@@ -37,6 +37,8 @@ vi.mock("@bze/bze-ui-kit", async (importOriginal) => {
         useAsset: (denom: string) => useAsset(denom),
         getDenomBranding: (denom: string) => getDenomBranding(denom),
         getFactoryDenomAuthority: (denom: string) => getFactoryDenomAuthority(denom),
+        // the token-control check (BFE-106) is tested in token-details.test.tsx; here it is still running
+        useTokenControl: () => ({control: undefined, loading: true, retry: () => {}}),
         useDenomConfig: (denom: string) => useDenomConfig(denom),
         useAssetPrice: (denom: string) => useAssetPrice(denom),
         useBalance: (denom: string) => ({balance: {denom, amount: new BigNumber(0)}}),

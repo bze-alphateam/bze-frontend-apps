@@ -75,6 +75,11 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         isDaoModuleSupported: daoQueries.supported,
         getDaoByAddress: daoQueries.byAddress,
         getDaoController: daoQueries.controller,
+        // the shared token-control check (BFE-106): the DAO is voted by its members, one vote is not enough
+        useDaoAdminControl: (d: { id: string; name: string } | undefined) => ({
+            control: d ? { kind: "member-list", dao: d, chain: [d], lists: [{ dao: d, members: 3, needed: 2 }] } : undefined,
+            loading: false, retry: () => {},
+        }),
         getExplorerTxURL: (hash: string) => `https://explorer.test/txs/${hash}`,
         useToast: () => ({ toast: { success: vi.fn() } }),
         TokenLogo: ({ symbol }: { symbol: string }) => <span>{symbol}</span>,
@@ -361,7 +366,7 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
             await userEvent.click(within(q).getByRole("radio", { name: /Another address/ }));
             await userEvent.type(within(q).getByRole("textbox", { name: "Admin DAO or address" }), OTHER);
             expect(await within(q).findByTestId("dao-admin-summary")).toHaveTextContent("DAO Honey Guild (#7)");
-            expect(await within(q).findByTestId("dao-admin-controller")).toHaveTextContent("Controlled by its voters");
+            expect(await within(q).findByTestId("dao-admin-controller")).toHaveTextContent("Changes need a vote of a fixed list of 3 members.");
             expect(button(q, "Review token")).toBeEnabled();
         });
 

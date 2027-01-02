@@ -102,7 +102,7 @@ export function PermissionsSection({ asset, isChecking, admin, daoAdmin, adminSt
             <HgCard px={{ base: '18px', md: '22px' }} pt="20px" pb={adminState === 'admin' && !isChecking ? '8px' : '20px'}>
                 <Text as="h2" fontSize="18px" fontWeight="700">Permissions</Text>
                 <Box mt="6px" mb={adminState === 'admin' && !isChecking ? '8px' : '0'}>{status}</Box>
-                {daoAdmin && !isChecking && adminState === 'not-admin' && <DaoAdminDetails dao={daoAdmin} />}
+                {daoAdmin && !isChecking && adminState === 'not-admin' && <DaoAdminDetails dao={daoAdmin} denom={asset.denom} ticker={ticker} />}
 
                 {adminState === 'admin' && !isChecking && (
                     <VStack align="stretch" gap="0">

@@ -136,7 +136,7 @@ function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddr
                     />
                     <Field.ErrorText>{error}</Field.ErrorText>
                     {dao ? (
-                        <Box mt="8px" w="full"><DaoAdminSummary dao={dao} showController /></Box>
+                        <Box mt="8px" w="full"><DaoAdminSummary dao={dao} showController ticker={ticker} /></Box>
                     ) : checking ? (
                         <Field.HelperText data-testid="dao-checking">Checking address…</Field.HelperText>
                     ) : lookup?.status === 'failed' ? (
@@ -176,7 +176,7 @@ function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddr
                 </VStack>
                 {dao && (
                     <>
-                        <DaoAdminSummary dao={dao} showController />
+                        <DaoAdminSummary dao={dao} showController ticker={ticker} />
                         <Text fontSize="13px" data-testid="dao-handover-note">{daoHandoverNote(ticker, dao, adminDao)}</Text>
                     </>
                 )}
