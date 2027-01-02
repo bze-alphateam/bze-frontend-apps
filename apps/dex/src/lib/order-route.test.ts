@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import BigNumber from "bignumber.js";
-import {amountNotSent, hasOppositeLevelAtPrice, matchingLevels, routeOrder, type OrderBookSides} from "./order-route";
+import {hasOppositeLevelAtPrice, matchingLevels, partialFillHint, routeOrder, type OrderBookSides} from "./order-route";
 
 const level = (price: string, amount = "100") => ({price, amount});
 
@@ -73,11 +73,35 @@ describe("routeOrder edge cases", () => {
     });
 });
 
-describe("amountNotSent", () => {
-    it("is what the matched levels leave of the typed amount", () => {
-        const levels = [{price: "1.1", amount: "2"}, {price: "1.15", amount: "2"}];
+describe("partialFillHint", () => {
+    const hint = (levels: {price: string; amount: string}[], uAmount: string, min = 0) =>
+        partialFillHint(levels, new BigNumber(uAmount), {baseTicker: "BZE", baseDecimals: 6, minAmount: () => new BigNumber(min)});
+    const levels = [{price: "1.1", amount: "2000000"}, {price: "1.15", amount: "2000000"}];
 
-        expect(amountNotSent(levels, new BigNumber(10)).toFixed()).toBe("6");
-        expect(amountNotSent(levels, new BigNumber(4)).toFixed()).toBe("0");
+    it("names what the levels leave of the typed amount", () => {
+        expect(hint(levels, "10000000")).toBe("Only 4 of 10 BZE can be filled at this price. The other 6 BZE will not be ordered.");
+        expect(hint(levels, "5000000")).toBe("Only 4 of 5 BZE can be filled at this price. The other 1 BZE will not be ordered.");
+    });
+
+    it("says nothing when the levels cover the typed amount", () => {
+        expect(hint(levels, "4000000")).toBeUndefined();
+    });
+
+    // the chain skips an entry below its minimum: it is sent, but never ordered
+    it("counts a level below the minimum at its price as not ordered", () => {
+        const capped = [{price: "1", amount: "2000000"}, {price: "0.5", amount: "500000"}];
+        const minAmount = (uPrice: string) => new BigNumber(uPrice === "0.5" ? "500001" : "1");
+
+        expect(partialFillHint(capped, new BigNumber("2500000"), {baseTicker: "BZE", baseDecimals: 6, minAmount}))
+            .toBe("Only 2 of 2.5 BZE can be filled at this price. The other 0.5 BZE will not be ordered.");
+    });
+
+    it("counts a level at or above the minimum as ordered", () => {
+        expect(hint(levels, "4000000", 2000000)).toBeUndefined();
+        expect(hint(levels, "4000000", 1999999)).toBeUndefined();
+    });
+
+    it("shows every digit when rounding would make both amounts equal", () => {
+        expect(hint(levels, "4000001")).toBe("Only 4 of 4.000001 BZE can be filled at this price. The other 0.000001 BZE will not be ordered.");
     });
 });

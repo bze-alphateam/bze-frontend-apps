@@ -1,6 +1,7 @@
 import BigNumber from "bignumber.js";
-import {MAX_FILLS_REACHED_REASON, prettyAmount, uAmountToAmount, uPriceToPrice} from "@bze/bze-ui-kit";
+import {MAX_FILLS_REACHED_REASON, prettyAmount, uPriceToPrice} from "@bze/bze-ui-kit";
 import type {TendermintEvent} from "@bze/bze-ui-kit";
+import {displayAmount, partOfWhole} from "@/lib/order-amount";
 import {maxFillsReachedMessage} from "@/lib/order-fills";
 
 const EXECUTED = 'bze.tradebin.OrderExecutedEvent';
@@ -159,7 +160,7 @@ export const describeOrderResult = async (summary: OrderTxSummary, market: Order
     if (!summary.hasOrderEvents) return undefined;
 
     const {baseTicker, quoteTicker, baseDecimals, quoteDecimals} = market;
-    const amount = (u: BigNumber) => `${prettyAmount(uAmountToAmount(u.toFixed(0), baseDecimals))} ${baseTicker}`;
+    const amount = (u: BigNumber) => `${displayAmount(u, baseDecimals)} ${baseTicker}`;
     // a price the user typed shows exact (plain notation, never cut); the average fill price is
     // computed, so it gets the short display form
     const price = (u: BigNumber) => uPriceToPrice(u.toFixed(), quoteDecimals, baseDecimals);
@@ -185,7 +186,7 @@ export const describeOrderResult = async (summary: OrderTxSummary, market: Order
         const verb = summary.side === 'sell' ? 'Sold' : 'Bought';
         const isPartial = summary.returned.length > 0 || notOrdered.gt(0);
         const filledText = isPartial
-            ? `${prettyAmount(uAmountToAmount(summary.filledAmount.toFixed(0), baseDecimals))} of ${amount(uTypedAmount)}`
+            ? `${partOfWhole(summary.filledAmount, uTypedAmount, baseDecimals)} ${baseTicker}`
             : amount(summary.filledAmount);
         parts.push(`${verb} ${filledText} at an average price of ${avgPrice(summary.avgPrice)} ${quoteTicker}.`);
     }
@@ -215,7 +216,8 @@ export const describeOrderResult = async (summary: OrderTxSummary, market: Order
         parts.push(unfilledParts > 1 ? `${total} was returned to you.` : `The rest (${total}) was returned to you.`);
     }
     if (filled && notOrdered.gt(0)) {
-        parts.push(`The other ${amount(notOrdered)} were not ordered.`);
+        const verb = displayAmount(notOrdered, baseDecimals) === '1' ? 'was' : 'were';
+        parts.push(`The other ${amount(notOrdered)} ${verb} not ordered.`);
     }
 
     // only dust or a refund that was filtered out: still a success the user should see confirmed

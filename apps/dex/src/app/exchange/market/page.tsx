@@ -40,7 +40,7 @@ import {AggregatedOrderSDKType, HistoryOrderSDKType, OrderSDKType} from "@bze/bz
 import {bze} from "@bze/bzejs";
 import BigNumber from "bignumber.js";
 import {FillOrderItem} from "@bze/bzejs/bze/tradebin/tx";
-import {amountNotSent, FILLS_AT_PRICE_HINT, type OrderRoute, routeOrder} from "@/lib/order-route";
+import {FILLS_AT_PRICE_HINT, type OrderRoute, partialFillHint, routeOrder} from "@/lib/order-route";
 import {LightweightChart} from "@/components/ui/trading/chart";
 import {balanceToFormValue, isPositiveOrderValue, orderPriceSent} from "@/lib/trading-form";
 import {isAboveChainMinPrice} from "@/lib/order-price";
@@ -703,10 +703,13 @@ const TradingPageContent = () => {
                 hints.push(`Match orders with price from ${uPriceToPrice(toFill[0].price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0)} to ${uPriceToPrice(toFill[toFill.length - 1].price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0)}.`);
             }
             //the fill never rests the leftover on the book: say what will not be ordered
-            const notSent = amountNotSent(toFill, uAmount);
-            if (notSent.gt(0)) {
-                const display = (u: BigNumber) => prettyAmount(uAmountToAmount(u.toFixed(0), baseAsset?.decimals ?? 0));
-                hints.push(`Only ${display(uAmount.minus(notSent))} of ${display(uAmount)} ${baseAsset?.ticker ?? ''} can be filled at this price. The other ${display(notSent)} ${baseAsset?.ticker ?? ''} will not be ordered.`);
+            const partialHint = partialFillHint(toFill, uAmount, {
+                baseTicker: baseAsset?.ticker ?? '',
+                baseDecimals: baseAsset?.decimals ?? 0,
+                minAmount: getMinAmount,
+            });
+            if (partialHint) {
+                hints.push(partialHint);
             }
 
             return hints.length > 0 ? hints.join(' ') : undefined;

@@ -1,5 +1,6 @@
 import BigNumber from "bignumber.js";
 import {uPriceToMsgPrice} from "@bze/bze-ui-kit";
+import {displayAmount, partOfWhole} from "@/lib/order-amount";
 
 export interface BookLevel {
     price: string;
@@ -84,12 +85,29 @@ export const matchingLevels = <T extends BookLevel>(book: OrderBookSides<T>, isB
     return result;
 }
 
+export interface PartialFillMarket {
+    baseTicker: string;
+    baseDecimals: number;
+    /** the smallest micro-unit base amount the chain takes at a micro-unit price */
+    minAmount: (uPrice: string) => BigNumber;
+}
+
 /**
- * The part of the typed amount a MsgFillOrders with these levels leaves out: it is never sent, so
- * it stays in the wallet.
+ * Tells the user which part of the typed amount a MsgFillOrders with these levels will not order,
+ * or undefined when it covers all of it. That part is what the levels leave over, plus the levels
+ * whose amount is below the minimum at their price: the chain skips those without taking any funds.
  */
-export const amountNotSent = (levels: BookLevel[], uAmount: BigNumber): BigNumber =>
-    BigNumber.max(levels.reduce((left, level) => left.minus(level.amount), uAmount), 0);
+export const partialFillHint = (levels: BookLevel[], uAmount: BigNumber, market: PartialFillMarket): string | undefined => {
+    const fillable = levels
+        .filter(level => market.minAmount(level.price).lte(level.amount))
+        .reduce((sum, level) => sum.plus(level.amount), new BigNumber(0));
+    const notOrdered = uAmount.minus(fillable);
+    if (!notOrdered.gt(0)) return undefined;
+
+    const {baseTicker, baseDecimals} = market;
+
+    return `Only ${partOfWhole(fillable, uAmount, baseDecimals)} ${baseTicker} can be filled at this price. The other ${displayAmount(notOrdered, baseDecimals)} ${baseTicker} will not be ordered.`;
+}
 
 /**
  * How a limit order goes out and which trading fee the chain charges for it: a fill is always a

@@ -186,6 +186,18 @@ describe("describeOrderResult", () => {
             .toBe("Sold 4 of 10 BZE at an average price of 1 USDC. The other 6 BZE were not ordered.");
     });
 
+    it("shows every digit when rounding would make the filled and typed amounts equal", async () => {
+        expect(await text([executed("4000000", "1")], "4000001"))
+            .toBe("Bought 4 of 4.000001 BZE at an average price of 1 USDC. The other 0.000001 BZE were not ordered.");
+        expect(await text([executed("1234000000", "1")], "1234000100"))
+            .toBe("Bought 1,234 of 1,234.0001 BZE at an average price of 1 USDC. The other 0.0001 BZE were not ordered.");
+    });
+
+    it("uses the singular for exactly 1", async () => {
+        expect(await text([executed("4000000", "1")], "5000000"))
+            .toBe("Bought 4 of 5 BZE at an average price of 1 USDC. The other 1 BZE was not ordered.");
+    });
+
     it("does not count a returned amount as never ordered", async () => {
         // typed 10, sent 4: 3 filled, 1 returned, 6 never sent
         expect(await text([executed("3000000", "1"), refunded("unfilled_remainder", "1000000", "1000000uusdc")], "10000000"))
