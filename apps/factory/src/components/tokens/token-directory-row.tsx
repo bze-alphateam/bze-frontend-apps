@@ -145,15 +145,19 @@ export function TokenDirectoryRow({ row, admin, phoneOnly = false, isStakeLoadin
 
 /**
  * A DAO admin's badge with the shared check (BFE-106): orange when one address can act for the DAO
- * without a vote, its one line as the tooltip. Neutral while the check runs.
+ * without a vote, its one line as the tooltip. A failed check says so on the row itself, so it never
+ * looks like a passed one, on touch screens too. Neutral while the check runs.
  */
 function DaoAdminPill({ badge, denom, ticker }: { badge: AdminBadge; denom: string; ticker: string }) {
     const { control } = useTokenControl(denom)
     const text = control ? tokenControlText(control, ticker) : undefined
     return (
-        <Box data-testid="admin-badge" data-kind={badge.kind} data-control={control?.kind} title={text?.line}>
+        <HStack gap="8px" flexWrap="wrap" data-testid="admin-badge" data-kind={badge.kind} data-control={control?.kind} title={text?.line}>
             <StatusPill tone={text?.tone === 'warning' ? 'warning' : 'neutral'}>{badge.label}</StatusPill>
-        </Box>
+            {control?.kind === 'unknown' && (
+                <Text fontSize="12px" color="hg.text.secondary" data-testid="admin-control-unknown">Couldn&apos;t check who controls it</Text>
+            )}
+        </HStack>
     )
 }
 

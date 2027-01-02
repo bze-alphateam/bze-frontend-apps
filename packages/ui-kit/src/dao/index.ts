@@ -56,17 +56,9 @@ export {createCloseTimes, closeSourceOf, rowNeedsCloseTime, loadRowCloseTimes, r
 export type {CloseSource, CloseTimes} from './lib/close-times';
 export {describeControl} from './lib/dao-control';
 export type {KnownDao, ControlStep, ControlState} from './lib/dao-control';
-export {
-    TOKEN_ADMIN_MSG_TYPES, TOKEN_CONTROL_TIMEOUT_MS, TOKEN_CONTROL_MAX_DAOS, tokenAdminMsgTypes, classifyDaoAdmin, classifyTokenControl,
-    oneAddressReasonText, tokenControlText,
-} from './lib/token-control';
-export type {
-    TokenControlChain, TokenControlOptions, MemberListDao, OneAddressReason, DaoAdminControl, TokenControl, TokenControlTone, TokenControlText,
-} from './lib/token-control';
+export {tokenControlText} from './lib/token-control';
+export type {TokenControl} from './lib/token-control';
 export {useTokenControl, useDaoAdminControl} from './hooks/useTokenControl';
-export type {UseTokenControlResult} from './hooks/useTokenControl';
-export {getAllGranterGrants, GRANTER_GRANTS_PAGE_LIMIT, GRANTER_GRANTS_MAX_PAGES} from '../query/authz';
-export type {GranterGrant} from '../query/authz';
 export {fieldName, eventKind, describeDaoEvent, historyTime} from './lib/dao-history';
 export type {EventIcon, DescribedEvent, HistoryContext} from './lib/dao-history';
 export {noticeRole, loadNominationNotices, noticeTitle, waitingForDaoText} from './lib/dao-nominations';
@@ -250,7 +242,7 @@ export {showLandedToast} from './lib/landed-toast';
 export type {LandedToaster} from './lib/landed-toast';
 export {
     liveDaoScan, liveDaoViewChain, liveDaoViewDeps, liveTreasuryScan, liveProposalChain, liveSubDaoLookup, liveProposalDeps, liveRelationChain,
-    liveSubDaoDeps, liveSubDaoConsent, liveConsentedSubDaos, liveRelationDeps, liveTokenAdminChain, liveTokenAuthorities, liveNominationChain, liveDaoSearch, liveTokenDaoSetupDeps, liveTokenControlChain,
+    liveSubDaoDeps, liveSubDaoConsent, liveConsentedSubDaos, liveRelationDeps, liveTokenAdminChain, liveTokenAuthorities, liveNominationChain, liveDaoSearch, liveTokenDaoSetupDeps,
 } from './lib/dao-chain';
 export {useDaoCoinFormat} from './hooks/useDaoCoinFormat';
 export type {CoinKnowledge} from './hooks/useDaoCoinFormat';

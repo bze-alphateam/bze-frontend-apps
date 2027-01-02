@@ -39,7 +39,10 @@ describe("useTokenControl", () => {
 describe("useDaoAdminControl", () => {
     it("classifies a DAO that is not the admin yet", async () => {
         const dao = {id: "3", address: "bze1dao3", admin: "bze1boss", pending_admin: "", type: "DAO_TYPE_STAKE", name: "D3", members: [], electorate: {sr_ids: [], dr_denom: "ubze"}} as unknown as Dao;
-        const c = chain({controller: vi.fn(async () => ({controller: "bze1boss", end_reason: "ACCOUNT" as const, path: ["bze1dao3"]}))});
+        const c = chain({
+            daoByAddress: vi.fn(async (a: string) => (a === "bze1dao3" ? dao : null)),
+            controller: vi.fn(async () => ({controller: "bze1boss", end_reason: "ACCOUNT" as const, path: ["bze1dao3"]})),
+        });
         const {result} = renderHook(() => useDaoAdminControl(dao, false, c));
         await waitFor(() => expect(result.current.control).toMatchObject({kind: "one-address", reason: {kind: "admin-account", account: "bze1boss"}}));
     });

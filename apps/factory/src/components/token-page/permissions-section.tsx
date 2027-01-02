@@ -52,6 +52,8 @@ export interface PermissionsSectionProps {
     admin: string | undefined;
     /** The DAO behind the admin address (BFE-387), when the admin is a DAO's account. */
     daoAdmin?: Dao;
+    /** Whether the token can still mint; undefined while unknown. */
+    mintable?: boolean;
     adminState: AdminState;
     /** Total supply in display units (live, falling back to the asset's snapshot). */
     supplyDisplay: BigNumber;
@@ -65,7 +67,7 @@ export interface PermissionsSectionProps {
  * only (live `DenomAuthority`), Transfer admin and Renounce admin. Renouncing lives only here, behind
  * its own review dialog; nothing else links to it.
  */
-export function PermissionsSection({ asset, isChecking, admin, daoAdmin, adminState, supplyDisplay, supply, refreshAdmins }: PermissionsSectionProps) {
+export function PermissionsSection({ asset, isChecking, admin, daoAdmin, mintable, adminState, supplyDisplay, supply, refreshAdmins }: PermissionsSectionProps) {
     const ticker = asset.ticker
     const [dialog, setDialog] = useState<'transfer' | 'renounce' | undefined>(undefined)
     const close = () => setDialog(undefined)
@@ -131,7 +133,7 @@ export function PermissionsSection({ asset, isChecking, admin, daoAdmin, adminSt
                 )}
             </HgCard>
 
-            <TransferAdminDialog asset={asset} open={dialog === 'transfer'} onClose={close} onTransferred={refresh} />
+            <TransferAdminDialog asset={asset} open={dialog === 'transfer'} onClose={close} onTransferred={refresh} mintable={mintable} />
             <RenounceDialog
                 asset={asset}
                 admin={admin}

@@ -3,7 +3,7 @@ import type {GranterGrant} from '../../query/authz';
 import {DaoModuleNotSupportedError} from '../../query/dao';
 import {daoYesNeededRegular} from '../../utils/dao/tally';
 import {truncateAddress} from '../../utils/address';
-import {describeControl, type KnownDao} from './dao-control';
+import type {KnownDao} from './dao-control';
 
 // Who can change a factory token (BFE-106). A token with an admin is classified by what one address
 // can do with it: a wallet admin, or a DAO admin with one address able to act for it (an account at the
@@ -184,6 +184,8 @@ async function checkRecord(run: Run, dao: Dao): Promise<void> {
                 else run.lists.push({dao: self, members, needed: needed === null ? null : Number(needed)});
                 return;
             }
+            // a voting kind this app does not know could let anyone act: never read as a vote
+            if (dao.type !== 'DAO_TYPE_STAKE') throw new ReadFailed(`DAO ${dao.id} votes in an unknown way: ${dao.type}`);
             const electorate = dao.electorate;
             const denoms = new Set<string>(electorate?.dr_denom ? [electorate.dr_denom] : []);
             const srDenoms = await Promise.all((electorate?.sr_ids ?? []).map((id) => read(run, () => run.chain.stakingDenom(id))));
@@ -210,7 +212,7 @@ async function checkChain(run: Run, start: Dao): Promise<void> {
         checkRecord(run, start),
         part(run, async () => {
             const controller = await read(run, () => run.chain.controller(start.id));
-            // checked before describeControl: its failed-walk answer would read as no outside account
+            // no walk is no answer: never read as a DAO without an outside admin
             if (!controller) throw new ReadFailed(`the admin chain of DAO ${start.id} could not be read`);
             const above = await Promise.all(controller.path.slice(1).map(async (address) => {
                 const dao = await daoByAddress(run, address);
@@ -219,12 +221,23 @@ async function checkChain(run: Run, start: Dao): Promise<void> {
             }));
             const records = [start, ...above];
             if (start.address === run.root) run.adminChain = records.map(known);
-            const names = new Map(records.map((d) => [d.address, known(d)] as const));
-            const state = describeControl(start, controller, names);
             const last = records[records.length - 1];
-            if (state.externalAccount) run.reasons.push({kind: 'admin-account', dao: known(last), account: controller.controller});
-            else if (controller.end_reason === 'CYCLE') run.reasons.push({kind: 'admin-loop', dao: known(start)});
-            else if (controller.end_reason === 'DEPTH_CAP') run.reasons.push({kind: 'admin-cap', dao: known(start)});
+            // decided by the chain's walk, not by the record: only SELF_OWNED ends at a vote
+            switch (controller.end_reason) {
+                case 'SELF_OWNED':
+                    break;
+                case 'ACCOUNT':
+                    run.reasons.push({kind: 'admin-account', dao: known(last), account: controller.controller});
+                    break;
+                case 'CYCLE':
+                    run.reasons.push({kind: 'admin-loop', dao: known(start)});
+                    break;
+                case 'DEPTH_CAP':
+                    run.reasons.push({kind: 'admin-cap', dao: known(start)});
+                    break;
+                default:
+                    throw new ReadFailed(`the admin chain of DAO ${start.id} ended for an unknown reason`);
+            }
             await Promise.all(above.map((dao) => part(run, async () => {
                 if (run.visited.has(dao.address)) return;
                 if (run.visited.size >= TOKEN_CONTROL_MAX_DAOS) throw new ReadFailed('too many DAOs to check');
@@ -235,15 +248,11 @@ async function checkChain(run: Run, start: Dao): Promise<void> {
     ]);
 }
 
-/**
- * Whether one address can make `dao`, as the admin of a token (`mintable` or not), act without a vote.
- * A reason found wins over a failed read; a failed read wins over the member-list note and the vote line.
- */
-export async function classifyDaoAdmin(dao: Dao, mintable: boolean, chain: TokenControlChain, options: TokenControlOptions = {}): Promise<DaoAdminControl> {
-    const run: Run = {
+function newRun(root: string, mintable: boolean, chain: TokenControlChain, options: TokenControlOptions): Run {
+    return {
         chain,
         timeoutMs: options.timeoutMs ?? TOKEN_CONTROL_TIMEOUT_MS,
-        root: dao.address,
+        root,
         adminChain: null,
         types: new Set(tokenAdminMsgTypes(mintable)),
         visited: new Set(),
@@ -252,6 +261,10 @@ export async function classifyDaoAdmin(dao: Dao, mintable: boolean, chain: Token
         failed: false,
         daoOf: new Map(),
     };
+}
+
+/** The verdict once `dao` is a record read in this check. */
+async function verdict(run: Run, dao: Dao): Promise<DaoAdminControl> {
     await part(run, () => checkChain(run, dao));
     const self = known(dao);
     if (run.reasons.length > 0) return {kind: 'one-address', dao: self, reason: run.reasons[0]};
@@ -259,6 +272,23 @@ export async function classifyDaoAdmin(dao: Dao, mintable: boolean, chain: Token
     const order = run.adminChain;
     if (run.lists.length > 0) return {kind: 'member-list', dao: self, chain: order, lists: run.lists};
     return {kind: 'vote', dao: self, chain: order};
+}
+
+/**
+ * Whether one address can make `dao`, as the admin of a token (`mintable` or not), act without a vote.
+ * The DAO is read again first: the record passed in may be an old copy. A reason found wins over a
+ * failed read; a failed read wins over the member-list note and the vote line.
+ */
+export async function classifyDaoAdmin(dao: Pick<Dao, 'id' | 'name' | 'address'>, mintable: boolean, chain: TokenControlChain, options: TokenControlOptions = {}): Promise<DaoAdminControl> {
+    const run = newRun(dao.address, mintable, chain, options);
+    let fresh: Dao | null;
+    try {
+        fresh = await daoByAddress(run, dao.address);
+    } catch {
+        fresh = null;
+    }
+    if (!fresh) return {kind: 'unknown', dao: known(dao)};
+    return verdict(run, fresh);
 }
 
 /** Who can change the token `denom`: its admin read fresh, then the DAO check when the admin is a DAO. */
@@ -282,7 +312,8 @@ export async function classifyTokenControl(denom: string, chain: TokenControlCha
         dao = null;
     }
     if (!dao) return {kind: 'wallet', admin, mintable};
-    return {...(await classifyDaoAdmin(dao, mintable, chain, {timeoutMs})), admin, mintable};
+    // the record was just read: no second read of it
+    return {...(await verdict(newRun(dao.address, mintable, chain, {timeoutMs}), dao)), admin, mintable};
 }
 
 // --- words ---------------------------------------------------------------------------------------
@@ -409,11 +440,18 @@ export function tokenControlText(control: TokenControl, ticker = 'the token', ti
                     body: `The admin is ${daoName(control.dao)}. The app could not check whether a single address can act for it, so it makes no claim either way.`,
                     line: `Could not check who controls ${daoName(control.dao)}.`,
                 }
-                : {
-                    tone: 'info',
-                    title: 'Could not check who controls this token',
-                    body: 'The app could not read who the admin of this token is, so it makes no claim either way.',
-                    line: 'Could not check who controls this token.',
-                };
+                : control.admin
+                    ? {
+                        tone: 'info',
+                        title: 'Could not check who controls this token',
+                        body: `The admin is ${truncateAddress(control.admin)}. The app could not check whether this address is a DAO, so it makes no claim either way.`,
+                        line: `Could not check whether the admin, ${truncateAddress(control.admin)}, is a DAO.`,
+                    }
+                    : {
+                        tone: 'info',
+                        title: 'Could not check who controls this token',
+                        body: 'The app could not read who the admin of this token is, so it makes no claim either way.',
+                        line: 'Could not check who controls this token.',
+                    };
     }
 }

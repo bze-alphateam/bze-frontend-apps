@@ -20,6 +20,7 @@ const m = vi.hoisted(() => ({
     controller: vi.fn(),
     // the shared token-control check (BFE-106), per DAO / per denom
     daoControl: vi.fn(),
+    authority: vi.fn(),
     tokenControl: vi.fn(),
     retries: 0,
 }));
@@ -45,6 +46,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         isDaoModuleSupported: m.supported,
         getDaoByAddress: m.byAddress,
         getDaoController: m.controller,
+        getFactoryDenomAuthority: m.authority,
         useDaoAdminControl: (d: Dao | undefined, mintable: boolean) => ({
             control: d ? m.daoControl(d, mintable) : undefined, loading: false, retry: () => { m.retries++; },
         }),
@@ -103,6 +105,7 @@ beforeEach(() => {
     m.daoControl.mockReset().mockImplementation((d: Dao) => ({ kind: "vote", dao: { id: d.id, name: d.name }, chain: [{ id: d.id, name: d.name }] }));
     m.tokenControl.mockReset().mockReturnValue(undefined);
     m.retries = 0;
+    m.authority.mockReset().mockResolvedValue({ admin: OWNER, mintable: true, mintableKnown: true });
 });
 
 describe("Permissions section with a DAO admin", () => {
@@ -299,6 +302,40 @@ describe("Transfer admin dialog and DAOs", () => {
         await userEvent.click(d.getByRole("button", { name: "Continue" }));
         await userEvent.click(d.getByRole("button", { name: "Transfer admin" }));
         expect(sentMsgs()[0].value).toEqual({ creator: OWNER, denom: DENOM, newAdmin: DAO_ADDRESS });
+    });
+
+    it("the check is worded for the token's own minting flag, given by the caller", async () => {
+        m.byAddress.mockResolvedValue(dao());
+        m.daoControl.mockReturnValue({
+            kind: "one-address", dao: { id: "7", name: "Honey Guild" },
+            reason: { kind: "admin-account", dao: { id: "7", name: "Honey Guild" }, account: PLAIN },
+        });
+        render(
+            <TransferAdminDialog asset={asset} open onClose={onClose} onTransferred={vi.fn()} initialAddress={DAO_ADDRESS} mintable={false} />,
+            { wrapper: wrap },
+        );
+        const d = await dialog();
+        expect(await d.findByTestId("dao-admin-controller")).toBeInTheDocument();
+        expect(m.daoControl).toHaveBeenCalledWith(expect.objectContaining({ id: "7" }), false);
+        expect(m.daoControl).not.toHaveBeenCalledWith(expect.anything(), true);
+        // the caller knew it: the chain is not asked again
+        expect(m.authority).not.toHaveBeenCalled();
+    });
+
+    it("without the flag from the caller, the dialog reads it, and checks nothing until it knows", async () => {
+        let release: (a: unknown) => void = () => {};
+        m.authority.mockReturnValue(new Promise((r) => { release = r; }));
+        m.byAddress.mockResolvedValue(dao());
+        renderDialog(DAO_ADDRESS);
+        const d = await dialog();
+        expect(await d.findByTestId("dao-admin-summary")).toBeInTheDocument();
+        expect(d.queryByTestId("dao-admin-controller")).not.toBeInTheDocument();
+        expect(m.daoControl).not.toHaveBeenCalled();
+
+        release({ admin: OWNER, mintable: false, mintableKnown: true });
+        expect(await d.findByTestId("dao-admin-controller")).toBeInTheDocument();
+        expect(m.authority).toHaveBeenCalledWith(DENOM);
+        expect(m.daoControl).toHaveBeenCalledWith(expect.objectContaining({ id: "7" }), false);
     });
 
     it("a failed check is no longer dropped: it says so, with a retry", async () => {

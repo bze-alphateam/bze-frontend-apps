@@ -315,7 +315,11 @@ describe("classifyTokenControl", () => {
         it("the admin's DAO lookup failing: unknown, not a wallet", async () => {
             const chain = chainOf({authorities: {[TOKEN]: {admin: "bze1x", mintable: true}}});
             chain.daoByAddress = () => Promise.reject(new Error("node down"));
-            expect(await classifyTokenControl(TOKEN, chain)).toEqual({kind: "unknown", admin: "bze1x", mintable: true});
+            const control = await classifyTokenControl(TOKEN, chain);
+            expect(control).toEqual({kind: "unknown", admin: "bze1x", mintable: true});
+            // it says what it could not check, about the address it knows
+            expect(tokenControlText(control)).toMatchObject({tone: "info", line: "Could not check whether the admin, bze1x, is a DAO."});
+            expect(tokenControlText(control).body).not.toMatch(/could not read/);
         });
 
         it("every DAO query failing once the token's admin is known to be a DAO", async () => {
@@ -348,6 +352,31 @@ describe("classifyTokenControl", () => {
             const control = await classify({daos: [dao("1", {pending_admin: "bze1next"})], grants: {bze1dao1: "fail"}});
             expect(control).toMatchObject({kind: "one-address", reason: {kind: "pending-account"}});
         });
+    });
+
+    it("an old copy of the DAO that says self-owned is read again: the fresh record with an account admin warns", async () => {
+        const stale = dao("3");
+        const chain = chainOf({daos: [dao("3", {admin: "bze1boss"})]});
+        expect(await classifyDaoAdmin(stale, true, chain)).toMatchObject({kind: "one-address", reason: {kind: "admin-account", account: "bze1boss"}});
+    });
+
+    it("the walk decides, not the record: ACCOUNT warns even when the record says self-owned", async () => {
+        const control = await classify({daos: [dao("1")], controllers: {"1": {controller: "bze1boss", end_reason: "ACCOUNT", path: ["bze1dao1"]}}});
+        expect(control).toMatchObject({kind: "one-address", reason: {kind: "admin-account", account: "bze1boss"}});
+    });
+
+    it("a DAO that can no longer be read is unknown", async () => {
+        expect(await classifyDaoAdmin(dao("3"), true, chainOf({daos: []}))).toEqual({kind: "unknown", dao: {id: "3", name: "D3"}});
+    });
+
+    it("an end reason this app does not know is unknown, never the vote line", async () => {
+        const control = await classify({daos: [dao("1")], controllers: {"1": {controller: "bze1dao1", end_reason: "SOMETHING_NEW" as never, path: ["bze1dao1"]}}});
+        expect(control).toMatchObject({kind: "unknown", dao: {id: "1"}});
+    });
+
+    it("a voting kind this app does not know is unknown, never the vote line", async () => {
+        const control = await classify({daos: [dao("1", {type: "DAO_TYPE_SOMETHING_NEW" as never})]});
+        expect(control).toMatchObject({kind: "unknown", dao: {id: "1"}});
     });
 
     it("classifyDaoAdmin checks a DAO that is not yet the admin (the transfer dialog)", async () => {

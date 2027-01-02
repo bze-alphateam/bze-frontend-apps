@@ -17,6 +17,7 @@ import { tokenDaoHref } from '@/lib/token-dao'
 import { tokenPageReturn } from '@/lib/workspace'
 import { withReturn } from '@/components/guided/return-to'
 import { useDaoAdmin, useDaoModuleSupported } from '@/hooks/useDaoAdmin'
+import { useDenomAdmin } from '@/hooks/useDenomAdmin'
 import { DaoAdminSummary } from '@/components/dao-admin/dao-admin-summary'
 import { AdminAddressField } from '@/components/dao-admin/admin-address-field'
 
@@ -63,11 +64,16 @@ interface TransferAdminDialogProps {
     initialAddress?: string;
     /** The admin field's DAO name search; the Factory's by default. */
     daoSearch?: DaoNameSearch;
+    /** Whether the token can still mint, when the caller knows; read from the chain otherwise. */
+    mintable?: boolean;
 }
 
 /** The dialog's body: mounted only while open, so the address starts empty every time. */
-function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddress = '', daoSearch }: TransferAdminDialogProps) {
+function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddress = '', daoSearch, mintable }: TransferAdminDialogProps) {
     const ticker = asset.ticker
+    // the DAO check is worded for what the token's admin can still do
+    const authority = useDenomAdmin(mintable === undefined ? asset.denom : '')
+    const tokenMintable = mintable ?? authority.mintable
     const { address } = useChain(getChainName())
     const { toast } = useToast()
     const tableFee = useGasFeeEstimate('change-admin')
@@ -136,7 +142,7 @@ function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddr
                     />
                     <Field.ErrorText>{error}</Field.ErrorText>
                     {dao ? (
-                        <Box mt="8px" w="full"><DaoAdminSummary dao={dao} showController ticker={ticker} /></Box>
+                        <Box mt="8px" w="full"><DaoAdminSummary dao={dao} showController ticker={ticker} mintable={tokenMintable} /></Box>
                     ) : checking ? (
                         <Field.HelperText data-testid="dao-checking">Checking address…</Field.HelperText>
                     ) : lookup?.status === 'failed' ? (
@@ -176,7 +182,7 @@ function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddr
                 </VStack>
                 {dao && (
                     <>
-                        <DaoAdminSummary dao={dao} showController ticker={ticker} />
+                        <DaoAdminSummary dao={dao} showController ticker={ticker} mintable={tokenMintable} />
                         <Text fontSize="13px" data-testid="dao-handover-note">{daoHandoverNote(ticker, dao, adminDao)}</Text>
                     </>
                 )}

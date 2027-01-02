@@ -278,6 +278,20 @@ describe("Created by you", () => {
         await waitFor(() => expect(within(row).getByTestId("admin-badge")).toHaveAttribute("data-control", "vote"));
         expect(within(row).getByTestId("admin-badge")).toHaveAttribute("title", "No single address can change this token without a DAO vote.");
         expect(within(row).getByTestId("status-pill")).toHaveAttribute("data-tone", "neutral");
+        expect(within(row).queryByTestId("admin-control-unknown")).not.toBeInTheDocument();
+    });
+
+    it("a failed check is said on the row, not only in a tooltip, so it never looks like the vote case", async () => {
+        const DAO_ADDRESS = "bze1sx6ep2vtlzsdj73tseeq3ydahqyt0ey2gs3tg0";
+        const guild = { id: "7", name: "Honey Guild" };
+        m.dao.byAddress.mockImplementation(async (a: string) => (a === DAO_ADDRESS ? guild : null));
+        m.tokenControl.mockImplementation(() => ({ kind: "unknown", admin: DAO_ADDRESS, mintable: true, dao: guild }));
+        m.mine.tokens = [mine(HONEY, DAO_ADDRESS)];
+        renderPage();
+
+        const row = await screen.findByTestId("my-token-row");
+        await waitFor(() => expect(within(row).getByTestId("admin-badge")).toHaveAttribute("data-control", "unknown"));
+        expect(within(row).getByTestId("admin-control-unknown")).toHaveTextContent("Couldn't check who controls it");
     });
 
     it("a node without x/dao keeps the address in the badge", async () => {

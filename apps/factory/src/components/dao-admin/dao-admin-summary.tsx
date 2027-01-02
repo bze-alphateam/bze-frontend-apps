@@ -39,17 +39,17 @@ export function TokenControlLine({ control, ticker, onRetry, testId }: { control
 
 /**
  * What a DAO that is (or is about to become) a token's admin is: name and id, how it votes and, with
- * `showController`, whether one address can act for it without a vote (the shared check, for a token
- * that can still mint unless `mintable` says otherwise).
+ * `showController`, whether one address can act for it without a vote: the shared check, worded for
+ * the token's `mintable`, so it waits while that is unknown.
  */
-export function DaoAdminSummary({ dao, showController = false, ticker = 'the token', mintable = true }: { dao: Dao; showController?: boolean; ticker?: string; mintable?: boolean }) {
+export function DaoAdminSummary({ dao, showController = false, ticker = 'the token', mintable }: { dao: Dao; showController?: boolean; ticker?: string; mintable: boolean | undefined }) {
     const tickerOf = useTickerOf()
-    const { control, retry } = useDaoAdminControl(showController ? dao : undefined, mintable)
+    const { control, retry } = useDaoAdminControl(showController && mintable !== undefined ? dao : undefined, mintable ?? false)
     return (
         <VStack align="stretch" gap="2px" data-testid="dao-admin-summary">
             <Text fontSize="14px" fontWeight="600" overflowWrap="anywhere">{daoLabel(dao)}</Text>
             <Text fontSize="13px" color="fg.muted" data-testid="dao-admin-type">{daoTypeLine(dao, tickerOf)}</Text>
-            <TokenControlLine control={control && { ...control, admin: dao.address, mintable }} ticker={ticker} onRetry={retry} testId="dao-admin-controller" />
+            <TokenControlLine control={control && { ...control, admin: dao.address, mintable: mintable ?? false }} ticker={ticker} onRetry={retry} testId="dao-admin-controller" />
         </VStack>
     )
 }
@@ -72,5 +72,6 @@ export function DaoAddressNote({ address }: { address: string }) {
     const trimmed = address.trim()
     // An empty field has nothing to check yet.
     const { dao } = useDaoAdmin(trimmed !== '' && validateBZEBech32Address(trimmed).isValid ? trimmed : undefined)
-    return dao ? <DaoAdminSummary dao={dao} showController /> : null
+    // a token being created can still mint
+    return dao ? <DaoAdminSummary dao={dao} showController mintable /> : null
 }
