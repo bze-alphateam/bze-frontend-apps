@@ -27,7 +27,7 @@ import type {DenomResolver} from '@/lib/governance/details';
  */
 const SIMULATED = {useDirectSign: true, abortOnSimulationError: true, toasts: false} as const;
 
-const DIRECT_HINT = 'This wallet may not sign in direct mode (a Ledger account cannot). Use a software account in Keplr or Leap.';
+const DIRECT_HINT = 'This wallet may not sign in direct mode (a Ledger account cannot). Use a software account in Keplr.';
 
 type Outcome =
     | {kind: 'idle'}
