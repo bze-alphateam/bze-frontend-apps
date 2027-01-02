@@ -32,7 +32,7 @@ export interface ReturnedAmount {
 export interface OrderTxSummary {
     /** false for a v8.2.0 tx: orders ran at the end of the block, the tx carries no order events */
     hasOrderEvents: boolean;
-    /** the signer's side of the fills: the opposite of the resting orders they hit */
+    /** the signer's side: the opposite of the resting orders they hit, or the side of a returned order */
     side?: 'buy' | 'sell';
     filledAmount: BigNumber;
     /** Σ amount × price / Σ amount (micro price), 0 when nothing filled */
@@ -40,6 +40,8 @@ export interface OrderTxSummary {
     placed: PlacedOrder[];
     merged: MergedOrder[];
     returned: ReturnedAmount[];
+    /** not executed either, but worth too little for the chain to send anything back */
+    dustAmount: BigNumber;
 }
 
 // Typed-event attribute values are JSON-quoted strings ("\"bze1...\""); plain ones pass.
@@ -77,6 +79,7 @@ export const summarizeOrderTx = (events: TendermintEvent[] | undefined, signer: 
         placed: [],
         merged: [],
         returned: [],
+        dustAmount: new BigNumber(0),
     };
 
     // no signer: an event without a taker or owner must never count as the user's
@@ -99,8 +102,12 @@ export const summarizeOrderTx = (events: TendermintEvent[] | undefined, signer: 
             summary.merged.push({price: num(event, 'price'), addedAmount: num(event, 'added_amount'), amount: num(event, 'amount')});
         } else if (event.type.includes(REFUNDED)) {
             if (attr(event, 'owner') !== signer) continue;
+            summary.side = attr(event, 'order_type') === 'sell' ? 'sell' : 'buy';
             // an empty refund means only dust was left: nothing to tell the user
-            if (attr(event, 'refund') === '') continue;
+            if (attr(event, 'refund') === '') {
+                summary.dustAmount = summary.dustAmount.plus(num(event, 'amount'));
+                continue;
+            }
             const reason = attr(event, 'reason');
             returned.set(reason, (returned.get(reason) ?? new BigNumber(0)).plus(num(event, 'amount')));
         }
@@ -121,13 +128,34 @@ export interface OrderResultMarket {
     quoteDecimals: number;
     /** `maxFillsPerOrder`, read lazily: only needed when a refund hit the cap */
     maxFills: () => Promise<number>;
+    /** whether the chain has a taker fee; false while it is unknown, so the text never claims one */
+    hasTakerFee: boolean;
+}
+
+const sumAmounts = (items: {amount: BigNumber}[]): BigNumber =>
+    items.reduce((sum, item) => sum.plus(item.amount), new BigNumber(0));
+
+/**
+ * The part of the typed amount no event accounts for: the book could not fill it, so the form never
+ * sent it (or the chain skipped it as below the minimum). What the chain returned is not part of it.
+ */
+const amountNotOrdered = (summary: OrderTxSummary, uTypedAmount: BigNumber): BigNumber => {
+    const merged = summary.merged.reduce((sum, m) => sum.plus(m.addedAmount), new BigNumber(0));
+    const accounted = summary.filledAmount
+        .plus(sumAmounts(summary.placed))
+        .plus(merged)
+        .plus(sumAmounts(summary.returned))
+        .plus(summary.dustAmount);
+
+    return BigNumber.max(uTypedAmount.minus(accounted), 0);
 }
 
 /**
  * The toast text of an order tx, or undefined when the tx carries no order events (a v8.2.0 node:
- * the caller shows the generic success toast).
+ * the caller shows the generic success toast). `uTypedAmount` is the micro-unit base amount the user
+ * typed, which can be more than what the tx carried.
  */
-export const describeOrderResult = async (summary: OrderTxSummary, market: OrderResultMarket): Promise<string | undefined> => {
+export const describeOrderResult = async (summary: OrderTxSummary, market: OrderResultMarket, uTypedAmount: BigNumber): Promise<string | undefined> => {
     if (!summary.hasOrderEvents) return undefined;
 
     const {baseTicker, quoteTicker, baseDecimals, quoteDecimals} = market;
@@ -139,12 +167,26 @@ export const describeOrderResult = async (summary: OrderTxSummary, market: Order
     const parts: string[] = [];
 
     const filled = summary.filledAmount.gt(0);
-    if (filled) {
-        const verb = summary.side === 'sell' ? 'Sold' : 'Bought';
-        parts.push(`${verb} ${amount(summary.filledAmount)} at an average price of ${avgPrice(summary.avgPrice)} ${quoteTicker}.`);
+    const resting = summary.placed.length > 0 || summary.merged.length > 0;
+    const cameBack = summary.returned.length > 0 || summary.dustAmount.gt(0);
+    if (!filled && !resting && cameBack) {
+        // The chain takes the taker fee once per message, also when nothing matched.
+        const fee = market.hasTakerFee ? ' The trading fee was still charged.' : '';
+
+        return `Nothing was ${summary.side === 'sell' ? 'sold' : 'bought'}: the orders at your price could no longer be filled. Your funds were returned to you.${fee}`;
     }
 
-    const placedTotal = summary.placed.reduce((sum, p) => sum.plus(p.amount), new BigNumber(0));
+    const notOrdered = amountNotOrdered(summary, uTypedAmount);
+    if (filled) {
+        const verb = summary.side === 'sell' ? 'Sold' : 'Bought';
+        const isPartial = summary.returned.length > 0 || notOrdered.gt(0);
+        const filledText = isPartial
+            ? `${prettyAmount(uAmountToAmount(summary.filledAmount.toFixed(0), baseDecimals))} of ${amount(uTypedAmount)}`
+            : amount(summary.filledAmount);
+        parts.push(`${verb} ${filledText} at an average price of ${avgPrice(summary.avgPrice)} ${quoteTicker}.`);
+    }
+
+    const placedTotal = sumAmounts(summary.placed);
     if (summary.placed.length > 0) {
         const where = summary.placed.map(p => `${amount(p.amount)} at ${price(p.price)}`).join(', ');
         parts.push(filled
@@ -156,12 +198,20 @@ export const describeOrderResult = async (summary: OrderTxSummary, market: Order
         parts.push(`Added ${amount(m.addedAmount)} to your order at ${price(m.price)} (now ${amount(m.amount)}; it moved to the back of the queue at this price).`);
     }
 
-    for (const r of summary.returned) {
-        if (r.reason === MAX_FILLS_REACHED_REASON) {
-            parts.push(maxFillsReachedMessage(await market.maxFills()));
-        } else {
-            parts.push(`The rest (${amount(r.amount)}) was returned to you.`);
-        }
+    const capped = summary.returned.filter(r => r.reason === MAX_FILLS_REACHED_REASON);
+    const unmatched = summary.returned.filter(r => r.reason !== MAX_FILLS_REACHED_REASON);
+    // with more than one unfilled part each one is named by its amount, none of them is "the rest"
+    const unfilledParts = [capped.length > 0, unmatched.length > 0, notOrdered.gt(0)].filter(Boolean).length;
+    if (capped.length > 0) {
+        const maxFills = await market.maxFills();
+        parts.push(unfilledParts > 1 ? maxFillsReachedMessage(maxFills, amount(sumAmounts(capped))) : maxFillsReachedMessage(maxFills));
+    }
+    if (unmatched.length > 0) {
+        const total = amount(sumAmounts(unmatched));
+        parts.push(unfilledParts > 1 ? `${total} was returned to you.` : `The rest (${total}) was returned to you.`);
+    }
+    if (filled && notOrdered.gt(0)) {
+        parts.push(`The other ${amount(notOrdered)} were not ordered.`);
     }
 
     // only dust or a refund that was filtered out: still a success the user should see confirmed

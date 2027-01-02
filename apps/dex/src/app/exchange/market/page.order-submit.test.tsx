@@ -13,7 +13,7 @@ const { mocks, MARKET, MARKET_ID } = vi.hoisted(() => {
     const BASE = "factory/bze1creator/utok";
     return {
         mocks: {
-            tx: vi.fn(), buy: [] as unknown[], sell: [] as unknown[], error: vi.fn(),
+            tx: vi.fn(), buy: [] as unknown[], sell: [] as unknown[], error: vi.fn(), clickableSuccess: vi.fn(),
             // trading fees and per-denom balances; a denom missing from balances holds plenty
             fees: {} as Record<string, { denom: string; amount: string }>,
             balances: {} as Record<string, string>,
@@ -53,7 +53,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         useAssetPrice: () => ({ totalUsdValue: () => new BigNumber(0), hasPrice: false }),
         useBZETx: () => ({ tx: mocks.tx }),
         useTradingFees: () => ({ fees: mocks.fees, isLoading: false }),
-        useToast: () => ({ toast: { error: mocks.error, success: vi.fn(), info: vi.fn(), clickableSuccess: vi.fn() } }),
+        useToast: () => ({ toast: { error: mocks.error, success: vi.fn(), info: vi.fn(), clickableSuccess: mocks.clickableSuccess } }),
         useConnectionType: () => ({ connectionType: undefined }),
         useMaxSpendable: () => ({ inputValue: "0", displayAmount: new BigNumber(0), amount: new BigNumber(0), gasFee, isLoading: false }),
         useGasFeeEstimator: () => ({ estimate: () => gasFee }),
@@ -118,6 +118,7 @@ beforeEach(() => {
     mocks.tx.mockReset();
     mocks.tx.mockResolvedValue(true);
     mocks.error.mockReset();
+    mocks.clickableSuccess.mockReset();
     mocks.buy = [];
     mocks.sell = [];
     mocks.fees = {};
@@ -387,7 +388,7 @@ describe("order form after the tx", () => {
         await waitFor(() => expect(within(buy).getByRole("button", { name: "Buy TOK" })).toBeEnabled());
         fill(buy, "Price", "2.5");
         fill(buy, "Amount", "3");
-        expect(await within(buy).findByText("Match orders with price from 1 to 2")).toBeInTheDocument();
+        expect(await within(buy).findByText("Match orders with price from 1 to 2. Only 2 of 3 TOK can be filled at this price. The other 1 TOK will not be ordered.")).toBeInTheDocument();
 
         // a sell that matches nothing succeeds; by then the book has moved
         mocks.tx.mockImplementation(async (_msgs: unknown, options?: TxOptions) => {
@@ -398,7 +399,86 @@ describe("order form after the tx", () => {
         await submit("Sell", "10", "1");
 
         // the buy form was not touched, yet its hint follows the reloaded book
-        expect(await within(buy).findByText("Match orders with price from 2 to 2.4")).toBeInTheDocument();
-        expect(within(buy).queryByText("Match orders with price from 1 to 2")).toBeNull();
+        expect(await within(buy).findByText("Match orders with price from 2 to 2.4. Only 1.5 of 3 TOK can be filled at this price. The other 1.5 TOK will not be ordered.")).toBeInTheDocument();
+        expect(within(buy).queryByText("Match orders with price from 1 to 2. Only 2 of 3 TOK can be filled at this price. The other 1 TOK will not be ordered.")).toBeNull();
+    });
+});
+
+// MsgFillOrders carries only what the book can fill: the form says so before signing, the toast after.
+describe("an order the book can fill only in part", () => {
+    // typed-event attribute values are JSON-quoted strings
+    const ev = (type: string, attrs: Record<string, string>) => ({
+        type: `bze.tradebin.${type}`,
+        attributes: Object.entries(attrs).map(([key, value]) => ({ key, value: JSON.stringify(value) })),
+    });
+    const executed = (amount: string, price: string) =>
+        ev("OrderExecutedEvent", { order_type: "sell", amount, price, maker: "bze1maker", taker: "bze1owner" });
+    const succeedWith = (events: unknown[]) => mocks.tx.mockImplementation(async (_msgs: unknown, options?: TxOptions) => {
+        options?.onSuccess?.({ txhash: "H", height: 1, code: 0, events });
+        return true;
+    });
+    const toastText = async () => {
+        await waitFor(() => expect(mocks.clickableSuccess).toHaveBeenCalledTimes(1));
+        return mocks.clickableSuccess.mock.calls[0][3];
+    };
+
+    it("shows the filled and the unfilled amount before signing and in the toast", async () => {
+        mocks.sell = [sellLevel("1.1", "2000000"), sellLevel("1.15", "2000000")];
+        succeedWith([executed("2000000", "1.1"), executed("2000000", "1.15")]);
+        renderPage();
+
+        const form = await screen.findByRole("group", { name: "Buy TOK" });
+        await waitFor(() => expect(within(form).getByRole("button", { name: "Buy TOK" })).toBeEnabled());
+        fill(form, "Price", "1.2");
+        fill(form, "Amount", "10");
+        expect(await within(form).findByText("Match orders with price from 1.1 to 1.15. Only 4 of 10 TOK can be filled at this price. The other 6 TOK will not be ordered.")).toBeInTheDocument();
+        fireEvent.click(within(form).getByRole("button", { name: "Buy TOK" }));
+
+        expect(await toastText()).toBe("Bought 4 of 10 TOK at an average price of 1.125 BZE. The other 6 TOK were not ordered.");
+    });
+
+    it("shows the unfilled amount for a single price level too", async () => {
+        mocks.buy = [buyLevel("2")];
+        renderPage();
+
+        const form = await submit("Sell", "1", "3");
+
+        expect(within(form).getByText("Only 1 of 3 TOK can be filled at this price. The other 2 TOK will not be ordered.")).toBeInTheDocument();
+    });
+
+    it("adds no text to an order filled in full", async () => {
+        mocks.sell = [sellLevel("1"), sellLevel("2")];
+        succeedWith([executed("1000000", "1"), executed("1000000", "2")]);
+        renderPage();
+
+        const form = await screen.findByRole("group", { name: "Buy TOK" });
+        await waitFor(() => expect(within(form).getByRole("button", { name: "Buy TOK" })).toBeEnabled());
+        fill(form, "Price", "2.5");
+        fill(form, "Amount", "2");
+        expect(await within(form).findByText("Match orders with price from 1 to 2.")).toBeInTheDocument();
+        fireEvent.click(within(form).getByRole("button", { name: "Buy TOK" }));
+
+        expect(await toastText()).toBe("Bought 2 TOK at an average price of 1.5 BZE.");
+    });
+
+    it("says nothing was bought when the orders were gone, with the fee the chain keeps", async () => {
+        mocks.sell = [sellLevel("1")];
+        mocks.fees = { takerFee: { denom: "ubze", amount: "1000" } };
+        succeedWith([ev("OrderMessageRefundedEvent", { order_type: "buy", owner: "bze1owner", amount: "1000000", refund: "1000000ubze", reason: "no_match" })]);
+        renderPage();
+
+        await submit("Buy", "2", "1");
+
+        expect(await toastText()).toBe("Nothing was bought: the orders at your price could no longer be filled. Your funds were returned to you. The trading fee was still charged.");
+    });
+
+    it("keeps the generic toast when the tx carries no order events", async () => {
+        mocks.sell = [sellLevel("1")];
+        succeed();
+        renderPage();
+
+        await submit("Buy", "2", "3");
+
+        expect(await toastText()).toBeUndefined();
     });
 });

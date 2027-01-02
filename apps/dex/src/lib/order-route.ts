@@ -85,6 +85,13 @@ export const matchingLevels = <T extends BookLevel>(book: OrderBookSides<T>, isB
 }
 
 /**
+ * The part of the typed amount a MsgFillOrders with these levels leaves out: it is never sent, so
+ * it stays in the wallet.
+ */
+export const amountNotSent = (levels: BookLevel[], uAmount: BigNumber): BigNumber =>
+    BigNumber.max(levels.reduce((left, level) => left.minus(level.amount), uAmount), 0);
+
+/**
  * How a limit order goes out and which trading fee the chain charges for it: a fill is always a
  * taker; a create is a taker when an opposite order rests at exactly its price (it fills those
  * first), a maker otherwise.

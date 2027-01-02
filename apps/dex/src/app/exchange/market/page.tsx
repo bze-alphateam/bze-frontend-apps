@@ -40,7 +40,7 @@ import {AggregatedOrderSDKType, HistoryOrderSDKType, OrderSDKType} from "@bze/bz
 import {bze} from "@bze/bzejs";
 import BigNumber from "bignumber.js";
 import {FillOrderItem} from "@bze/bzejs/bze/tradebin/tx";
-import {FILLS_AT_PRICE_HINT, type OrderRoute, routeOrder} from "@/lib/order-route";
+import {amountNotSent, FILLS_AT_PRICE_HINT, type OrderRoute, routeOrder} from "@/lib/order-route";
 import {LightweightChart} from "@/components/ui/trading/chart";
 import {balanceToFormValue, isPositiveOrderValue, orderPriceSent} from "@/lib/trading-form";
 import {isAboveChainMinPrice} from "@/lib/order-price";
@@ -179,6 +179,7 @@ const TradingPageContent = () => {
     const {isPaused: orderPaused} = usePausedMessages(['/bze.tradebin.MsgCreateOrder', '/bze.tradebin.MsgFillOrders'])
     const {isPaused: cancelPaused} = usePausedMessages(['/bze.tradebin.MsgCancelOrder'])
     const {fees: tradingFees, isLoading: tradingFeesLoading} = useTradingFees()
+    const hasTakerFee = toBigNumber(tradingFees.takerFee?.amount ?? 0).gt(0)
     const {toast} = useToast()
     const {connectionType} = useConnectionType()
     // Shared gas engine: submitting checks amount + gas + trading fee in the chain's charging
@@ -520,7 +521,7 @@ const TradingPageContent = () => {
     }, [activeOrders])
     // v8.3.0 runs orders inside their tx, so its own events say what happened to the order: tell
     // the user right away. A v8.2.0 node puts no order events in the tx: the generic success toast.
-    const reportOrderResult = useCallback(async (res: TxSuccessResponse) => {
+    const reportOrderResult = useCallback(async (res: TxSuccessResponse, uTypedAmount: BigNumber) => {
         let text: string | undefined;
         try {
             let events = getTxResponseEvents(res);
@@ -533,7 +534,8 @@ const TradingPageContent = () => {
                 baseDecimals: baseAsset?.decimals ?? 0,
                 quoteDecimals: quoteAsset?.decimals ?? 0,
                 maxFills: getMaxFillsPerOrder,
-            });
+                hasTakerFee,
+            }, uTypedAmount);
         } catch (e) {
             console.error('Failed to read the order result from the tx events', e);
         }
@@ -543,10 +545,10 @@ const TradingPageContent = () => {
         fetchMyOrders();
         // the order changed the book: reload it so the match hint is computed from the new levels
         fetchActiveOrders();
-    }, [toast, address, baseAsset, quoteAsset, fetchMyOrders, fetchActiveOrders])
+    }, [toast, address, baseAsset, quoteAsset, hasTakerFee, fetchMyOrders, fetchActiveOrders])
     // After a successful order the form keeps its price and clears amount and total, like the swap
     // form. A failed tx never calls this, so the form stays as it was.
-    const onOrderSuccess = useCallback((orderType: string) => (res: TxSuccessResponse) => {
+    const onOrderSuccess = useCallback((orderType: string, uTypedAmount: BigNumber) => (res: TxSuccessResponse) => {
         if (orderType === ORDER_TYPE_BUY) {
             setBuyAmount('');
             setBuyTotal('');
@@ -555,9 +557,9 @@ const TradingPageContent = () => {
             setSellTotal('');
         }
 
-        return reportOrderResult(res);
+        return reportOrderResult(res, uTypedAmount);
     }, [reportOrderResult])
-    const submitFillOrdersMsg = useCallback(async (orderType: string, toFill: AggregatedOrderSDKType[]) => {
+    const submitFillOrdersMsg = useCallback(async (orderType: string, toFill: AggregatedOrderSDKType[], uTypedAmount: BigNumber) => {
         if (!marketId || marketId === '' || !address || !tx) {
             return;
         }
@@ -573,7 +575,7 @@ const TradingPageContent = () => {
             orders: msgOrders,
         })
 
-        await tx([msg], {onSuccess: onOrderSuccess(orderType), successToast: false});
+        await tx([msg], {onSuccess: onOrderSuccess(orderType, uTypedAmount), successToast: false});
 
         setSubmittingOrder(false);
     }, [marketId, address, tx, onOrderSuccess])
@@ -605,7 +607,7 @@ const TradingPageContent = () => {
         setSubmittingOrder(true);
         const msgs = getOrderTxMessages(activeOrders, marketId, address, isBuy, uAmount.toFixed(0), uPriceToMsgPrice(uPrice));
 
-        await tx(msgs, {onSuccess: onOrderSuccess(orderType), successToast: false});
+        await tx(msgs, {onSuccess: onOrderSuccess(orderType, uAmount), successToast: false});
 
         setSubmittingOrder(false);
     }, [address, tx, activeOrders, toast, marketId, onOrderSuccess])
@@ -680,22 +682,34 @@ const TradingPageContent = () => {
 
         // One price level or several: MsgFillOrders fills them, best price first, and places no
         // leftover. A create at the level's price would rest the leftover at that price.
-        return submitFillOrdersMsg(orderType, toFill);
+        return submitFillOrdersMsg(orderType, toFill, amount);
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [quoteAsset, baseAsset, buyAmount, buyPrice, sellAmount, sellPrice, getOrderRoute, submitCreateOrderMsg, submitFillOrdersMsg, estimateGasFee, getBalanceByDenom, takerFeeEstimate.resolvedFee, makerFeeEstimate.resolvedFee])
 
     const multipleOrdersFillMessage = useCallback((orderType: string, price: string, amount: string) => {
         if (!activeOrders) return undefined;
+        const uAmount = amountToBigNumberUAmount(amount, baseAsset?.decimals ?? 0);
         const route = getOrderRoute(
             orderType,
             priceToBigNumberUPrice(price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0),
-            amountToBigNumberUAmount(amount, baseAsset?.decimals ?? 0)
+            uAmount
         );
 
-        if (route?.kind === 'fill' && route.orders.length > 1) {
+        if (route?.kind === 'fill') {
             const toFill = route.orders;
-            return `Match orders with price from ${uPriceToPrice(toFill[0].price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0)} to ${uPriceToPrice(toFill[toFill.length - 1].price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0)}`
+            const hints: string[] = [];
+            if (toFill.length > 1) {
+                hints.push(`Match orders with price from ${uPriceToPrice(toFill[0].price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0)} to ${uPriceToPrice(toFill[toFill.length - 1].price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0)}.`);
+            }
+            //the fill never rests the leftover on the book: say what will not be ordered
+            const notSent = amountNotSent(toFill, uAmount);
+            if (notSent.gt(0)) {
+                const display = (u: BigNumber) => prettyAmount(uAmountToAmount(u.toFixed(0), baseAsset?.decimals ?? 0));
+                hints.push(`Only ${display(uAmount.minus(notSent))} of ${display(uAmount)} ${baseAsset?.ticker ?? ''} can be filled at this price. The other ${display(notSent)} ${baseAsset?.ticker ?? ''} will not be ordered.`);
+            }
+
+            return hints.length > 0 ? hints.join(' ') : undefined;
         }
         //exactly the best opposite price: a create that fills the orders there and rests the rest
         if (route?.kind === 'create' && route.fillsAtPrice) {

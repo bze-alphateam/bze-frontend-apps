@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import BigNumber from "bignumber.js";
-import {hasOppositeLevelAtPrice, matchingLevels, routeOrder, type OrderBookSides} from "./order-route";
+import {amountNotSent, hasOppositeLevelAtPrice, matchingLevels, routeOrder, type OrderBookSides} from "./order-route";
 
 const level = (price: string, amount = "100") => ({price, amount});
 
@@ -70,5 +70,14 @@ describe("routeOrder edge cases", () => {
         expect(hasOppositeLevelAtPrice(decimals, true, bn("10"))).toBe(true);
         // a different side's level at that price does not make it a taker
         expect(hasOppositeLevelAtPrice(decimals, false, bn("10"))).toBe(false);
+    });
+});
+
+describe("amountNotSent", () => {
+    it("is what the matched levels leave of the typed amount", () => {
+        const levels = [{price: "1.1", amount: "2"}, {price: "1.15", amount: "2"}];
+
+        expect(amountNotSent(levels, new BigNumber(10)).toFixed()).toBe("6");
+        expect(amountNotSent(levels, new BigNumber(4)).toFixed()).toBe("0");
     });
 });
