@@ -18,6 +18,11 @@ const m = vi.hoisted(() => ({
     supported: vi.fn(),
     byAddress: vi.fn(),
     controller: vi.fn(),
+    // the shared token-control check (BFE-106), per DAO / per denom
+    daoControl: vi.fn(),
+    authority: vi.fn(),
+    tokenControl: vi.fn(),
+    retries: 0,
 }));
 
 const OWNER = "bze1uvr5nrhfgvukfgtz82ks9nr9qgvzllumd65n76";
@@ -41,6 +46,13 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         isDaoModuleSupported: m.supported,
         getDaoByAddress: m.byAddress,
         getDaoController: m.controller,
+        getFactoryDenomAuthority: m.authority,
+        useDaoAdminControl: (d: Dao | undefined, mintable: boolean) => ({
+            control: d ? m.daoControl(d, mintable) : undefined, loading: false, retry: () => { m.retries++; },
+        }),
+        useTokenControl: (denom: string | undefined) => ({
+            control: denom ? m.tokenControl(denom) : undefined, loading: false, retry: () => { m.retries++; },
+        }),
     };
 });
 
@@ -90,6 +102,10 @@ beforeEach(() => {
     m.supported.mockReset().mockResolvedValue(true);
     m.byAddress.mockReset().mockResolvedValue(null);
     m.controller.mockReset().mockResolvedValue(controller({}));
+    m.daoControl.mockReset().mockImplementation((d: Dao) => ({ kind: "vote", dao: { id: d.id, name: d.name }, chain: [{ id: d.id, name: d.name }] }));
+    m.tokenControl.mockReset().mockReturnValue(undefined);
+    m.retries = 0;
+    m.authority.mockReset().mockResolvedValue({ admin: OWNER, mintable: true, mintableKnown: true });
 });
 
 describe("Permissions section with a DAO admin", () => {
@@ -116,6 +132,26 @@ describe("Permissions section with a DAO admin", () => {
         expect(link).toHaveAttribute("target", "_blank");
         expect(link).toHaveAttribute("data-app", "dao");
         expect(screen.queryByTestId("transfer-admin-item")).not.toBeInTheDocument();
+    });
+
+    it("shows the shared check's line for the token, orange when one address can act", () => {
+        m.tokenControl.mockReturnValue({
+            kind: "one-address", admin: DAO_ADDRESS, mintable: true, dao: { id: "7", name: "Honey Guild" },
+            reason: { kind: "pending-account", dao: { id: "7", name: "Honey Guild" }, account: PLAIN },
+        });
+        renderSection(dao());
+        expect(m.tokenControl).toHaveBeenCalledWith(DENOM);
+        const line = screen.getByTestId("dao-admin-control");
+        expect(line).toHaveAttribute("data-kind", "one-address");
+        expect(line).toHaveTextContent("A handover of DAO Honey Guild to the account bze1z3…qwg3l is pending.");
+    });
+
+    it("a failed check says so with a retry, instead of leaving the line out", async () => {
+        m.tokenControl.mockReturnValue({ kind: "unknown", admin: DAO_ADDRESS, mintable: true, dao: { id: "7", name: "Honey Guild" } });
+        renderSection(dao());
+        expect(screen.getByTestId("dao-admin-control")).toHaveTextContent("Could not check who controls DAO Honey Guild.");
+        await userEvent.click(within(screen.getByTestId("dao-admin-control")).getByRole("button", { name: "Retry" }));
+        expect(m.retries).toBe(1);
     });
 
     it("a stake DAO names the staked token", () => {
@@ -157,10 +193,10 @@ describe("Transfer admin dialog and DAOs", () => {
 
         expect(await d.findByTestId("dao-admin-summary")).toHaveTextContent("DAO Honey Guild (#7)");
         expect(d.getByTestId("dao-admin-type")).toHaveTextContent("Voted by its members");
-        expect(await d.findByTestId("dao-admin-controller")).toHaveTextContent("Controlled by its voters");
+        expect(await d.findByTestId("dao-admin-controller")).toHaveTextContent("No single address can change this token without a DAO vote.");
         expect(d.queryByTestId("dao-address-hint")).not.toBeInTheDocument();
         expect(m.byAddress).toHaveBeenCalledWith(DAO_ADDRESS);
-        expect(m.controller).toHaveBeenCalledWith("7");
+        expect(m.daoControl).toHaveBeenCalledWith(expect.objectContaining({ id: "7" }), true);
 
         await userEvent.click(d.getByRole("button", { name: "Continue" }));
         expect(d.getByTestId("transfer-new-admin")).toHaveTextContent("DAO Honey Guild (#7)");
@@ -174,38 +210,19 @@ describe("Transfer admin dialog and DAOs", () => {
         }]);
     });
 
-    it.each([
-        ["SELF_OWNED", DAO_ADDRESS, "Controlled by its voters"],
-        ["ACCOUNT", PLAIN, "Controlled by bze1z3…qwg3l, which can act without this DAO's vote."],
-        ["CYCLE", PLAIN, "Controlled by DAO bze1z3…qwg3l (its admins form a loop)"],
-        ["DEPTH_CAP", PLAIN, "Controlled through a chain of more than 16 DAOs"],
-    ] as const)("controller end reason %s", async (end_reason, who, line) => {
+    it.each<[string, Record<string, unknown>, string]>([
+        ["a vote", { kind: "vote", chain: [] }, "No single address can change this token without a DAO vote."],
+        ["an admin account", { kind: "one-address", reason: { kind: "admin-account", dao: { id: "7", name: "Honey Guild" }, account: PLAIN } },
+            "DAO Honey Guild has an admin account, bze1z3…qwg3l, that can act for it without a vote."],
+        ["a member list", { kind: "member-list", chain: [], lists: [{ dao: { id: "7", name: "Honey Guild" }, members: 5, needed: 3 }] },
+            "Changes need a vote of a fixed list of 5 members."],
+        ["a loop", { kind: "one-address", reason: { kind: "admin-loop", dao: { id: "7", name: "Honey Guild" } } }, "The admins of DAO Honey Guild form a loop"],
+    ])("the shared check's line for %s", async (_name, verdict, line) => {
         m.byAddress.mockResolvedValue(dao());
-        m.controller.mockResolvedValue(controller({ end_reason, controller: who }));
+        m.daoControl.mockReturnValue({ dao: { id: "7", name: "Honey Guild" }, ...verdict });
         renderDialog(DAO_ADDRESS);
         const d = await dialog();
         expect(await d.findByTestId("dao-admin-controller")).toHaveTextContent(line);
-    });
-
-    it("a DAO under another DAO names it and warns, also through a chain of several DAOs", async () => {
-        const alpha = dao({ id: "1", name: "BZE Alpha Team", address: PLAIN, admin: PLAIN });
-        m.byAddress.mockImplementation(async (a: string) => (a === DAO_ADDRESS ? dao({ admin: PLAIN }) : a === PLAIN ? alpha : null));
-        m.controller.mockResolvedValue(controller({ end_reason: "SELF_OWNED", controller: PLAIN, path: [DAO_ADDRESS, OWNER, PLAIN] }));
-        renderDialog(DAO_ADDRESS);
-        const d = await dialog();
-        expect(await d.findByTestId("dao-admin-controller")).toHaveTextContent("Controlled by DAO BZE Alpha Team (#1), which can act without this DAO's vote.");
-        expect(m.byAddress).toHaveBeenCalledWith(PLAIN);
-    });
-
-    it("a failed name lookup of the controlling DAO shows its short address", async () => {
-        m.byAddress.mockImplementation(async (a: string) => {
-            if (a === DAO_ADDRESS) return dao({ admin: PLAIN });
-            throw new Error("network");
-        });
-        m.controller.mockResolvedValue(controller({ end_reason: "SELF_OWNED", controller: PLAIN, path: [DAO_ADDRESS, PLAIN] }));
-        renderDialog(DAO_ADDRESS);
-        const d = await dialog();
-        expect(await d.findByTestId("dao-admin-controller")).toHaveTextContent("Controlled by DAO bze1z3…qwg3l, which can act without this DAO's vote.");
     });
 
     it("the handover note names the admin above the DAO: Continue waits for its name, so no short address shows first", async () => {
@@ -237,7 +254,7 @@ describe("Transfer admin dialog and DAOs", () => {
         m.controller.mockResolvedValue(controller({ end_reason: "SELF_OWNED", controller: C, path: [DAO_ADDRESS, PLAIN, C] }));
         renderDialog(DAO_ADDRESS);
         const d = await dialog();
-        expect(await d.findByTestId("dao-admin-controller")).toHaveTextContent("Controlled by DAO BZE Alpha Team (#1), which can act without this DAO's vote.");
+        expect(await d.findByTestId("dao-admin-summary")).toBeInTheDocument();
         await waitFor(() => expect(d.getByRole("button", { name: "Continue" })).toBeEnabled());
         await userEvent.click(d.getByRole("button", { name: "Continue" }));
         expect(d.getByTestId("dao-handover-note")).toHaveTextContent(
@@ -287,14 +304,65 @@ describe("Transfer admin dialog and DAOs", () => {
         expect(sentMsgs()[0].value).toEqual({ creator: OWNER, denom: DENOM, newAdmin: DAO_ADDRESS });
     });
 
-    it("a failed controller lookup just omits the line", async () => {
+    it("the check is worded for the token's own minting flag, given by the caller", async () => {
         m.byAddress.mockResolvedValue(dao());
-        m.controller.mockRejectedValue(new Error("boom"));
+        m.daoControl.mockReturnValue({
+            kind: "one-address", dao: { id: "7", name: "Honey Guild" },
+            reason: { kind: "admin-account", dao: { id: "7", name: "Honey Guild" }, account: PLAIN },
+        });
+        render(
+            <TransferAdminDialog asset={asset} open onClose={onClose} onTransferred={vi.fn()} initialAddress={DAO_ADDRESS} mintable={false} />,
+            { wrapper: wrap },
+        );
+        const d = await dialog();
+        expect(await d.findByTestId("dao-admin-controller")).toBeInTheDocument();
+        expect(m.daoControl).toHaveBeenCalledWith(expect.objectContaining({ id: "7" }), false);
+        expect(m.daoControl).not.toHaveBeenCalledWith(expect.anything(), true);
+        // the caller knew it: the chain is not asked again
+        expect(m.authority).not.toHaveBeenCalled();
+    });
+
+    it("without the flag from the caller, the dialog reads it, and checks nothing until it knows", async () => {
+        let release: (a: unknown) => void = () => {};
+        m.authority.mockReturnValue(new Promise((r) => { release = r; }));
+        m.byAddress.mockResolvedValue(dao());
         renderDialog(DAO_ADDRESS);
         const d = await dialog();
         expect(await d.findByTestId("dao-admin-summary")).toBeInTheDocument();
-        await waitFor(() => expect(m.controller).toHaveBeenCalled());
         expect(d.queryByTestId("dao-admin-controller")).not.toBeInTheDocument();
+        expect(m.daoControl).not.toHaveBeenCalled();
+
+        release({ admin: OWNER, mintable: false, mintableKnown: true });
+        expect(await d.findByTestId("dao-admin-controller")).toBeInTheDocument();
+        expect(m.authority).toHaveBeenCalledWith(DENOM);
+        expect(m.daoControl).toHaveBeenCalledWith(expect.objectContaining({ id: "7" }), false);
+    });
+
+    it("a failed read of the token's minting flag says the check could not run, and Retry reads it again", async () => {
+        m.authority.mockResolvedValueOnce(undefined).mockResolvedValue({ admin: OWNER, mintable: false, mintableKnown: true });
+        m.byAddress.mockResolvedValue(dao());
+        renderDialog(DAO_ADDRESS);
+        const d = await dialog();
+        const line = await d.findByTestId("dao-admin-controller");
+        expect(line).toHaveAttribute("data-kind", "unknown");
+        expect(line).toHaveTextContent("Could not check who controls DAO Honey Guild.");
+        expect(m.daoControl).not.toHaveBeenCalled();
+
+        await userEvent.click(within(line).getByRole("button", { name: "Retry" }));
+        await waitFor(() => expect(m.authority).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(m.daoControl).toHaveBeenCalledWith(expect.objectContaining({ id: "7" }), false));
+        expect(await d.findByTestId("dao-admin-controller")).toHaveAttribute("data-kind", "vote");
+    });
+
+    it("a failed check is no longer dropped: it says so, with a retry", async () => {
+        m.byAddress.mockResolvedValue(dao());
+        m.daoControl.mockReturnValue({ kind: "unknown", dao: { id: "7", name: "Honey Guild" } });
+        renderDialog(DAO_ADDRESS);
+        const d = await dialog();
+        const line = await d.findByTestId("dao-admin-controller");
+        expect(line).toHaveTextContent("Could not check who controls DAO Honey Guild.");
+        await userEvent.click(within(line).getByRole("button", { name: "Retry" }));
+        expect(m.retries).toBe(1);
     });
 
     it("Continue and Transfer wait for the lookup, so the DAO note can't be skipped", async () => {

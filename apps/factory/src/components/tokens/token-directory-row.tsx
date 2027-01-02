@@ -4,7 +4,7 @@ import React from 'react'
 import NextLink from 'next/link'
 import { Box, Button, chakra, Flex, Grid, HStack, IconButton, LinkBox, LinkOverlay, Text, VStack } from '@chakra-ui/react'
 import { LuChevronRight, LuCopy, LuRefreshCw } from 'react-icons/lu'
-import { Shimmer, StatusPill, TokenLogo, prettyAmount, uAmountToBigNumberAmount, useToast } from '@bze/bze-ui-kit'
+import { Shimmer, StatusPill, TokenLogo, prettyAmount, tokenControlText, uAmountToBigNumberAmount, useToast, useTokenControl } from '@bze/bze-ui-kit'
 import { workspaceHref } from '@/lib/workspace'
 import { TokenDisc } from '@/components/ui/token-disc'
 import { AdminBadge, TokenRow, shortFactoryDenom, stakeText } from '@/lib/tokens-directory'
@@ -51,8 +51,8 @@ function AdminPill({ badge, onRetry }: { badge: AdminBadge; onRetry: () => void 
 
 export interface TokenDirectoryRowProps {
     row: TokenRow;
-    /** "Created by you" rows: the admin badge in place of the staking state. */
-    admin?: { badge: AdminBadge; onRetry: () => void };
+    /** "Created by you" rows: the admin badge in place of the staking state. `dao`: the admin is a DAO's account. */
+    admin?: { badge: AdminBadge; onRetry: () => void; dao?: boolean };
     /** Earlier pages stay on phones ("Show 20 more" adds to the list) but leave the desktop table. */
     phoneOnly?: boolean;
     /** True while the denom rewards load. */
@@ -143,7 +143,26 @@ export function TokenDirectoryRow({ row, admin, phoneOnly = false, isStakeLoadin
     )
 }
 
+/**
+ * A DAO admin's badge with the shared check (BFE-106): orange when one address can act for the DAO
+ * without a vote, its one line as the tooltip. A failed check says so on the row itself, so it never
+ * looks like a passed one, on touch screens too. Neutral while the check runs.
+ */
+function DaoAdminPill({ badge, denom, ticker }: { badge: AdminBadge; denom: string; ticker: string }) {
+    const { control } = useTokenControl(denom)
+    const text = control ? tokenControlText(control, ticker) : undefined
+    return (
+        <HStack gap="8px" flexWrap="wrap" data-testid="admin-badge" data-kind={badge.kind} data-control={control?.kind} title={text?.line}>
+            <StatusPill tone={text?.tone === 'warning' ? 'warning' : 'neutral'}>{badge.label}</StatusPill>
+            {control?.kind === 'unknown' && (
+                <Text fontSize="12px" color="hg.text.secondary" data-testid="admin-control-unknown">Couldn&apos;t check who controls it</Text>
+            )}
+        </HStack>
+    )
+}
+
 function RowState({ row, admin, isStakeLoading }: Pick<TokenDirectoryRowProps, 'row' | 'admin' | 'isStakeLoading'>) {
+    if (admin?.dao && admin.badge.kind === 'transferred') return <DaoAdminPill badge={admin.badge} denom={row.asset.denom} ticker={row.asset.ticker} />
     if (admin) return <AdminPill badge={admin.badge} onRetry={admin.onRetry} />
     if (isStakeLoading) return <Shimmer h="14px" w="140px" />
     return <Text fontSize="13px" color={row.dr ? 'fg' : 'hg.text.faint'} data-testid="token-stake">{stakeText(row)}</Text>

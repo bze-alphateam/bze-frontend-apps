@@ -79,8 +79,29 @@ describe("scan proxy", () => {
         expect(fetcher).toHaveBeenCalledTimes(3);
     });
 
+    it("forwards the Hall of Fame without any query parameter, and always re-reads it", async () => {
+        const fame = { items: [], next_cursor: null, rules: { proposals: 4 } };
+        fetcher.mockImplementation(async () => ok(fame));
+        const first = await call("validators/hall-of-fame", "?limit=5&status=all");
+        const again = await call("validators/hall-of-fame");
+
+        expect(fetcher).toHaveBeenCalledTimes(2);
+        expect(fetcher).toHaveBeenNthCalledWith(1, `${BASE}/api/v1/validators/hall-of-fame`, expect.anything());
+        expect(first.status).toBe(200);
+        expect(first.headers.get("Cache-Control")).toBe("no-store");
+        expect(await again.json()).toEqual(fame);
+    });
+
     it("refuses any other path without asking Scan", async () => {
-        for (const path of ["blocks", "proposals/48/votes", "proposals/abc"]) {
+        for (const path of [
+            "blocks",
+            "proposals/48/votes",
+            "proposals/abc",
+            "validators",
+            "validators/stake-changes",
+            "validators/bzevaloper1alice",
+            "validators/hall-of-fame/x",
+        ]) {
             expect((await call(path)).status).toBe(404);
         }
         expect(fetcher).not.toHaveBeenCalled();

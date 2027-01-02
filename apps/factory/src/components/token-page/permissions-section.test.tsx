@@ -53,6 +53,7 @@ const props = (over: Partial<PermissionsSectionProps> = {}): PermissionsSectionP
     isChecking: false,
     admin: OWNER,
     adminState: "admin",
+    mintable: true,
     supplyDisplay: new BigNumber(1000000),
     supply: "1000000000000",
     refreshAdmins: vi.fn(async () => {}),

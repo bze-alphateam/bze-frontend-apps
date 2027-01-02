@@ -1,7 +1,7 @@
 'use client';
 
 import React, {useCallback, useEffect, useState} from "react";
-import {chakra, Flex, type FlexProps, type HTMLChakraProps} from "@chakra-ui/react";
+import {chakra, Flex, VisuallyHidden, type FlexProps, type HTMLChakraProps} from "@chakra-ui/react";
 import {
     type Asset,
     formatRatioPercent,
@@ -9,9 +9,12 @@ import {
     hasTransferFee,
     getAddressDenomBalance,
     prettyAmount,
+    tokenControlText,
+    Tooltip,
     truncateAddress,
     uAmountToAmount,
     useDenomConfig,
+    useTokenControl,
 } from "@bze/bze-ui-kit";
 
 import {useDenomAuthority} from "@/hooks/token-site/useDenomAuthority";
@@ -116,6 +119,9 @@ function FeeSettings({asset, cell, small}: { asset: Asset; cell: FlexProps; smal
 /** Token details (Business Logic R3): ticker, decimals, supply control, creator and denom. */
 export function TokenDetails({asset}: { asset: Asset }) {
     const adminState = useDenomAuthority(asset.denom);
+    // who can change the token (BFE-106), as the shared check's one line in a tooltip on the admin
+    const {control} = useTokenControl(asset.denom || undefined);
+    const controlLine = control ? tokenControlText(control, asset.ticker).line : undefined;
     // factory/<creator>/<subdenom>
     const creator = asset.denom.split("/")[1] ?? "";
 
@@ -137,7 +143,19 @@ export function TokenDetails({asset}: { asset: Asset }) {
                 <TsStat label="Ticker" value={<chakra.span {...small}>{asset.ticker}</chakra.span>} {...cell}/>
                 <TsStat label="Decimals" value={<chakra.span {...small}>{asset.decimals}</chakra.span>} {...cell}/>
                 {supplyControl && (
-                    <TsStat label="Supply control" value={<chakra.span {...small} data-testid="supply-control">{supplyControl}</chakra.span>} {...cell}/>
+                    <TsStat
+                        label="Supply control"
+                        value={(
+                            <Tooltip content={controlLine} disabled={!controlLine} openDelay={0} showArrow>
+                                <chakra.span {...small} data-testid="supply-control" data-control={control?.kind} tabIndex={controlLine ? 0 : undefined}>
+                                    {supplyControl}
+                                    {/* the tooltip's words for screen readers, which don't open tooltips */}
+                                    {controlLine && <VisuallyHidden data-testid="supply-control-line">{` ${controlLine}`}</VisuallyHidden>}
+                                </chakra.span>
+                            </Tooltip>
+                        )}
+                        {...cell}
+                    />
                 )}
                 {creator && <TsStat label="Creator" value={<chakra.span fontFamily="mono" fontSize="14px" fontWeight={500}>{truncateAddress(creator)}</chakra.span>} {...cell}/>}
                 <FeeSettings asset={asset} cell={cell} small={small}/>

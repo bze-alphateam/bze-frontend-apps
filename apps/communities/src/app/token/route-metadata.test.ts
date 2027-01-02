@@ -18,6 +18,12 @@ vi.mock("@/lib/token-site/metadata", async (importOriginal) => ({
     restTokenHeadSource: (): TokenHeadSource => ({get}),
 }));
 
+// The share card's sources: no kit and no logo, so the card is the default-coloured monogram.
+vi.mock("@/lib/token-site/share-card", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/token-site/share-card")>()),
+    restTokenArtSources: () => ({logo: {get: async () => undefined}, branding: {get: async () => undefined}}),
+}));
+
 import {generateMetadata as activityMetadata} from "./activity/page";
 import {generateMetadata as daoMetadata} from "./dao/page";
 import {generateMetadata as txMetadata} from "./tx/page";
@@ -56,6 +62,14 @@ describe.each(routes)("the $route tab title", ({generate, extra, title, url}) =>
         expect(metadata.alternates?.canonical).toBe(url);
         expect(metadata.openGraph).toMatchObject({title, url});
         expect(get).toHaveBeenCalledWith(CTR);
+    });
+
+    it("shares the token's own card", async () => {
+        const metadata = await generate({searchParams: Promise.resolve({denom: CTR, ...extra})});
+
+        const card = {url: expect.stringMatching(new RegExp(`^/token/og\\?denom=${ENCODED}&v=[0-9a-f]{8}$`)), width: 1200, height: 630, alt: "CoinTrunk (CTR) on BeeZee Communities"};
+        expect(metadata.openGraph?.images).toEqual([card]);
+        expect(metadata.twitter?.images).toEqual([card.url]);
     });
 
     it("reads the first denom when the link repeats it", async () => {
