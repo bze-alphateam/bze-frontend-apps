@@ -3,6 +3,7 @@ import type {Metadata} from "next";
 import {DaoPage} from "@/components/token-site/dao/dao-page";
 import {isCommunitiesEnabled} from "@/lib/app-gate";
 import {restTokenHeadSource, tokenPageMetadata} from "@/lib/token-site/metadata";
+import {restTokenArtSources} from "@/lib/token-site/share-card";
 
 const one = (value: string | string[] | undefined): string => (Array.isArray(value) ? value[0] : value) ?? "";
 
@@ -25,6 +26,7 @@ export async function generateMetadata({searchParams}: {searchParams: Promise<Pa
             title: creating ? "Create a DAO" : proposalId ? "Proposal" : proposing ? "New proposal" : "DAO",
             path: `/token/dao?${new URLSearchParams({denom: first, ...(id ? {dao: id} : {}), ...(proposalId ? {proposal: proposalId} : {}), ...(proposing ? {propose: "new"} : {}), ...(creating ? {create: "new"} : {})})}`,
         },
+        restTokenArtSources(process.env.NEXT_PUBLIC_REST_ENDPOINT ?? "", process.env.NEXT_PUBLIC_EXPLORER_URL ?? ""),
     );
 }
 

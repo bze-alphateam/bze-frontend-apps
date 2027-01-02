@@ -3,6 +3,7 @@ import type {Metadata} from "next";
 import {appRobots} from "@bze/bze-ui-kit/server";
 
 import {SITE_DESCRIPTION, SITE_NAME, SITE_OG_IMAGE, SITE_TITLE} from "@/lib/site-head";
+import {CARD_HEIGHT, CARD_WIDTH, isCardDenom, type TokenArtSources, tokenCard, tokenCardPath} from "@/lib/token-site/share-card";
 
 /** What a token page's head needs from the chain's bank denom metadata. */
 export interface TokenHeadData {
@@ -90,9 +91,11 @@ export interface TokenSubpage {
  * The token page's head. A known token gets its own title, description and canonical URL (OG and
  * Twitter follow); anything that isn't a factory denom has no site and is kept out of search; a
  * factory denom without metadata keeps the site-wide texts with its own URL. A page under the token's
- * site passes `page`: the same head, its name before the token's and its own URL.
+ * site passes `page`: the same head, its name before the token's and its own URL. With `art`, a known
+ * token shares its own card (`/token/og`, versioned by what it draws); without it, or for a token
+ * without metadata, the site's share image.
  */
-export async function tokenPageMetadata(denom: string | undefined, source: TokenHeadSource, page?: TokenSubpage): Promise<Metadata> {
+export async function tokenPageMetadata(denom: string | undefined, source: TokenHeadSource, page?: TokenSubpage, art?: TokenArtSources): Promise<Metadata> {
     if (!denom || !denom.startsWith("factory/")) {
         // Never looser than the build: on testnet this is noindex, nofollow too.
         return {robots: appRobots({index: false, follow: true})};
@@ -110,6 +113,10 @@ export async function tokenPageMetadata(denom: string | undefined, source: Token
 
     const title = `${page ? `${page.title} · ` : ""}${head.name} (${head.ticker}) | ${SITE_NAME}`;
     const description = pageDescription(head);
+    // Only denoms the card route draws get its URL; anything else would land on the default image anyway.
+    const image = art && isCardDenom(denom)
+        ? {url: tokenCardPath(denom, await tokenCard(denom, head, art)), width: CARD_WIDTH, height: CARD_HEIGHT, alt: `${head.name} (${head.ticker}) on ${SITE_NAME}`}
+        : SITE_OG_IMAGE;
 
     return {
         title,
@@ -121,9 +128,9 @@ export async function tokenPageMetadata(denom: string | undefined, source: Token
             url,
             title,
             description,
-            images: [SITE_OG_IMAGE],
+            images: [image],
         },
-        twitter: {card: "summary_large_image", title, description, images: [SITE_OG_IMAGE.url]},
+        twitter: {card: "summary_large_image", title, description, images: [image.url]},
     };
 }
 

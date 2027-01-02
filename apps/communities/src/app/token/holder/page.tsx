@@ -3,6 +3,7 @@ import type {Metadata} from "next";
 import {HolderPage} from "@/components/token-site/activity/holder-page";
 import {isCommunitiesEnabled} from "@/lib/app-gate";
 import {restTokenHeadSource, tokenPageMetadata} from "@/lib/token-site/metadata";
+import {restTokenArtSources} from "@/lib/token-site/share-card";
 
 const one = (value: string | string[] | undefined): string => (Array.isArray(value) ? value[0] : value) ?? "";
 
@@ -18,6 +19,7 @@ export async function generateMetadata({searchParams}: {searchParams: Promise<{d
         first || undefined,
         restTokenHeadSource(process.env.NEXT_PUBLIC_REST_ENDPOINT ?? ""),
         {title: "Holder", path: `/token/holder?${new URLSearchParams({denom: first, address: one(address)})}`},
+        restTokenArtSources(process.env.NEXT_PUBLIC_REST_ENDPOINT ?? "", process.env.NEXT_PUBLIC_EXPLORER_URL ?? ""),
     );
 }
 
