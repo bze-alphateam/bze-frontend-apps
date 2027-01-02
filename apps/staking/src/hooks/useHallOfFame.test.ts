@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { HallOfFame } from "@/lib/hall-of-fame";
-import { HALL_OF_FAME_REFETCH_MS, useHallOfFame, type HallOfFameLoader } from "./useHallOfFame";
+import { useHallOfFame, type HallOfFameLoader } from "./useHallOfFame";
+
+// The ticket's refetch period, written out so a change to it fails here.
+const FIVE_MINUTES = 5 * 60_000;
 
 // The hook with an injected loader: no network.
 const fame = (operator: string): HallOfFame => ({
@@ -39,14 +42,14 @@ describe("useHallOfFame", () => {
         await waitFor(() => expect(result.current).toEqual(fame("bzevaloper1a")));
 
         load.mockResolvedValue(fame("bzevaloper1b"));
-        await act(() => vi.advanceTimersByTimeAsync(HALL_OF_FAME_REFETCH_MS - 10_000));
+        await act(() => vi.advanceTimersByTimeAsync(FIVE_MINUTES - 10_000));
         expect(load).toHaveBeenCalledTimes(1);
         await act(() => vi.advanceTimersByTimeAsync(10_000));
         expect(load).toHaveBeenCalledTimes(2);
         await waitFor(() => expect(result.current).toEqual(fame("bzevaloper1b")));
 
         load.mockRejectedValue(new Error("timed out"));
-        await act(() => vi.advanceTimersByTimeAsync(HALL_OF_FAME_REFETCH_MS));
+        await act(() => vi.advanceTimersByTimeAsync(FIVE_MINUTES));
         await waitFor(() => expect(result.current).toBeNull());
     });
 
@@ -57,7 +60,24 @@ describe("useHallOfFame", () => {
         await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
 
         unmount();
-        await vi.advanceTimersByTimeAsync(HALL_OF_FAME_REFETCH_MS * 2);
+        await vi.advanceTimersByTimeAsync(FIVE_MINUTES * 2);
         expect(load).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps a newer answer when an older, slower read comes back after it", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        let answerFirst: (f: HallOfFame) => void = () => {};
+        const load = vi
+            .fn<HallOfFameLoader>()
+            .mockImplementationOnce(() => new Promise<HallOfFame>((resolve) => { answerFirst = resolve; }))
+            .mockResolvedValue(fame("bzevaloper1new"));
+        const { result } = renderHook(() => useHallOfFame(load));
+
+        await act(() => vi.advanceTimersByTimeAsync(FIVE_MINUTES));
+        expect(load).toHaveBeenCalledTimes(2);
+        await waitFor(() => expect(result.current).toEqual(fame("bzevaloper1new")));
+
+        await act(async () => answerFirst(fame("bzevaloper1old")));
+        expect(result.current).toEqual(fame("bzevaloper1new"));
     });
 });

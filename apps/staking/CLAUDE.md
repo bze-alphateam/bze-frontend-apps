@@ -38,7 +38,7 @@ src/
                     # account; any wallet may submit it, deposit rules from the gov params, proposal id from the submit_proposal event
   lib/
     scan-proxy.ts   # Server side of /api/scan: forwards Scan's proposal list + pages (keeps decided ones forever) and validators/hall-of-fame (never kept)
-    hall-of-fame.ts # Scan's Hall of Fame read tolerantly + the rule worded from its `rules` object (wording mirrors Scan's UI, kept in step by hand)
+    hall-of-fame.ts # Scan's Hall of Fame read tolerantly (one item per validator) + the rule worded from its `rules` object (wording mirrors Scan's UI, kept in step by hand)
     governance/     # Pure gov helpers: scan (Scan's proposal API mapped onto the chain's shapes), tally + checks, kind/title, dates, describe/ (Scan's message describers), details (deposit, final checks, timeline), voter (power, votes, vote choices), summary (badge count, banner copy), safeUrl
   query/
     proposals.ts    # Proposal list + pages: BZE Scan first, the chain as fallback; decided proposals kept for the session

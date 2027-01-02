@@ -5,7 +5,7 @@ import type {HallOfFame} from "@/lib/hall-of-fame";
 import {loadHallOfFame} from "@/query/hall-of-fame";
 
 /** The Hall of Fame changes slowly: re-read every five minutes. */
-export const HALL_OF_FAME_REFETCH_MS = 5 * 60_000;
+const HALL_OF_FAME_REFETCH_MS = 5 * 60_000;
 
 export type HallOfFameLoader = () => Promise<HallOfFame>;
 

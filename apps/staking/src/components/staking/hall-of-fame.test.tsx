@@ -15,7 +15,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
     return { ...actual, useAssets: () => useAssetsMock() };
 });
 
-import { HallOfFameSection } from "./hall-of-fame";
+import { HallOfFameBadge, HallOfFameSection } from "./hall-of-fame";
 import { ValidatorsList } from "./validators-list";
 
 function validator(operator: string, moniker: string, tokens: string, rate = "0.05"): ValidatorSDKType {
@@ -75,7 +75,7 @@ describe("HallOfFameSection", () => {
         expect(within(cards[0]).getByText("Voting power").nextSibling).toHaveTextContent("2 BZE");
         expect(within(cards[0]).getByText("Commission").nextSibling).toHaveTextContent("10%");
         expect(within(cards[0]).getByTestId("hall-of-fame-missed")).toHaveTextContent("Missed 2 of the last 10,000 blocks (10 allowed)");
-        expect(within(cards[1]).getByTestId("hall-of-fame-missed")).toHaveTextContent("Missed no blocks in the last 10,000 (10 allowed)");
+        expect(within(cards[1]).getByTestId("hall-of-fame-missed")).toHaveTextContent("Missed no blocks in the last 10,000 blocks (10 allowed)");
     });
 
     it("explains the rule with the values Scan sent", () => {
@@ -121,14 +121,13 @@ describe("HallOfFameSection", () => {
 });
 
 describe("ValidatorsList Hall of Fame badge", () => {
-    it("crowns the members only, with the reason as its explanation", () => {
+    it("crowns the members only, with a button explaining their place", () => {
         render(<ValidatorsList validators={VALIDATORS} onStake={vi.fn()} logos={{}} fame={FAME} />, { wrapper });
 
-        const badges = screen.getAllByTestId("hall-of-fame-badge");
-        expect(badges).toHaveLength(2);
+        expect(screen.getAllByRole("button", { name: "Hall of Fame member" })).toHaveLength(2);
         const alice = screen.getByText("Alice Node").parentElement as HTMLElement;
-        expect(within(alice).getByTestId("hall-of-fame-badge")).toHaveAccessibleName(
-            "Hall of Fame: Voted on all of the last 4 proposals. Missed no blocks in the last 10,000 (10 allowed).",
+        expect(within(alice).getByRole("button", { name: "Hall of Fame member" })).toHaveAccessibleDescription(
+            /Voted on all of the last 4 proposals.*Missed no blocks in the last 10,000 blocks \(10 allowed\)/,
         );
         const carol = screen.getByText("Carol").parentElement as HTMLElement;
         expect(within(carol).queryByTestId("hall-of-fame-badge")).not.toBeInTheDocument();
@@ -137,5 +136,59 @@ describe("ValidatorsList Hall of Fame badge", () => {
     it("crowns nobody while the Hall of Fame is unknown or failed", () => {
         render(<ValidatorsList validators={VALIDATORS} onStake={vi.fn()} logos={{}} fame={null} />, { wrapper });
         expect(screen.queryByTestId("hall-of-fame-badge")).not.toBeInTheDocument();
+    });
+});
+
+describe("HallOfFameBadge", () => {
+    const renderBadge = (onRowClick = vi.fn()) => {
+        render(
+            <div>
+                {/* The card the badge sits in: its own click must never fire from the crown. */}
+                <div onClick={onRowClick} data-testid="row">
+                    <HallOfFameBadge member={FAME.items[0]} rules={FAME.rules} />
+                </div>
+                <button type="button">elsewhere</button>
+            </div>,
+            { wrapper },
+        );
+        return onRowClick;
+    };
+    const explanation = () => screen.getByRole("tooltip", { hidden: true });
+
+    it("opens on a tap without clicking the row, and closes on a tap elsewhere", async () => {
+        const user = userEvent.setup();
+        const onRowClick = renderBadge();
+        expect(explanation()).not.toBeVisible();
+
+        await user.click(screen.getByRole("button", { name: "Hall of Fame member" }));
+        expect(explanation()).toBeVisible();
+        expect(explanation()).toHaveTextContent("Missed 2 of the last 10,000 blocks (10 allowed)");
+        expect(screen.getByRole("button", { name: "Hall of Fame member" })).toHaveAttribute("aria-expanded", "true");
+        expect(onRowClick).not.toHaveBeenCalled();
+
+        await user.click(screen.getByRole("button", { name: "elsewhere" }));
+        expect(explanation()).not.toBeVisible();
+    });
+
+    it("opens on keyboard focus and closes on Escape", async () => {
+        const user = userEvent.setup();
+        renderBadge();
+
+        await user.tab();
+        expect(screen.getByRole("button", { name: "Hall of Fame member" })).toHaveFocus();
+        expect(explanation()).toBeVisible();
+
+        await user.keyboard("{Escape}");
+        expect(explanation()).not.toBeVisible();
+    });
+
+    it("opens on hover and closes when the pointer leaves", async () => {
+        const user = userEvent.setup();
+        renderBadge();
+
+        await user.hover(screen.getByRole("button", { name: "Hall of Fame member" }));
+        expect(explanation()).toBeVisible();
+        await user.unhover(screen.getByRole("button", { name: "Hall of Fame member" }));
+        expect(explanation()).not.toBeVisible();
     });
 });

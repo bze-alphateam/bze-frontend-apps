@@ -65,17 +65,31 @@ function parseMember(raw: unknown): HallOfFameMember | null {
     };
 }
 
-/** Scan's answer as the app reads it. Throws when it holds no list of members. */
+/** Scan's answer as the app reads it, each validator once (its first item). Throws when it holds no list of members. */
 export function parseHallOfFame(body: unknown): HallOfFame {
     if (!isRecord(body) || !Array.isArray(body.items)) throw new Error("BZE Scan sent no Hall of Fame list");
-    return {
-        items: body.items.map(parseMember).filter((m): m is HallOfFameMember => m !== null),
-        rules: parseRules(body.rules),
-    };
+    const seen = new Set<string>();
+    const items: HallOfFameMember[] = [];
+    for (const member of body.items.map(parseMember)) {
+        if (!member || seen.has(member.operator_address)) continue;
+        seen.add(member.operator_address);
+        items.push(member);
+    }
+    return {items, rules: parseRules(body.rules)};
 }
 
 /** `10000` → `10,000`, as BZE Scan's `formatCount` (ui/src/lib/format.ts) writes counts. */
 const count = (n: number) => new Intl.NumberFormat("en-US").format(n);
+
+/** `1, "block"` → `1 block`; `3, "block"` → `3 blocks`. */
+const countOf = (n: number, noun: string) => `${count(n)} ${noun}${n === 1 ? "" : "s"}`;
+
+/** `1, "proposal"` → `the last proposal`; `4, "proposal"` → `the last 4 proposals`. */
+const theLast = (n: number, noun: string) => (n === 1 ? `the last ${noun}` : `the last ${countOf(n, noun)}`);
+
+/** `600` → `10 minutes`, `60` → `1 minute`, `90` → `90 seconds`. */
+const duration = (seconds: number) =>
+    seconds >= 60 && seconds % 60 === 0 ? countOf(seconds / 60, "minute") : countOf(seconds, "second");
 
 // The sentences below are worded as BZE Scan's UI words them; keep them in step by hand:
 // - the rule: ui/src/components/validators/validators-page.tsx (`HallOfFameList`, the intro);
@@ -84,7 +98,7 @@ const count = (n: number) => new Intl.NumberFormat("en-US").format(n);
 // "Active" is hand-copied: Scan only lists bonded, unjailed validators, which `rules` doesn't state.
 
 /** What the section says when `rules` holds nothing to word (the explorer's crown card). */
-export const HALL_OF_FAME_FALLBACK = "Active validators that vote on the latest proposals and almost never miss a block.";
+const HALL_OF_FAME_FALLBACK = "Active validators that vote on the latest proposals and almost never miss a block.";
 
 /**
  * The rule in one sentence, built only from the values `rules` holds: "Active validators that voted on
@@ -98,15 +112,27 @@ export function hallOfFameRuleText(fame: HallOfFame): string {
         // While fewer proposals have closed than the rule counts, the members voted on all of those.
         const of = items[0]?.recent_votes?.of;
         const proposals = of !== undefined ? Math.min(rules.proposals, of) : rules.proposals;
-        clauses.push(`voted on every one of the last ${count(proposals)} proposals, whatever their vote`);
+        // While no proposal has closed there is no vote to ask for (and Scan lists nobody).
+        if (proposals >= 1) {
+            clauses.push(
+                proposals === 1
+                    ? "voted on the last proposal, whatever their vote"
+                    : `voted on every one of ${theLast(proposals, "proposal")}, whatever their vote`,
+            );
+        }
     }
     const conditions: string[] = [];
     if (rules.max_missed_blocks !== undefined) {
-        const window = rules.signed_blocks_window !== undefined ? ` of the last ${count(rules.signed_blocks_window)}` : "";
-        conditions.push(`missed no more than ${count(rules.max_missed_blocks)}${window} blocks`);
+        const window = rules.signed_blocks_window;
+        const max = rules.max_missed_blocks;
+        if (window !== undefined && window >= 1) {
+            conditions.push(max <= 0 ? `missed none of ${theLast(window, "block")}` : `missed no more than ${count(max)} of ${theLast(window, "block")}`);
+        } else {
+            conditions.push(max <= 0 ? "missed no blocks" : `missed no more than ${countOf(max, "block")}`);
+        }
     }
-    if (rules.upgrade && rules.max_seconds_back !== undefined) {
-        conditions.push(`came back within ${count(Math.round(rules.max_seconds_back / 60))} minutes of the ${rules.upgrade.name} upgrade halt`);
+    if (rules.upgrade && rules.max_seconds_back !== undefined && rules.max_seconds_back > 0) {
+        conditions.push(`came back within ${duration(rules.max_seconds_back)} of the ${rules.upgrade.name} upgrade halt`);
     }
     if (conditions.length > 0) {
         clauses.push(conditions.length === 1 ? conditions[0] : `${conditions.slice(0, -1).join(", ")} and ${conditions[conditions.length - 1]}`);
@@ -115,26 +141,25 @@ export function hallOfFameRuleText(fame: HallOfFame): string {
 }
 
 /** "Voted on all of the last 4 proposals", or on how many of them; null when Scan didn't say. */
-export function hallOfFameVotesText(member: HallOfFameMember): string | null {
+function hallOfFameVotesText(member: HallOfFameMember): string | null {
     if (!member.recent_votes) return null;
     const {voted, of} = member.recent_votes;
-    if (of === 0) return "No proposal has closed yet";
-    if (voted >= of) return of === 1 ? "Voted on the last proposal" : `Voted on all of the last ${count(of)} proposals`;
-    return `Voted on ${count(voted)} of the last ${count(of)} proposals`;
+    if (of <= 0) return "No proposal has closed yet";
+    if (voted >= of) return of === 1 ? "Voted on the last proposal" : `Voted on all of ${theLast(of, "proposal")}`;
+    return `Voted on ${count(voted)} of ${theLast(of, "proposal")}`;
 }
 
 /** The member's signing line with the rule's allowance: "Missed 4 of the last 10,000 blocks (10 allowed)". */
 export function hallOfFameMissedText(member: HallOfFameMember, rules: HallOfFameRules): string {
     const allowed = rules.max_missed_blocks !== undefined ? ` (${count(rules.max_missed_blocks)} allowed)` : "";
     const window = rules.signed_blocks_window ?? member.signed_blocks_window;
-    const last = window != null ? ` the last ${count(window)}` : "";
+    const known = window != null && window >= 1;
     if (member.missed_blocks == null) return `Signing record not known yet${allowed}`;
-    if (member.missed_blocks === 0) return `Missed no blocks in${last || " the window"}${allowed}`;
-    return `Missed ${count(member.missed_blocks)} of${last || " the window's"} blocks${allowed}`;
+    if (member.missed_blocks === 0) return `Missed no blocks in ${known ? theLast(window, "block") : "the window"}${allowed}`;
+    return `Missed ${count(member.missed_blocks)} of ${known ? theLast(window, "block") : "the window's blocks"}${allowed}`;
 }
 
-/** The badge's explanation, for its tooltip and its accessible name. */
-export function hallOfFameBadgeText(member: HallOfFameMember, rules: HallOfFameRules): string {
-    const lines = [hallOfFameVotesText(member), hallOfFameMissedText(member, rules)].filter((l): l is string => l !== null);
-    return `Hall of Fame: ${lines.join(". ")}.`;
+/** The badge's explanation, one line each: the votes (when Scan counted them), then the signing line. */
+export function hallOfFameMemberLines(member: HallOfFameMember, rules: HallOfFameRules): string[] {
+    return [hallOfFameVotesText(member), hallOfFameMissedText(member, rules)].filter((l): l is string => l !== null);
 }
