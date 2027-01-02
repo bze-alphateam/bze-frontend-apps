@@ -84,6 +84,8 @@ function answerWithDaos(network: MockNetwork) {
             ALL_IN_ONE_PAGE,
         );
         lcd(`/bze/rewards/denom_reward_participations/${item.address}`, {list: [], pagination: LAST_PAGE}, ALL_IN_ONE_PAGE);
+        // the token-control check (BFE-106) reads the grants every DAO on the admin chain gave
+        lcd(`/cosmos/authz/v1beta1/grants/granter/${item.address}`, {grants: [], pagination: LAST_PAGE}, {"pagination.limit": "100"});
         network.use("scan", {
             path: "/api/scan/daos",
             query: {admin: item.address, limit: "50"},

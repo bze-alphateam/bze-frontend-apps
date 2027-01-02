@@ -1,8 +1,8 @@
 "use client"
 
-import React, {useEffect, useMemo, useState} from 'react'
+import React, {useMemo} from 'react'
 
-import {Box, chakra, Flex, Grid, Skeleton} from '@chakra-ui/react'
+import {Box, Button, chakra, Flex, Grid, Skeleton} from '@chakra-ui/react'
 import {
     LuInfo,
     LuDroplets,
@@ -21,14 +21,13 @@ import {
     uAmountToBigNumberAmount,
     createMarketId,
     HighlightText,
-    getFactoryDenomAuthority,
-    type FactoryDenomAuthority,
     LiquidityPoolData,
     useAssetLiquidityPools,
     useAssetMarkets,
     useMarket,
     Notice,
-    useDaoAdmin,
+    useTokenControl,
+    tokenControlText,
     daoPageHref,
     getDaoApp,
 } from "@bze/bze-ui-kit";
@@ -277,12 +276,15 @@ const Divider = () => <Box h="1px" bg="hg.divider"/>
  * `surface` is the tiles' fill: inset on a card (the details page), card on an inset (the expanded row).
  */
 export function AssetDetails({ asset, surface = 'inset' }: { asset: Asset; surface?: RowSurface }) {
-    // The answer of the authority query for one denom. Minting can be off while an admin stays
-    // (v8.3.0); the supply is then fixed too. Unknown (loading, failed, another denom) is undefined.
-    const [lookup, setLookup] = useState<{ denom: string; authority: FactoryDenomAuthority | undefined } | undefined>(undefined)
-    const authority = lookup?.denom === asset.denom ? lookup.authority : undefined
-    // A DAO as admin is named and its supply changes need a vote; loading or a failed lookup keeps the address.
-    const {dao: daoAdmin} = useDaoAdmin(authority?.admin || undefined)
+    // Who can change the token (BFE-106), read fresh: its admin, and for a DAO admin whether one address
+    // can act for it. Undefined while it loads; a failed read is `unknown`, never the vote line.
+    const {control, retry: retryControl} = useTokenControl(asset.type === ASSET_TYPE_FACTORY && asset.denom !== '' ? asset.denom : undefined)
+    const controlDao = control && 'dao' in control ? control.dao : undefined
+    const controlAdmin = control && 'admin' in control ? control.admin : undefined
+    // a stake DAO voted on a token one account can still mint names that token
+    const stakedDenom = control?.kind === 'one-address' && control.reason.kind === 'mintable-stake' ? control.reason.denom : ''
+    const {asset: stakedAsset} = useAsset(stakedDenom)
+    const controlText = control ? tokenControlText(control, asset.ticker, (d) => d === stakedDenom ? stakedAsset?.ticker : undefined) : undefined
 
     const {assetMarketsData, asset24hTradedVolume: marketsVolume, assetMarkets} = useAssetMarkets(asset.denom)
     const {assetPools, asset24HoursVolume: lpVolume, assetPoolsData} = useAssetLiquidityPools(asset.denom)
@@ -339,17 +341,6 @@ export function AssetDetails({ asset, surface = 'inset' }: { asset: Asset; surfa
         return marketsVolume.plus(lpVolume)
     }, [marketsVolume, lpVolume])
 
-    useEffect(() => {
-        if (asset.denom === '' || asset.type !== ASSET_TYPE_FACTORY) return;
-        let cancelled = false
-        getFactoryDenomAuthority(asset.denom)
-            .catch(() => undefined)
-            .then(result => {
-                if (!cancelled) setLookup({ denom: asset.denom, authority: result })
-            })
-
-        return () => { cancelled = true }
-    }, [asset.denom, asset.type]);
 
     return (
         <Flex direction="column" gap="16px">
@@ -383,30 +374,26 @@ export function AssetDetails({ asset, surface = 'inset' }: { asset: Asset; surfa
                     <BlockTitle icon={<LuFactory size={16}/>} title="Factory Details"/>
                     <Grid gridTemplateColumns={{ base: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }} gap="10px">
                         <InfoTile label="Creator" mono link surface={surface}>{assetCreatorAddress}</InfoTile>
-                        <InfoTile label="Admin" mono={!daoAdmin} link surface={surface}>
-                            {authority === undefined ? '…' : authority.admin === '' ? 'Nobody' : daoAdmin ? (
+                        <InfoTile label="Admin" mono={!controlDao} link surface={surface}>
+                            {control === undefined ? '…' : control.kind === 'none' ? 'Nobody' : controlDao ? (
                                 <Flex as="span" align="center" wrap="wrap" gap="2px 6px">
-                                    <chakra.span color="fg" title={authority.admin}>Run by {daoAdmin.name}</chakra.span>
-                                    <AppLink app="dao" href={daoPageHref(getDaoApp().href, daoAdmin.id)} aria-label={`Open DAO ${daoAdmin.name}`}>DAO</AppLink>
+                                    <chakra.span color="fg" title={controlAdmin}>Run by {controlDao.name}</chakra.span>
+                                    <AppLink app="dao" href={daoPageHref(getDaoApp().href, controlDao.id)} aria-label={`Open DAO ${controlDao.name}`}>DAO</AppLink>
                                 </Flex>
-                            ) : authority.admin}
+                            ) : (controlAdmin ?? 'Unknown')}
                         </InfoTile>
                     </Grid>
 
-                    {/* Admin Warning/Notice */}
-                    {authority === undefined ? null : authority.admin !== '' && authority.mintable && daoAdmin ? (
-                        <Notice status="info" title="Supply changes need a DAO vote">
-                            The admin is DAO {daoAdmin.name}: new tokens can only be minted, or existing ones burned, through a decision of that DAO.
-                        </Notice>
-                    ) : authority.admin !== '' && authority.mintable ? (
-                        <Notice status="warning" title="Centralized Supply Control">
-                            This token has an admin who can mint new tokens or burn existing ones, potentially affecting the total supply.
-                        </Notice>
-                    ) : (
-                        <Notice status="success" title="Decentralized Supply">
-                            {authority.admin === ''
-                                ? 'Ownership has been renounced. No new tokens can ever be minted, so the supply can never increase.'
-                                : 'Minting has been turned off for good. No new tokens can ever be minted, so the supply can never increase.'}
+                    {/* Who can change the token: the vote line only when no single address can */}
+                    {controlText && (
+                        <Notice status={controlText.tone} title={controlText.title}>
+                            {controlText.body}
+                            {control?.kind === 'unknown' && (
+                                <>
+                                    {' '}
+                                    <Button variant="plain" size="xs" h="auto" p="0" color="hg.link" onClick={retryControl}>Retry</Button>
+                                </>
+                            )}
                         </Notice>
                     )}
                 </>

@@ -228,7 +228,7 @@ function TokensDirectory() {
                                 <TokenDirectoryRow
                                     key={row.asset.denom}
                                     row={row}
-                                    admin={{ badge: adminBadge(row.admin, address, isMineLoading, row.admin ? daoOf(daoLookups[row.admin]) : undefined), onRetry: () => void refreshAdmins() }}
+                                    admin={{ badge: adminBadge(row.admin, address, isMineLoading, row.admin ? daoOf(daoLookups[row.admin]) : undefined), onRetry: () => void refreshAdmins(), dao: !!(row.admin && daoOf(daoLookups[row.admin])) }}
                                 />
                             ))}
                         </chakra.ul>

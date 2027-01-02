@@ -22,6 +22,8 @@ const m = vi.hoisted(() => ({
     replace: vi.fn(),
     navigate: vi.fn(),
     dao: { supported: vi.fn(), byAddress: vi.fn() },
+    // the shared token-control check (BFE-106) per denom; undefined = still running
+    tokenControl: vi.fn((): unknown => undefined),
 }));
 
 vi.mock("@/hooks/useMyTokens", () => ({ useMyTokens: () => m.mine }));
@@ -49,6 +51,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         getAllDenomRewards: () => m.drs(),
         isDaoModuleSupported: m.dao.supported,
         getDaoByAddress: m.dao.byAddress,
+        useTokenControl: (denom: string | undefined) => ({ control: denom ? m.tokenControl(denom) : undefined, loading: false, retry: () => {} }),
     };
 });
 
@@ -106,6 +109,7 @@ beforeEach(() => {
     localStorage.clear();
     m.dao.supported.mockReset().mockResolvedValue(true);
     m.dao.byAddress.mockReset().mockResolvedValue(null);
+    m.tokenControl.mockReset().mockImplementation(() => undefined);
     m.drs.mockReset();
     m.drs.mockResolvedValue([dr(PAGE, "1230000000000"), dr(GUILD, "640000000")]);
     m.address = undefined;
@@ -241,6 +245,53 @@ describe("Created by you", () => {
         expect(within(rows[1]).getByTestId("admin-badge")).toHaveTextContent("You are admin");
         // Not the wallet's own address, and not one lookup per row of the directory.
         expect(m.dao.byAddress.mock.calls).toEqual([[DAO_ADDRESS]]);
+    });
+
+    it("a DAO admin's badge turns orange, with the reason as its tooltip, when one address can act for the DAO", async () => {
+        const DAO_ADDRESS = "bze1sx6ep2vtlzsdj73tseeq3ydahqyt0ey2gs3tg0";
+        const guild = { id: "7", name: "Honey Guild" };
+        m.dao.byAddress.mockImplementation(async (a: string) => (a === DAO_ADDRESS ? guild : null));
+        m.tokenControl.mockImplementation(() => ({
+            kind: "one-address", admin: DAO_ADDRESS, mintable: true, dao: guild, reason: { kind: "admin-account", dao: guild, account: OTHER },
+        }));
+        m.mine.tokens = [mine(HONEY, DAO_ADDRESS)];
+        renderPage();
+
+        const row = await screen.findByTestId("my-token-row");
+        await waitFor(() => expect(within(row).getByTestId("admin-badge")).toHaveAttribute("data-control", "one-address"));
+        const badge = within(row).getByTestId("admin-badge");
+        expect(badge).toHaveTextContent("Admin is DAO Honey Guild");
+        expect(badge).toHaveAttribute("title", "DAO Honey Guild has an admin account, bze1z3…qwg3l, that can act for it without a vote.");
+        expect(within(badge).getByTestId("status-pill")).toHaveAttribute("data-tone", "warning");
+        expect(m.tokenControl).toHaveBeenCalledWith(HONEY.denom);
+    });
+
+    it("a DAO admin no single address can act for keeps the neutral badge, with the vote line as its tooltip", async () => {
+        const DAO_ADDRESS = "bze1sx6ep2vtlzsdj73tseeq3ydahqyt0ey2gs3tg0";
+        const guild = { id: "7", name: "Honey Guild" };
+        m.dao.byAddress.mockImplementation(async (a: string) => (a === DAO_ADDRESS ? guild : null));
+        m.tokenControl.mockImplementation(() => ({ kind: "vote", admin: DAO_ADDRESS, mintable: true, dao: guild, chain: [guild] }));
+        m.mine.tokens = [mine(HONEY, DAO_ADDRESS)];
+        renderPage();
+
+        const row = await screen.findByTestId("my-token-row");
+        await waitFor(() => expect(within(row).getByTestId("admin-badge")).toHaveAttribute("data-control", "vote"));
+        expect(within(row).getByTestId("admin-badge")).toHaveAttribute("title", "No single address can change this token without a DAO vote.");
+        expect(within(row).getByTestId("status-pill")).toHaveAttribute("data-tone", "neutral");
+        expect(within(row).queryByTestId("admin-control-unknown")).not.toBeInTheDocument();
+    });
+
+    it("a failed check is said on the row, not only in a tooltip, so it never looks like the vote case", async () => {
+        const DAO_ADDRESS = "bze1sx6ep2vtlzsdj73tseeq3ydahqyt0ey2gs3tg0";
+        const guild = { id: "7", name: "Honey Guild" };
+        m.dao.byAddress.mockImplementation(async (a: string) => (a === DAO_ADDRESS ? guild : null));
+        m.tokenControl.mockImplementation(() => ({ kind: "unknown", admin: DAO_ADDRESS, mintable: true, dao: guild }));
+        m.mine.tokens = [mine(HONEY, DAO_ADDRESS)];
+        renderPage();
+
+        const row = await screen.findByTestId("my-token-row");
+        await waitFor(() => expect(within(row).getByTestId("admin-badge")).toHaveAttribute("data-control", "unknown"));
+        expect(within(row).getByTestId("admin-control-unknown")).toHaveTextContent("Couldn't check who controls it");
     });
 
     it("a node without x/dao keeps the address in the badge", async () => {

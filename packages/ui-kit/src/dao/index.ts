@@ -56,6 +56,9 @@ export {createCloseTimes, closeSourceOf, rowNeedsCloseTime, loadRowCloseTimes, r
 export type {CloseSource, CloseTimes} from './lib/close-times';
 export {describeControl} from './lib/dao-control';
 export type {KnownDao, ControlStep, ControlState} from './lib/dao-control';
+export {tokenControlText} from './lib/token-control';
+export type {TokenControl} from './lib/token-control';
+export {useTokenControl, useDaoAdminControl} from './hooks/useTokenControl';
 export {fieldName, eventKind, describeDaoEvent, historyTime} from './lib/dao-history';
 export type {EventIcon, DescribedEvent, HistoryContext} from './lib/dao-history';
 export {noticeRole, loadNominationNotices, noticeTitle, waitingForDaoText} from './lib/dao-nominations';

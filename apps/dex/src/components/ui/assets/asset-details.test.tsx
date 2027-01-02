@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type { Asset } from "@bze/bze-ui-kit";
@@ -14,12 +14,11 @@ const { BZE, USDC } = vi.hoisted(() => {
     return { BZE: asset("ubze", "BZE"), USDC: asset("uusdc", "USDC") };
 });
 
-const authority = vi.hoisted(() => ({ value: { admin: "", mintable: false } as { admin: string; mintable: boolean } | undefined | 'reject' | ((denom: string) => { admin: string; mintable: boolean }) }));
-
-// The DAO-admin lookup per admin address: a DAO, or the lookup's status without one (loading = no answer yet).
-const daoLookup = vi.hoisted(() => ({
+// The token-control check per denom (BFE-106): an answer, or none yet (loading).
+const tokenControl = vi.hoisted(() => ({
     calls: [] as (string | undefined)[],
-    answer: (() => ({ isLoading: false, status: "none" })) as (address: string | undefined) => { dao?: { id: string; name: string }; isLoading: boolean; status?: string },
+    retries: 0,
+    answer: (() => undefined) as (denom: string) => unknown,
 }));
 
 vi.mock("@bze/bze-ui-kit", async (importActual) => {
@@ -27,17 +26,12 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
     const assets: Record<string, unknown> = { ubze: BZE, uusdc: USDC };
     return {
         ...actual,
-        getFactoryDenomAuthority: async (denom: string) => {
-            const answer = authority.value;
-            if (answer === 'reject') throw new Error('node down');
-            return typeof answer === 'function' ? answer(denom) : answer;
+        useTokenControl: (denom: string | undefined) => {
+            tokenControl.calls.push(denom);
+            const control = denom ? tokenControl.answer(denom) : undefined;
+            return { control, loading: control === undefined, retry: () => { tokenControl.retries++; } };
         },
         useAsset: (denom: string) => ({ asset: assets[denom], isLoading: false }),
-        useDaoAdmin: (address: string | undefined) => {
-            daoLookup.calls.push(address);
-            const { dao, isLoading, status } = daoLookup.answer(address);
-            return { dao, isLoading, lookup: status ? { status, ...(dao ? { dao } : {}) } : undefined };
-        },
         getDaoApp: () => ({ href: "https://dao.example/" }),
         useAssetMarkets: () => ({
             assetMarketsData: [],
@@ -92,146 +86,102 @@ describe("AssetDetails pair logos", () => {
     });
 });
 
-describe("AssetDetails supply notice of a factory token", () => {
+describe("AssetDetails: who can change a factory token (BFE-106)", () => {
     const FACTORY = { ...BZE, type: "Factory", denom: "factory/bze1creator/utok", ticker: "UTOK" } as unknown as Asset;
-    const renderFactory = () => render(
+    const HONEY = { id: "7", name: "Honey Guild" };
+    const renderFactory = (asset: Asset = FACTORY) => render(
         <ChakraProvider value={defaultSystem}>
-            <AssetDetails asset={FACTORY} />
+            <AssetDetails asset={asset} />
         </ChakraProvider>,
     );
-
-    it("warns about supply control for an admin who can still mint", async () => {
-        authority.value = { admin: "bze1admin", mintable: true };
-        renderFactory();
-
-        expect(await screen.findByText("Centralized Supply Control")).toBeInTheDocument();
-    });
-
-    it("calls the supply decentralized when the admin turned minting off", async () => {
-        authority.value = { admin: "bze1admin", mintable: false };
-        renderFactory();
-
-        await waitFor(() => expect(screen.getByText(/Minting has been turned off for good/)).toBeInTheDocument());
-        expect(screen.queryByText("Centralized Supply Control")).not.toBeInTheDocument();
-    });
-
-    it("calls the supply decentralized when the admin was renounced", async () => {
-        authority.value = { admin: "", mintable: false };
-        renderFactory();
-
-        expect(await screen.findByText(/Ownership has been renounced/)).toBeInTheDocument();
-    });
-
-    it("shows no supply claim while the lookup is pending", async () => {
-        let release: (v: { admin: string; mintable: boolean }) => void = () => {};
-        authority.value = () => new Promise(resolve => { release = resolve; }) as never;
-        renderFactory();
-
-        expect(screen.queryByText("Decentralized Supply")).not.toBeInTheDocument();
-        expect(screen.queryByText("Centralized Supply Control")).not.toBeInTheDocument();
-        release({ admin: "", mintable: false });
-        expect(await screen.findByText("Decentralized Supply")).toBeInTheDocument();
-    });
-
-    it("shows no supply claim when the lookup fails or answers undefined", async () => {
-        authority.value = "reject";
-        const failed = renderFactory();
-        await waitFor(() => expect(screen.getByText("…")).toBeInTheDocument());
-        expect(screen.queryByText("Decentralized Supply")).not.toBeInTheDocument();
-        failed.unmount();
-
-        authority.value = undefined;
-        renderFactory();
-        await waitFor(() => expect(screen.getByText("…")).toBeInTheDocument());
-        expect(screen.queryByText("Decentralized Supply")).not.toBeInTheDocument();
-        expect(screen.queryByText("Centralized Supply Control")).not.toBeInTheDocument();
-    });
-
-    it("does not carry token A's answer over to token B", async () => {
-        authority.value = (denom: string) => denom.endsWith("/a") ? { admin: "bze1admin", mintable: true } : { admin: "", mintable: false };
-        const A = { ...FACTORY, denom: "factory/bze1creator/a" } as unknown as Asset;
-        const B = { ...FACTORY, denom: "factory/bze1creator/b" } as unknown as Asset;
-        const view = render(<ChakraProvider value={defaultSystem}><AssetDetails asset={A} /></ChakraProvider>);
-        expect(await screen.findByText("Centralized Supply Control")).toBeInTheDocument();
-
-        authority.value = () => new Promise(() => {}) as never;
-        view.rerender(<ChakraProvider value={defaultSystem}><AssetDetails asset={B} /></ChakraProvider>);
-
-        expect(screen.queryByText("Centralized Supply Control")).not.toBeInTheDocument();
-        expect(screen.queryByText("bze1admin")).not.toBeInTheDocument();
-    });
-});
-
-describe("AssetDetails with a DAO as admin", () => {
-    const FACTORY = { ...BZE, type: "Factory", denom: "factory/bze1creator/udao", ticker: "UDAO" } as unknown as Asset;
-    const DAO_ACCOUNT = "bze1daoaccount";
-    const renderFactory = () => render(
-        <ChakraProvider value={defaultSystem}>
-            <AssetDetails asset={FACTORY} />
-        </ChakraProvider>,
-    );
+    const noticeOf = (title: string) => screen.getByText(title).closest("[data-testid=notice]") as HTMLElement;
 
     beforeEach(() => {
-        daoLookup.calls = [];
-        daoLookup.answer = () => ({ isLoading: false, status: "none" });
+        tokenControl.calls = [];
+        tokenControl.retries = 0;
+        tokenControl.answer = () => undefined;
     });
 
-    it("names the DAO, links its page in the DAO app and says supply changes need a vote", async () => {
-        authority.value = { admin: DAO_ACCOUNT, mintable: true };
-        daoLookup.answer = (a) => a === DAO_ACCOUNT ? { dao: { id: "7", name: "Honey Guild" }, isLoading: false, status: "dao" } : { isLoading: false, status: "none" };
-        renderFactory();
-
-        const link = await screen.findByRole("link", { name: "Open DAO Honey Guild" });
-        expect(screen.getByText("Run by Honey Guild")).toBeInTheDocument();
-        expect(link).toHaveTextContent(/^DAO$/);
-        expect(link).toHaveAttribute("target", "_blank");
-        expect(link).toHaveAttribute("data-app", "dao");
-        expect(link).toHaveAttribute("href", "https://dao.example/dao/7");
-        expect(screen.getByText("Supply changes need a DAO vote")).toBeInTheDocument();
-        expect(screen.queryByText("Centralized Supply Control")).not.toBeInTheDocument();
-        expect(screen.queryByText(DAO_ACCOUNT)).not.toBeInTheDocument();
-        expect(daoLookup.calls).toContain(DAO_ACCOUNT);
+    it("asks nothing for a native token", () => {
+        renderFactory(BZE as unknown as Asset);
+        expect(tokenControl.calls.every((d) => d === undefined)).toBe(true);
     });
 
-    it("keeps the decentralized notice when a DAO admin turned minting off", async () => {
-        authority.value = { admin: DAO_ACCOUNT, mintable: false };
-        daoLookup.answer = () => ({ dao: { id: "7", name: "Honey Guild" }, isLoading: false, status: "dao" });
+    it("renounced: green, unchanged", () => {
+        tokenControl.answer = () => ({ kind: "none", mintable: false });
         renderFactory();
-
-        expect(await screen.findByText("Run by Honey Guild")).toBeInTheDocument();
-        expect(screen.getByText(/Minting has been turned off for good/)).toBeInTheDocument();
-        expect(screen.queryByText("Supply changes need a DAO vote")).not.toBeInTheDocument();
+        expect(noticeOf("Decentralized Supply")).toHaveAttribute("data-status", "success");
+        expect(screen.getByText(/Ownership has been renounced/)).toBeInTheDocument();
+        expect(screen.getByText("Nobody")).toBeInTheDocument();
     });
 
-    it("shows a plain admin's address and the centralized warning", async () => {
-        authority.value = { admin: "bze1person", mintable: true };
+    it("a wallet admin that can mint: the centralized warning with the address", () => {
+        tokenControl.answer = () => ({ kind: "wallet", admin: "bze1person", mintable: true });
         renderFactory();
-
-        expect(await screen.findByText("Centralized Supply Control")).toBeInTheDocument();
+        expect(noticeOf("Centralized Supply Control")).toHaveAttribute("data-status", "warning");
         expect(screen.getByText("bze1person")).toBeInTheDocument();
-        expect(screen.queryByText(/Run by/)).not.toBeInTheDocument();
+    });
+
+    it("a wallet admin with minting off still warns, about fees and details", () => {
+        tokenControl.answer = () => ({ kind: "wallet", admin: "bze1person", mintable: false });
+        renderFactory();
+        expect(noticeOf("Minting is off, but one address can change this token")).toHaveAttribute("data-status", "warning");
+        expect(screen.queryByText("Decentralized Supply")).not.toBeInTheDocument();
+    });
+
+    it("a DAO no single address can act for: named, linked, and the vote line", () => {
+        tokenControl.answer = () => ({ kind: "vote", admin: "bze1daoaccount", mintable: true, dao: HONEY, chain: [HONEY] });
+        renderFactory();
+        const link = screen.getByRole("link", { name: "Open DAO Honey Guild" });
+        expect(screen.getByText("Run by Honey Guild")).toBeInTheDocument();
+        expect(link).toHaveAttribute("href", "https://dao.example/dao/7");
+        expect(link).toHaveAttribute("data-app", "dao");
+        expect(noticeOf("Supply changes need a DAO vote")).toHaveAttribute("data-status", "info");
+        expect(screen.queryByText("bze1daoaccount")).not.toBeInTheDocument();
+    });
+
+    it("a DAO one address can act for: the orange warning with its reason", () => {
+        tokenControl.answer = () => ({
+            kind: "one-address", admin: "bze1daoaccount", mintable: true, dao: HONEY,
+            reason: { kind: "admin-account", dao: HONEY, account: "bze1boss" },
+        });
+        renderFactory();
+        expect(noticeOf("One address can mint without a vote")).toHaveAttribute("data-status", "warning");
+        expect(screen.getByText(/DAO Honey Guild has an admin account/)).toBeInTheDocument();
         expect(screen.queryByText("Supply changes need a DAO vote")).not.toBeInTheDocument();
     });
 
-    it.each([
-        ["loading", { isLoading: true }],
-        ["failed", { isLoading: false, status: "failed" }],
-        ["unsupported", { isLoading: false, status: "unsupported" }],
-    ])("falls back to the address and the centralized warning while the DAO lookup is %s", async (_name, answer) => {
-        authority.value = { admin: DAO_ACCOUNT, mintable: true };
-        daoLookup.answer = () => answer;
+    it("a stake DAO on a token one account can still mint names that token by its ticker", () => {
+        tokenControl.answer = () => ({
+            kind: "one-address", admin: "bze1daoaccount", mintable: false, dao: HONEY,
+            reason: { kind: "mintable-stake", dao: HONEY, denom: "uusdc", admin: "bze1whale" },
+        });
         renderFactory();
-
-        expect(await screen.findByText("Centralized Supply Control")).toBeInTheDocument();
-        expect(screen.getByText(DAO_ACCOUNT)).toBeInTheDocument();
-        expect(screen.queryByText(/Run by/)).not.toBeInTheDocument();
+        expect(screen.getByText(/voted by the stakers of USDC/)).toBeInTheDocument();
     });
 
-    it("asks nothing for a renounced token", async () => {
-        authority.value = { admin: "", mintable: false };
+    it("a member-list DAO: the neutral info note describing the list", () => {
+        tokenControl.answer = () => ({
+            kind: "member-list", admin: "bze1daoaccount", mintable: false, dao: HONEY, chain: [HONEY],
+            lists: [{ dao: HONEY, members: 5, needed: 3 }],
+        });
         renderFactory();
+        expect(noticeOf("Changes need a vote of a fixed member list")).toHaveAttribute("data-status", "info");
+        expect(screen.getByText(/fixed list of 5 members: a proposal needs the votes of at least 3 of them/)).toBeInTheDocument();
+    });
 
-        expect(await screen.findByText(/Ownership has been renounced/)).toBeInTheDocument();
-        expect(daoLookup.calls.every(a => a === undefined)).toBe(true);
+    it("a failed check: the neutral note with the DAO's name and a retry, never the vote line", () => {
+        tokenControl.answer = () => ({ kind: "unknown", admin: "bze1daoaccount", mintable: true, dao: HONEY });
+        renderFactory();
+        expect(noticeOf("Could not check who controls DAO Honey Guild")).toHaveAttribute("data-status", "info");
+        expect(screen.queryByText("Supply changes need a DAO vote")).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+        expect(tokenControl.retries).toBe(1);
+    });
+
+    it("shows no claim while the check runs", () => {
+        renderFactory();
+        expect(screen.getByText("…")).toBeInTheDocument();
+        expect(screen.queryByTestId("notice")).not.toBeInTheDocument();
     });
 });
