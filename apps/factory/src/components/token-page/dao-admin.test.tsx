@@ -338,6 +338,22 @@ describe("Transfer admin dialog and DAOs", () => {
         expect(m.daoControl).toHaveBeenCalledWith(expect.objectContaining({ id: "7" }), false);
     });
 
+    it("a failed read of the token's minting flag says the check could not run, and Retry reads it again", async () => {
+        m.authority.mockResolvedValueOnce(undefined).mockResolvedValue({ admin: OWNER, mintable: false, mintableKnown: true });
+        m.byAddress.mockResolvedValue(dao());
+        renderDialog(DAO_ADDRESS);
+        const d = await dialog();
+        const line = await d.findByTestId("dao-admin-controller");
+        expect(line).toHaveAttribute("data-kind", "unknown");
+        expect(line).toHaveTextContent("Could not check who controls DAO Honey Guild.");
+        expect(m.daoControl).not.toHaveBeenCalled();
+
+        await userEvent.click(within(line).getByRole("button", { name: "Retry" }));
+        await waitFor(() => expect(m.authority).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(m.daoControl).toHaveBeenCalledWith(expect.objectContaining({ id: "7" }), false));
+        expect(await d.findByTestId("dao-admin-controller")).toHaveAttribute("data-kind", "vote");
+    });
+
     it("a failed check is no longer dropped: it says so, with a retry", async () => {
         m.byAddress.mockResolvedValue(dao());
         m.daoControl.mockReturnValue({ kind: "unknown", dao: { id: "7", name: "Honey Guild" } });

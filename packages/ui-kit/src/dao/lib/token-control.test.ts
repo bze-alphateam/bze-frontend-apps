@@ -365,8 +365,15 @@ describe("classifyTokenControl", () => {
         expect(control).toMatchObject({kind: "one-address", reason: {kind: "admin-account", account: "bze1boss"}});
     });
 
-    it("a DAO that can no longer be read is unknown", async () => {
-        expect(await classifyDaoAdmin(dao("3"), true, chainOf({daos: []}))).toEqual({kind: "unknown", dao: {id: "3", name: "D3"}});
+    it("a DAO that can no longer be read is unknown, even when its walk still answers", async () => {
+        const walk = {controller: "bze1dao3", end_reason: "SELF_OWNED" as const, path: ["bze1dao3"]};
+        expect(await classifyDaoAdmin(dao("3"), true, chainOf({daos: [], controllers: {"3": walk}}))).toEqual({kind: "unknown", dao: {id: "3", name: "D3"}});
+    });
+
+    it("a failing re-read of the DAO is unknown, even when the rest answers", async () => {
+        const chain = chainOf({daos: [dao("3")]});
+        chain.daoByAddress = () => Promise.reject(new Error("node down"));
+        expect(await classifyDaoAdmin(dao("3"), true, chain)).toEqual({kind: "unknown", dao: {id: "3", name: "D3"}});
     });
 
     it("an end reason this app does not know is unknown, never the vote line", async () => {

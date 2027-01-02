@@ -74,6 +74,8 @@ function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddr
     // the DAO check is worded for what the token's admin can still do
     const authority = useDenomAdmin(mintable === undefined ? asset.denom : '')
     const tokenMintable = mintable ?? authority.mintable
+    // the read failed (it answered no admin): the DAO check says it could not check, with a retry that reads again
+    const mintableFailed = mintable === undefined && !authority.isLoading && authority.admin === undefined ? () => void authority.refresh() : undefined
     const { address } = useChain(getChainName())
     const { toast } = useToast()
     const tableFee = useGasFeeEstimate('change-admin')
@@ -142,7 +144,7 @@ function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddr
                     />
                     <Field.ErrorText>{error}</Field.ErrorText>
                     {dao ? (
-                        <Box mt="8px" w="full"><DaoAdminSummary dao={dao} showController ticker={ticker} mintable={tokenMintable} /></Box>
+                        <Box mt="8px" w="full"><DaoAdminSummary dao={dao} showController ticker={ticker} mintable={tokenMintable} mintableFailed={mintableFailed} /></Box>
                     ) : checking ? (
                         <Field.HelperText data-testid="dao-checking">Checking address…</Field.HelperText>
                     ) : lookup?.status === 'failed' ? (
@@ -182,7 +184,7 @@ function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddr
                 </VStack>
                 {dao && (
                     <>
-                        <DaoAdminSummary dao={dao} showController ticker={ticker} mintable={tokenMintable} />
+                        <DaoAdminSummary dao={dao} showController ticker={ticker} mintable={tokenMintable} mintableFailed={mintableFailed} />
                         <Text fontSize="13px" data-testid="dao-handover-note">{daoHandoverNote(ticker, dao, adminDao)}</Text>
                     </>
                 )}

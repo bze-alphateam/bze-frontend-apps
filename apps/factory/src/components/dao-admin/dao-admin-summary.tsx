@@ -42,9 +42,19 @@ export function TokenControlLine({ control, ticker, onRetry, testId }: { control
  * `showController`, whether one address can act for it without a vote: the shared check, worded for
  * the token's `mintable`, so it waits while that is unknown.
  */
-export function DaoAdminSummary({ dao, showController = false, ticker = 'the token', mintable }: { dao: Dao; showController?: boolean; ticker?: string; mintable: boolean | undefined }) {
+export function DaoAdminSummary({ dao, showController = false, ticker = 'the token', mintable, mintableFailed }: {
+    dao: Dao;
+    showController?: boolean;
+    ticker?: string;
+    mintable: boolean | undefined;
+    /** The token's minting flag could not be read: the check says so, and Retry calls this to read it again. */
+    mintableFailed?: () => void;
+}) {
     const tickerOf = useTickerOf()
-    const { control, retry } = useDaoAdminControl(showController && mintable !== undefined ? dao : undefined, mintable ?? false)
+    const { control: checked, retry: retryCheck } = useDaoAdminControl(showController && mintable !== undefined ? dao : undefined, mintable ?? false)
+    const readAgain = showController && mintable === undefined ? mintableFailed : undefined
+    const control = readAgain ? { kind: 'unknown' as const, dao: { id: dao.id, name: dao.name } } : checked
+    const retry = readAgain ?? retryCheck
     return (
         <VStack align="stretch" gap="2px" data-testid="dao-admin-summary">
             <Text fontSize="14px" fontWeight="600" overflowWrap="anywhere">{daoLabel(dao)}</Text>
