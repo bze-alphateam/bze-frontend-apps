@@ -27,6 +27,7 @@
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "gen:msg-descriptors": "UPDATE_MSG_DESCRIPTORS=1 vitest run src/dao/lib/builder/descriptors.test.ts",
     "prepublishOnly": "npm run build"
   },
   "peerDependencies": {

@@ -209,6 +209,52 @@ test.describe("a member of a free DAO", () => {
         await expect(page.getByTestId("action-preview")).toContainText("1.5 TBZE to");
     });
 
+    test("the message builder builds a custom message without typing JSON", async ({page}) => {
+        await page.goto("/dao/2/propose");
+        await page.getByTestId("proposal-title").fill("Built send");
+        await pick(page, "custom");
+
+        await page.getByTestId("custom-build").click();
+        const builder = page.getByTestId("message-builder");
+        await builder.getByTestId("builder-search").fill("change admin");
+        await expect(builder.getByTestId("builder-type-/bze.tokenfactory.MsgChangeAdmin")).toBeVisible();
+        await builder.getByTestId("builder-search").fill("bank send tokens");
+        await builder.getByTestId("builder-type-/cosmos.bank.v1beta1.MsgSend").click();
+        await expect(builder.getByTestId("message-builder-subtitle")).toHaveText("/cosmos.bank.v1beta1.MsgSend");
+
+        // the signer is the DAO and cannot be changed
+        await expect(builder.getByTestId("builder-input-from_address")).toHaveValue(DAO_2_ADDRESS);
+        await expect(builder.getByTestId("builder-input-from_address")).toHaveAttribute("readonly", "");
+
+        await builder.getByTestId("builder-input-to_address").fill(STRANGER);
+        await builder.getByTestId("builder-add-amount").click();
+        const denom = builder.getByTestId("builder-input-amount[0].denom");
+        if (!(await denom.isVisible())) await builder.getByTestId("builder-coin-mode-amount[0]").click();
+        await denom.fill("ubze");
+        // half a coin is refused before anything else
+        await builder.getByTestId("builder-use").click();
+        await expect(builder.getByTestId("builder-problem-amount[0].amount")).toContainText("amount");
+        await builder.getByTestId("builder-input-amount[0].amount").fill("1500000");
+        await builder.getByTestId("builder-use").click();
+        await expect(builder).toHaveCount(0);
+
+        await expect(page.getByTestId("custom-build-line")).toHaveText("Built: Bank: send tokens.");
+        await expect(page.getByTestId("custom-json")).toHaveValue(/"from_address": "bze1/);
+        await expect(page.getByTestId("action-error")).toHaveCount(0);
+        await expect(page.getByTestId("action-decoded")).toContainText("Send 1.5 TBZE from the DAO");
+        await page.getByTestId("action-commit").click();
+        await expect(page.getByTestId("action-card-title")).toHaveText("Custom message (advanced)");
+        await expect(page.getByTestId("action-preview")).toContainText("1.5 TBZE to");
+    });
+
+    test("raw JSON names the field a key in the other spelling meant", async ({page}) => {
+        await page.goto("/dao/2/propose");
+        await pick(page, "custom");
+        await expect(page.getByTestId("custom-json-help")).toContainText("Field names exactly as in the chain's proto files");
+        await page.getByTestId("custom-json").fill(JSON.stringify({"@type": "/bze.tokenfactory.MsgChangeAdmin", creator: DAO_2_ADDRESS, denom: "factory/x/utok", new_admin: STRANGER}));
+        await expect(page.getByTestId("action-error")).toContainText('Did you mean "newAdmin"?');
+    });
+
     test("nothing is kept on the device: a reload starts a blank form", async ({page}) => {
         await page.goto("/dao/2/propose");
         await page.getByTestId("proposal-title").fill("Forget me");

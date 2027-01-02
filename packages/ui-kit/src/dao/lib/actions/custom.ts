@@ -2,6 +2,8 @@ import BigNumber from 'bignumber.js';
 import {encodeMsgValue, hasMsgCodec, msgValueFromJson, msgValueToJson} from '../../../utils/signing_client_setup';
 import type {EncodeObject} from '@bze/bzejs/types';
 import {signersOf} from './signers';
+import {firstFieldTwin} from '../builder/form';
+import {MSG_DESCRIPTORS} from '../builder/descriptors.generated';
 import type {ActionContext, ActionEntry} from './types';
 
 export const CUSTOM_ID = 'custom';
@@ -249,6 +251,10 @@ export function parseCustomMessage(text: string, ctx: Pick<ActionContext, 'dao'>
     const {'@type': _type, ...body} = parsed;
     void _type;
 
+    // a key written in the other spelling (new_admin for newAdmin): name the one the type has
+    const twin = firstFieldTwin(MSG_DESCRIPTORS, typeUrl, body);
+    if (twin) return {ok: false, error: `"${twin.path}" is not a field of this type. Did you mean "${twin.twin}"? Field names are written exactly as in the chain's proto files.`};
+
     const signers = signersOf(typeUrl, body);
     if (!signers) return {ok: false, error: `The app cannot tell who signs ${typeUrl}.`};
     if (signers.addresses.length === 0) return {ok: false, error: `Set "${signers.field}" to the DAO's address, ${ctx.dao.address}: the DAO has to be the one who signs.`};
@@ -268,12 +274,12 @@ export function parseCustomMessage(text: string, ctx: Pick<ActionContext, 'dao'>
         encodeMsgValue(typeUrl, value);
         read = msgValueToJson(typeUrl, value);
     } catch (e) {
-        return {ok: false, error: `The fields do not fit ${typeUrl}: ${(e as Error).message}. Write enums as numbers and durations as nanoseconds.`};
+        return {ok: false, error: `The fields do not fit ${typeUrl}: ${(e as Error).message}. Write the field names exactly as in the chain's proto files, enums as numbers and durations as nanoseconds.`};
     }
 
     const mismatch = firstMismatch(body, read);
     if (mismatch) {
-        return {ok: false, error: `${mismatch}. Use the protobuf field names in snake_case, enums as numbers and durations as nanoseconds.`};
+        return {ok: false, error: `${mismatch}. Write the field names exactly as in the chain's proto files, enums as numbers and durations as nanoseconds.`};
     }
 
     const badTypedCoin = firstBadTypedCoin(body);
@@ -294,7 +300,7 @@ export const customPlaceholder = (daoAddress: string): string =>
 export const customEntry: ActionEntry = {
     id: CUSTOM_ID,
     label: 'Custom message (advanced)',
-    description: 'Run any other message as the DAO, written as JSON.',
+    description: 'Run any other message as the DAO, built field by field or written as JSON.',
     available: () => true,
     initialFields: () => ({json: ''}),
     validate(fields, ctx) {

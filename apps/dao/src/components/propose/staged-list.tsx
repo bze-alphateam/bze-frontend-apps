@@ -51,7 +51,7 @@ const ICONS: Record<string, ReactNode> = {
  */
 const COPY: Record<string, {hint?: string; form?: string; tag?: string}> = {
     [PAY_ID]: {hint: 'Send tokens the DAO holds to an address.', tag: "Paid from the DAO's address"},
-    [CUSTOM_ID]: {hint: 'Any chain message, written as JSON, signed by the DAO.', form: 'Custom message'},
+    [CUSTOM_ID]: {hint: 'Any chain message, built field by field or written as JSON, signed by the DAO.', form: 'Custom message'},
     [METADATA_ID]: {},
     [RULES_ID]: {tag: 'Replaces all the rules'},
     [MEMBERS_ID]: {tag: 'Member lists only'},

@@ -1,0 +1,183 @@
+import {describe, expect, it} from "vitest";
+import {ctxWith, DAO_ADDRESS, OTHER, THIRD} from "../../test/composer-fixtures";
+import {parseCustomMessage} from "../actions/custom";
+import {MSG_DESCRIPTORS as T} from "./descriptors.generated";
+import {
+    builderToJson, emptyElement, firstFieldTwin, initialBuilderValues, isLockedPath, signerLock, typeMessage, withSigner, type MessageValue,
+} from "./form";
+
+const CHANGE_ADMIN = "/bze.tokenfactory.MsgChangeAdmin";
+const SEND = "/cosmos.bank.v1beta1.MsgSend";
+const MULTI_SEND = "/cosmos.bank.v1beta1.MsgMultiSend";
+const REWARDS_PARAMS = "/bze.rewards.MsgUpdateParams";
+const GOV_VOTE = "/cosmos.gov.v1.MsgVote";
+const EXEC = "/cosmos.authz.v1beta1.MsgExec";
+const DAO_CONFIG = "/bze.dao.MsgUpdateDaoConfig";
+
+/** The builder's JSON through the one check a pasted message gets. */
+const check = (typeUrl: string, values: MessageValue) => {
+    const built = builderToJson(T, typeUrl, values, DAO_ADDRESS);
+    if (!built.ok) throw new Error(JSON.stringify(built.problems));
+    return {built, parsed: parseCustomMessage(built.text, ctxWith())};
+};
+
+const problemsOf = (typeUrl: string, values: MessageValue) => {
+    const built = builderToJson(T, typeUrl, values, DAO_ADDRESS);
+    return built.ok ? [] : built.problems;
+};
+
+describe("the builder's form", () => {
+    describe("from the field table", () => {
+        it("has one value per field, with the JSON names of the proto file (camelCase where the proto has it)", () => {
+            expect(initialBuilderValues(T, CHANGE_ADMIN, DAO_ADDRESS)).toEqual({creator: DAO_ADDRESS, denom: "", newAdmin: ""});
+            expect(typeMessage(T, CHANGE_ADMIN)?.fields.map((f) => [f.name, f.kind])).toEqual([["creator", "string"], ["denom", "string"], ["newAdmin", "string"]]);
+        });
+
+        it("starts a list empty, a required nested message open and an optional one unset", () => {
+            expect(initialBuilderValues(T, SEND, DAO_ADDRESS)).toEqual({from_address: DAO_ADDRESS, to_address: "", amount: []});
+            const params = initialBuilderValues(T, REWARDS_PARAMS, DAO_ADDRESS);
+            expect(params.authority).toBe(DAO_ADDRESS);
+            expect(params.params).toMatchObject({createStakingRewardFee: null, extraGasForExitStake: "", maxPrizeDenomsPerDr: ""});
+        });
+
+        it("describes the hard kinds: enums, 64-bit numbers, decimals, durations, coins and packed messages", () => {
+            const kinds = (typeUrl: string) => Object.fromEntries((typeMessage(T, typeUrl)?.fields ?? []).map((f) => [f.name, f.kind]));
+            expect(kinds(GOV_VOTE)).toMatchObject({proposal_id: "uint64", option: "enum"});
+            expect(kinds(EXEC)).toMatchObject({grantee: "string", msgs: "any"});
+            const config = T.messages["bze.dao.DaoConfig"].fields;
+            expect(config.find((f) => f.name === "min_quorum")?.kind).toBe("decimal");
+            expect(config.find((f) => f.name === "voting_period")?.kind).toBe("duration");
+            expect(config.find((f) => f.name === "proposal_cost")).toMatchObject({kind: "message", ref: "cosmos.base.v1beta1.Coin"});
+            expect(T.enums["cosmos.gov.v1.VoteOption"]).toContainEqual(["VOTE_OPTION_YES", 1]);
+        });
+
+        it("marks what it cannot fill, to be written as raw JSON", () => {
+            const grant = T.messages["cosmos.feegrant.v1beta1.MsgGrantAllowance"].fields.find((f) => f.name === "allowance");
+            expect(grant?.kind).toBe("unsupported");
+            expect(emptyElement(T, grant!)).toBeNull();
+        });
+    });
+
+    describe("to a message the custom message check accepts", () => {
+        it("MsgChangeAdmin", () => {
+            const {built, parsed} = check(CHANGE_ADMIN, {creator: DAO_ADDRESS, denom: "factory/bze1x/utoken", newAdmin: OTHER});
+            expect(built.json).toEqual({creator: DAO_ADDRESS, denom: "factory/bze1x/utoken", newAdmin: OTHER});
+            expect(parsed).toMatchObject({ok: true, typeUrl: CHANGE_ADMIN, json: {"@type": CHANGE_ADMIN, newAdmin: OTHER}});
+        });
+
+        it("a bank send with two coins (a list of rows)", () => {
+            const {built, parsed} = check(SEND, {from_address: DAO_ADDRESS, to_address: OTHER, amount: [{denom: "ubze", amount: "5"}, {denom: "uvdl", amount: "007"}]});
+            expect(built.json.amount).toEqual([{denom: "ubze", amount: "5"}, {denom: "uvdl", amount: "7"}]);
+            expect(parsed).toMatchObject({ok: true, json: {amount: [{denom: "ubze", amount: "5"}, {denom: "uvdl", amount: "7"}]}});
+        });
+
+        it("a rewards params update: nested message, camelCase names, optional coins and 64-bit numbers", () => {
+            const values = initialBuilderValues(T, REWARDS_PARAMS, DAO_ADDRESS);
+            values.params = {
+                ...(values.params as MessageValue),
+                createStakingRewardFee: {denom: "ubze", amount: "1000000"},
+                extraGasForExitStake: "18446744073709551615",
+                maxPrizeDenomsPerDr: "3",
+            };
+            const {built, parsed} = check(REWARDS_PARAMS, values);
+            expect(built.json).toEqual({
+                authority: DAO_ADDRESS,
+                params: {createStakingRewardFee: {denom: "ubze", amount: "1000000"}, extraGasForExitStake: "18446744073709551615", maxPrizeDenomsPerDr: 3},
+            });
+            expect(parsed).toMatchObject({ok: true, json: {params: {extraGasForExitStake: "18446744073709551615", maxPrizeDenomsPerDr: 3}}});
+        });
+
+        it("an enum picked by name is written as its number", () => {
+            const option = String(T.enums["cosmos.gov.v1.VoteOption"].find(([n]) => n === "VOTE_OPTION_NO")?.[1]);
+            const {built, parsed} = check(GOV_VOTE, {proposal_id: "12", voter: DAO_ADDRESS, option, metadata: ""});
+            expect(built.json).toEqual({proposal_id: "12", voter: DAO_ADDRESS, option: 3});
+            expect(parsed.ok).toBe(true);
+        });
+
+        it("a packed message is written in its amino form, with its own fields", () => {
+            const {built, parsed} = check(EXEC, {grantee: DAO_ADDRESS, msgs: [{typeUrl: SEND, value: {from_address: OTHER, to_address: THIRD, amount: [{denom: "ubze", amount: "2"}]}}]});
+            expect(built.json.msgs).toEqual([{type: "cosmos-sdk/MsgSend", value: {from_address: OTHER, to_address: THIRD, amount: [{denom: "ubze", amount: "2"}]}}]);
+            expect(parsed.ok).toBe(true);
+        });
+
+        it("durations are typed in seconds and written in nanoseconds, decimals as typed", () => {
+            const values = initialBuilderValues(T, DAO_CONFIG, DAO_ADDRESS);
+            values.dao_id = "5";
+            values.config = {
+                ...(values.config as MessageValue),
+                min_quorum: "0.4", threshold: "0.5", expedite_quorum: "0.6", expedite_threshold: "0.7",
+                voting_period: "259200", expedited_period: "86400.5",
+            };
+            const built = builderToJson(T, DAO_CONFIG, values, DAO_ADDRESS);
+            expect(built).toMatchObject({ok: true, json: {config: {min_quorum: "0.4", voting_period: "259200000000000", expedited_period: "86400500000000"}}});
+        });
+    });
+
+    describe("refuses what it cannot write exactly", () => {
+        it.each([
+            ["a 64-bit number past its range", GOV_VOTE, {proposal_id: "18446744073709551616"}, "proposal_id", /from 0 to 18446744073709551615/],
+            ["a negative unsigned number", GOV_VOTE, {proposal_id: "-1"}, "proposal_id", /0 or more/],
+            ["a number with decimals where a whole one goes", GOV_VOTE, {proposal_id: "1.5"}, "proposal_id", /whole number/],
+            ["an enum value that is not listed", GOV_VOTE, {option: "9"}, "option", /listed values/],
+            ["half a coin", SEND, {amount: [{denom: "ubze", amount: ""}]}, "amount[0].amount", /amount/],
+            ["a coin amount with decimals", SEND, {amount: [{denom: "ubze", amount: "1.5"}]}, "amount[0].amount", /whole number/],
+            ["an empty coin row", SEND, {amount: [{denom: "", amount: ""}]}, "amount[0]", /token/],
+            ["a packed message row with no type", EXEC, {msgs: [{typeUrl: "", value: {}}]}, "msgs[0]", /Pick the message type/],
+        ])("%s", (_label, typeUrl, values, path, message) => {
+            expect(problemsOf(typeUrl, values as MessageValue)).toContainEqual({path, message: expect.stringMatching(message)});
+        });
+
+        it("a timestamp that is not a real UTC second", () => {
+            const grant = {granter: DAO_ADDRESS, grantee: OTHER, grant: {expiration: "2027-02-30T00:00:00Z"}};
+            expect(problemsOf("/cosmos.authz.v1beta1.MsgGrant", grant)).toContainEqual({path: "grant.expiration", message: expect.stringMatching(/UTC time/)});
+        });
+
+        it("leaves an empty optional coin out instead of sending an empty one", () => {
+            const values = initialBuilderValues(T, REWARDS_PARAMS, DAO_ADDRESS);
+            values.params = {...(values.params as MessageValue), createStakingRewardFee: {denom: "", amount: ""}};
+            expect(builderToJson(T, REWARDS_PARAMS, values, DAO_ADDRESS)).toMatchObject({ok: true, json: {authority: DAO_ADDRESS, params: {}}});
+        });
+    });
+
+    describe("the signer", () => {
+        it("is the DAO's address, whatever the values say", () => {
+            expect(signerLock(SEND)).toEqual({field: "from_address"});
+            expect(isLockedPath(signerLock(SEND), ["from_address"])).toBe(true);
+            expect(isLockedPath(signerLock(SEND), ["to_address"])).toBe(false);
+            const built = builderToJson(T, SEND, {from_address: OTHER, to_address: THIRD, amount: [{denom: "ubze", amount: "1"}]}, DAO_ADDRESS);
+            expect(built).toMatchObject({ok: true, json: {from_address: DAO_ADDRESS}});
+        });
+
+        it("is every input of a multi send", () => {
+            const lock = signerLock(MULTI_SEND);
+            expect(lock).toEqual({list: "inputs", field: "address"});
+            expect(isLockedPath(lock, ["inputs", 1, "address"])).toBe(true);
+            expect(isLockedPath(lock, ["outputs", 0, "address"])).toBe(false);
+            const start = initialBuilderValues(T, MULTI_SEND, DAO_ADDRESS);
+            expect(start.inputs).toEqual([{address: DAO_ADDRESS, coins: []}]);
+            const two = withSigner({...start, inputs: [{address: OTHER, coins: []}, {address: "", coins: []}]}, lock, DAO_ADDRESS);
+            expect(two.inputs).toEqual([{address: DAO_ADDRESS, coins: []}, {address: DAO_ADDRESS, coins: []}]);
+        });
+    });
+});
+
+describe("a key in the other spelling", () => {
+    it.each([
+        [CHANGE_ADMIN, {creator: DAO_ADDRESS, new_admin: OTHER}, {path: "new_admin", twin: "newAdmin"}],
+        ["/bze.rewards.MsgUpdateStakingReward", {creator: DAO_ADDRESS, rewardId: "1"}, {path: "rewardId", twin: "reward_id"}],
+        [REWARDS_PARAMS, {authority: DAO_ADDRESS, params: {extra_gas_for_exit_stake: "1"}}, {path: "params.extra_gas_for_exit_stake", twin: "extraGasForExitStake"}],
+        [EXEC, {grantee: DAO_ADDRESS, msgs: [{type: "bze/x/tokenfactory/MsgChangeAdmin", value: {new_admin: OTHER}}]}, {path: "msgs[0].new_admin", twin: "newAdmin"}],
+    ])("is named for %s", (typeUrl, body, twin) => {
+        expect(firstFieldTwin(T, typeUrl, body)).toEqual(twin);
+    });
+
+    it("is not claimed for a key with no twin, or a right one", () => {
+        expect(firstFieldTwin(T, CHANGE_ADMIN, {creator: DAO_ADDRESS, newAdmin: OTHER})).toBeNull();
+        expect(firstFieldTwin(T, CHANGE_ADMIN, {creator: DAO_ADDRESS, owner: OTHER})).toBeNull();
+    });
+
+    it("is named by the raw JSON check", () => {
+        const result = parseCustomMessage(JSON.stringify({"@type": CHANGE_ADMIN, creator: DAO_ADDRESS, denom: "factory/x/y", new_admin: OTHER}), ctxWith());
+        expect(result).toEqual({ok: false, error: expect.stringContaining('Did you mean "newAdmin"?')});
+    });
+});

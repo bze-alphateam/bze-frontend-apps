@@ -288,7 +288,7 @@ describe("the picker dialog", () => {
         const picker = await openPicker();
         expect(within(picker).getByTestId("picker-subtitle")).toHaveTextContent("Founders · Member list · governs itself");
         expect(within(picker).getByTestId("add-pay")).toHaveTextContent("Send tokens the DAO holds to an address.");
-        expect(within(picker).getByTestId("add-custom")).toHaveTextContent("Any chain message, written as JSON, signed by the DAO.");
+        expect(within(picker).getByTestId("add-custom")).toHaveTextContent("Any chain message, built field by field or written as JSON, signed by the DAO.");
     });
 
     it("has no Text only entry: an empty list already is a text proposal", async () => {
