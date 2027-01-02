@@ -1,0 +1,17 @@
+{
+  "source": "https://testnet-explorer.getbze.com/api/v1/registry/assets/factory%2Fbze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l%2Fnoadmin",
+  "recorded": "2027-01-02",
+  "trimmed": "only the fields the card reads",
+  "host": "testnet-explorer.getbze.com",
+  "method": "GET",
+  "path": "/api/v1/registry/assets/factory%2Fbze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l%2Fnoadmin",
+  "query": {},
+  "status": 200,
+  "body": {
+    "denom": "factory/bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l/noadmin",
+    "kind": "factory",
+    "name": "NoAdminToken",
+    "ticker": "NOAD",
+    "logo": null
+  }
+}

@@ -4,8 +4,9 @@ import type {TokenHeadData, TokenHeadSource} from "@/lib/token-site/metadata";
 
 /**
  * The token page's share card (og:image, twitter:image): the token's logo, name and ticker in its
- * brand kit, drawn by the `/token/og?denom=` route. Everything it reads comes in through the
+ * brand kit, drawn by the `/token/og?denom=&v=` route. Everything it reads comes in through the
  * interfaces below, so the route and the page head can be tested with mocks and no network.
+ * Names, tickers and logos are set by token creators, so none of them is trusted.
  */
 
 /** The card's size, as platforms want it for a large preview. */
@@ -13,26 +14,27 @@ export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
 
 /** Share cards sit on dark feeds more often than light ones, so they use the kit's dark palette. */
-export const CARD_PALETTE = "dark" as const;
+const CARD_PALETTE = "dark" as const;
 
 /** Bump when the card's layout changes, so platforms drop the cards they cached under the old one. */
-const CARD_LAYOUT = "1";
+const CARD_LAYOUT = "2";
 
-/** What the card draws. */
+/** What the card draws. `name` and `ticker` hold only characters the bundled font draws. */
 export interface TokenCard {
     name: string;
+    /** May be empty: a ticker with nothing the font draws is left off the card. */
     ticker: string;
-    /** The registry logo, already checked by `safeLogoUrl`; `undefined` draws a monogram of the ticker. */
+    /** The registry logo, already checked as safe to fetch; `undefined` draws a monogram. */
     logoUrl?: string;
     colors: BrandingColors;
 }
 
-/** Where the token's registry logo URL comes from. `undefined` = no logo (or the lookup failed). */
+/** The token's registry logo URL: resolves `undefined` when it has none, rejects when the lookup fails. */
 export interface TokenLogoSource {
     get(denom: string): Promise<string | undefined>;
 }
 
-/** Where the token's brand kit comes from. `undefined` = no kit (or the lookup failed). */
+/** The token's brand kit: resolves `undefined` when it has none, rejects when the lookup fails. */
 export interface TokenBrandingSource {
     get(denom: string): Promise<DenomBranding | undefined>;
 }
@@ -43,9 +45,18 @@ export interface TokenArtSources {
     branding: TokenBrandingSource;
 }
 
-/** Fetches a logo for the renderer: a `data:` URI of a format the renderer draws, or `undefined`. */
+/**
+ * Fetches a logo for the renderer: a `data:` URI of an image the renderer may draw, `undefined`
+ * for a logo that is refused (format, size, dimensions, gone), and rejects when the fetch fails.
+ */
 export interface LogoLoader {
     load(url: string): Promise<string | undefined>;
+}
+
+/** Accepted logos kept between renders, as `data:` URIs by URL. */
+export interface LogoCache {
+    get(url: string): string | undefined;
+    set(url: string, dataUri: string): void;
 }
 
 /** Draws the card to PNG bytes; rejects when it cannot. */
@@ -71,11 +82,11 @@ const MAX_LOGO_URL_LENGTH = 512;
 const BLOCKED_HOST = /(^localhost$|\.localhost$|\.local$|\.internal$|^\d+(\.\d+){0,3}$|^\[|:)/i;
 
 /**
- * `raw` when it is a logo URL the server may fetch: http(s), a DNS host name (no IP address, no
- * localhost or internal name), no credentials and no port. Registry logos are set by third
- * parties, so anything else is dropped and the card draws its monogram.
+ * `raw` when it is a logo URL the server may fetch: https, a DNS host name (no IP address, no
+ * localhost or internal name, trailing dots ignored), no credentials and no port. Anything else
+ * is dropped and the card draws its monogram.
  */
-export function safeLogoUrl(raw: unknown): string | undefined {
+function safeLogoUrl(raw: unknown): string | undefined {
     if (typeof raw !== "string" || raw.length === 0 || raw.length > MAX_LOGO_URL_LENGTH) {
         return undefined;
     }
@@ -87,11 +98,12 @@ export function safeLogoUrl(raw: unknown): string | undefined {
         return undefined;
     }
 
-    if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password || url.port || !url.hostname.includes(".")) {
+    const host = url.hostname.replace(/\.+$/, "");
+    if (url.protocol !== "https:" || url.username || url.password || url.port || !host.includes(".")) {
         return undefined;
     }
 
-    return BLOCKED_HOST.test(url.hostname) ? undefined : raw;
+    return BLOCKED_HOST.test(host) ? undefined : raw;
 }
 
 const trimBase = (url: string) => url.replace(/\/+$/, "");
@@ -99,7 +111,8 @@ const trimBase = (url: string) => url.replace(/\/+$/, "");
 /**
  * The logo BZE Scan's asset list gives the denom (GET /api/v1/registry/assets/{denom}), the same
  * list the apps build their assets from. Cached for `revalidate` seconds; a slow Scan gives up
- * after `timeoutMs`.
+ * after `timeoutMs`. An asset Scan does not know (404) or a logo that is null or unsafe is "no
+ * logo"; any other failure rejects.
  */
 export function scanTokenLogoSource(explorerUrl: string, {fetchFn = fetch, revalidate = 600, timeoutMs = 3000}: FetchOptions = {}): TokenLogoSource {
     const base = trimBase(explorerUrl);
@@ -110,27 +123,26 @@ export function scanTokenLogoSource(explorerUrl: string, {fetchFn = fetch, reval
                 return undefined;
             }
 
-            try {
-                const resp = await fetchFn(`${base}/api/v1/registry/assets/${encodeURIComponent(denom)}`, {
-                    next: {revalidate},
-                    signal: AbortSignal.timeout(timeoutMs),
-                } as RequestInit);
-                if (!resp.ok) {
-                    return undefined;
-                }
-
-                return safeLogoUrl(((await resp.json()) as {logo?: unknown} | null)?.logo);
-            } catch {
+            const resp = await fetchFn(`${base}/api/v1/registry/assets/${encodeURIComponent(denom)}`, {
+                next: {revalidate},
+                signal: AbortSignal.timeout(timeoutMs),
+            } as RequestInit);
+            if (resp.status === 404) {
                 return undefined;
             }
+            if (!resp.ok) {
+                throw new Error(`Scan answered ${resp.status}`);
+            }
+
+            return safeLogoUrl(((await resp.json()) as {logo?: unknown} | null)?.logo);
         },
     };
 }
 
 /**
  * The denom's brand kit from the chain (x/tokenfactory `denom_branding`, the route ui-kit's
- * `getDenomBranding` reads). No kit (NotFound), a node without the route (501) or an invalid kit
- * all give `undefined`, so the card falls back to the default colours.
+ * `getDenomBranding` reads). No kit (404), a node without the route (501) and an invalid kit are
+ * "no kit", drawn in the default colours; any other failure rejects.
  */
 export function restTokenBrandingSource(restUrl: string, {fetchFn = fetch, revalidate = 300, timeoutMs = 3000}: FetchOptions = {}): TokenBrandingSource {
     const base = trimBase(restUrl);
@@ -141,19 +153,18 @@ export function restTokenBrandingSource(restUrl: string, {fetchFn = fetch, reval
                 return undefined;
             }
 
-            try {
-                const resp = await fetchFn(`${base}/bze/tokenfactory/denom_branding?denom=${encodeURIComponent(denom)}`, {
-                    next: {revalidate},
-                    signal: AbortSignal.timeout(timeoutMs),
-                } as RequestInit);
-                if (!resp.ok) {
-                    return undefined;
-                }
-
-                return readDenomBranding(((await resp.json()) as {branding?: unknown} | null)?.branding) ?? undefined;
-            } catch {
+            const resp = await fetchFn(`${base}/bze/tokenfactory/denom_branding?denom=${encodeURIComponent(denom)}`, {
+                next: {revalidate},
+                signal: AbortSignal.timeout(timeoutMs),
+            } as RequestInit);
+            if (resp.status === 404 || resp.status === 501) {
                 return undefined;
             }
+            if (!resp.ok) {
+                throw new Error(`the node answered ${resp.status}`);
+            }
+
+            return readDenomBranding(((await resp.json()) as {branding?: unknown} | null)?.branding) ?? undefined;
         },
     };
 }
@@ -164,34 +175,59 @@ export const restTokenArtSources = (restUrl: string, explorerUrl: string): Token
     branding: restTokenBrandingSource(restUrl),
 });
 
-const settle = async <T>(read: Promise<T | undefined>): Promise<T | undefined> => {
-    try {
-        return await read;
-    } catch {
-        return undefined;
-    }
-};
+// The bundled font (next/og's Geist) draws printable ASCII, Latin-1 and Cyrillic. For any other
+// character next/og would fetch a font or an emoji image from the internet, so the card never
+// draws one: accented letters keep their base letter, everything else is dropped. The soft hyphen
+// and the © ® signs (emoji to the renderer) are dropped too.
+const DRAWABLE = /^[\u0020-\u007e\u00a0-\u00a8\u00aa-\u00ac\u00af-\u00ff\u0400-\u045f]$/u;
 
-/** The card of a token whose head is known; a missing logo or kit only changes how it is drawn. */
-export async function tokenCard(denom: string, head: TokenHeadData, art: TokenArtSources): Promise<TokenCard> {
-    const [logoUrl, kit] = await Promise.all([settle(art.logo.get(denom)), settle(art.branding.get(denom))]);
+const drawableChar = (char: string): string =>
+    DRAWABLE.test(char) ? char : Array.from(char.normalize("NFD")).filter((part) => DRAWABLE.test(part)).join("");
+
+/** `text` with only what the bundled font draws, whitespace collapsed. */
+const drawable = (text: string): string =>
+    Array.from(text.replace(/\s+/gu, " "))
+        .map(drawableChar)
+        .join("")
+        .replace(/ {2,}/g, " ")
+        .trim();
+
+/** A card's texts: a name with nothing drawable falls back to the ticker, then to "Token". */
+function cardTexts(head: TokenHeadData): {name: string; ticker: string} {
+    const ticker = drawable(head.ticker);
+    return {name: drawable(head.name) || ticker || "Token", ticker};
+}
+
+interface ReadCard {
+    card: TokenCard;
+    /** A lookup failed, so the card may differ from the token's real one. */
+    degraded: boolean;
+}
+
+async function readLookup<T>(read: Promise<T | undefined>): Promise<{value?: T; failed: boolean}> {
+    try {
+        return {value: await read, failed: false};
+    } catch {
+        return {value: undefined, failed: true};
+    }
+}
+
+async function readCard(denom: string, head: TokenHeadData, art: TokenArtSources): Promise<ReadCard> {
+    const [logo, kit] = await Promise.all([readLookup(art.logo.get(denom)), readLookup(art.branding.get(denom))]);
 
     return {
-        name: head.name,
-        ticker: head.ticker,
-        logoUrl: safeLogoUrl(logoUrl),
-        colors: (kit ?? DEFAULT_DENOM_BRANDING)[CARD_PALETTE],
+        card: {
+            ...cardTexts(head),
+            logoUrl: safeLogoUrl(logo.value),
+            colors: (kit.value ?? DEFAULT_DENOM_BRANDING)[CARD_PALETTE],
+        },
+        degraded: logo.failed || kit.failed,
     };
 }
 
-/** The card of `denom`, or `undefined` when it gets none (not a factory denom, no bank metadata, a failed read). */
-export async function loadTokenCard(denom: string | null | undefined, head: TokenHeadSource, art: TokenArtSources): Promise<TokenCard | undefined> {
-    if (!isCardDenom(denom)) {
-        return undefined;
-    }
-
-    const data = await settle(head.get(denom));
-    return data ? tokenCard(denom, data, art) : undefined;
+/** The card of a token whose head is known; a missing logo or kit (or a failed read) only changes how it is drawn. */
+export async function tokenCard(denom: string, head: TokenHeadData, art: TokenArtSources): Promise<TokenCard> {
+    return (await readCard(denom, head, art)).card;
 }
 
 /** 32-bit FNV-1a as 8 hex digits: enough to tell two cards apart, and runs anywhere. */
@@ -205,40 +241,124 @@ function fnv1a(text: string): string {
     return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
-/**
- * The card's version, built from everything it draws. Platforms cache a share image by its URL, so
- * a new logo, name, ticker or kit must give a new URL.
- */
-export function tokenCardVersion({name, ticker, logoUrl, colors}: TokenCard): string {
+/** The card's version, built from everything it draws: platforms cache a share image by its URL. */
+function cardVersion({name, ticker, logoUrl, colors}: TokenCard): string {
     return fnv1a([CARD_LAYOUT, name, ticker, logoUrl ?? "", colors.background, colors.text, colors.primary, colors.secondary].join("\n"));
 }
 
-/** The card's URL, relative to `metadataBase`. */
+/** The card's URL, relative to `metadataBase`: the only URL the route draws the card at. */
 export const tokenCardPath = (denom: string, card: TokenCard) =>
-    `/token/og?denom=${encodeURIComponent(denom)}&v=${tokenCardVersion(card)}`;
+    `/token/og?denom=${encodeURIComponent(denom)}&v=${cardVersion(card)}`;
+
+/**
+ * Accepted logos in memory, bounded by entry count and total size (oldest out first), each kept
+ * for `ttlMs`. Logos are fetched with `no-store` (Next's data cache would read a whole body before
+ * the size cap applies), so this is their only cache.
+ */
+export function memoryLogoCache({maxEntries = 64, maxChars = 4 * 1024 * 1024, ttlMs = 60 * 60 * 1000, now = Date.now}: {
+    maxEntries?: number;
+    maxChars?: number;
+    ttlMs?: number;
+    now?: () => number;
+} = {}): LogoCache {
+    const entries = new Map<string, {dataUri: string; expires: number}>();
+    let size = 0;
+
+    const drop = (url: string) => {
+        const entry = entries.get(url);
+        if (entry) {
+            size -= entry.dataUri.length;
+            entries.delete(url);
+        }
+    };
+
+    return {
+        get(url) {
+            const entry = entries.get(url);
+            if (!entry) {
+                return undefined;
+            }
+            if (entry.expires <= now()) {
+                drop(url);
+                return undefined;
+            }
+            return entry.dataUri;
+        },
+        set(url, dataUri) {
+            drop(url);
+            if (dataUri.length > maxChars) {
+                return;
+            }
+            entries.set(url, {dataUri, expires: now() + ttlMs});
+            size += dataUri.length;
+            for (const oldest of entries.keys()) {
+                if (entries.size <= maxEntries && size <= maxChars) {
+                    break;
+                }
+                drop(oldest);
+            }
+        },
+    };
+}
 
 const MAX_LOGO_BYTES = 512 * 1024;
+/** Registry logos are at most 1024 px a side today; anything far bigger costs too much to draw. */
+const MAX_LOGO_SIDE = 2048;
 
-/** The `data:` type of the formats the renderer draws, told by the bytes (hosts like raw GitHub send SVG as text/plain). */
-function imageType(bytes: Uint8Array): string | undefined {
-    if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
-        return "image/png";
-    }
-    if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-        return "image/jpeg";
-    }
+interface ImageInfo {
+    type: "image/png" | "image/jpeg";
+    width: number;
+    height: number;
+}
 
-    const head = new TextDecoder().decode(bytes.subarray(0, 1024)).replace(/^\uFEFF/, "").trimStart();
-    if (head.startsWith("<") && /<svg[\s>]/i.test(head)) {
-        return "image/svg+xml";
-    }
+const u16 = (b: Uint8Array, i: number) => (b[i] << 8) | b[i + 1];
+const u32 = (b: Uint8Array, i: number) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
 
+// Start-of-frame markers, which carry a JPEG's size (not DHT C4, JPG C8 or DAC CC).
+const JPEG_SOF = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
+
+function jpegSize(b: Uint8Array): {width: number; height: number} | undefined {
+    let i = 2;
+    while (i + 9 < b.length) {
+        if (b[i] !== 0xff) {
+            return undefined;
+        }
+        const marker = b[i + 1];
+        if (marker === 0xff) {
+            i++;
+            continue;
+        }
+        if (JPEG_SOF.has(marker)) {
+            return {height: u16(b, i + 5), width: u16(b, i + 7)};
+        }
+        if (marker === 0xd9 || marker === 0xda) {
+            return undefined;
+        }
+        i += 2 + u16(b, i + 2);
+    }
+    return undefined;
+}
+
+/**
+ * The image's type and size, told by its bytes (hosts like raw GitHub send images as text/plain).
+ * Only PNG and JPEG are drawn: the one SVG among the registry's factory logos needs `<style>`,
+ * which is exactly what an SVG would have to be refused for.
+ */
+function imageInfo(b: Uint8Array): ImageInfo | undefined {
+    if (b.length >= 24 && u32(b, 0) === 0x89504e47 && u32(b, 4) === 0x0d0a1a0a && u32(b, 12) === 0x49484452) {
+        return {type: "image/png", width: u32(b, 16), height: u32(b, 20)};
+    }
+    if (b.length >= 4 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) {
+        const size = jpegSize(b);
+        return size && {type: "image/jpeg", ...size};
+    }
     return undefined;
 }
 
 async function readCapped(resp: Response, maxBytes: number): Promise<Uint8Array | undefined> {
     const declared = Number(resp.headers.get("content-length"));
     if (declared > maxBytes || !resp.body) {
+        await resp.body?.cancel();
         return undefined;
     }
 
@@ -268,11 +388,18 @@ async function readCapped(resp: Response, maxBytes: number): Promise<Uint8Array 
 }
 
 /**
- * Fetches a logo for the renderer, capped in time and size and without following redirects (a
- * redirect could point anywhere). Only PNG, JPEG and SVG are drawn; anything else is `undefined`.
- * The renderer gets the bytes as a `data:` URI, so it never fetches anything itself.
+ * Fetches a logo for the renderer: https only, `no-store` (so nothing but this code reads the
+ * body, and the size cap holds), no redirects (one could point anywhere), capped in time, bytes and
+ * pixels. Only PNG and JPEG are drawn. The renderer gets the bytes as a `data:` URI, so it never
+ * fetches anything itself. Accepted logos are kept in `cache`.
  */
-export function httpLogoLoader({fetchFn = fetch, revalidate = 3600, timeoutMs = 3000, maxBytes = MAX_LOGO_BYTES}: FetchOptions & {maxBytes?: number} = {}): LogoLoader {
+export function httpLogoLoader({
+    fetchFn = fetch,
+    timeoutMs = 3000,
+    maxBytes = MAX_LOGO_BYTES,
+    maxSide = MAX_LOGO_SIDE,
+    cache = memoryLogoCache(),
+}: Omit<FetchOptions, "revalidate"> & {maxBytes?: number; maxSide?: number; cache?: LogoCache} = {}): LogoLoader {
     return {
         async load(raw) {
             const url = safeLogoUrl(raw);
@@ -280,30 +407,38 @@ export function httpLogoLoader({fetchFn = fetch, revalidate = 3600, timeoutMs = 
                 return undefined;
             }
 
-            try {
-                const resp = await fetchFn(url, {redirect: "error", next: {revalidate}, signal: AbortSignal.timeout(timeoutMs)} as RequestInit);
-                if (!resp.ok) {
-                    return undefined;
-                }
+            const cached = cache.get(url);
+            if (cached) {
+                return cached;
+            }
 
-                const bytes = await readCapped(resp, maxBytes);
-                const type = bytes ? imageType(bytes) : undefined;
-                if (!bytes || !type) {
-                    return undefined;
-                }
-
-                return `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
-            } catch {
+            const resp = await fetchFn(url, {cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeoutMs)});
+            if (resp.status === 404 || resp.status === 410) {
+                await resp.body?.cancel();
                 return undefined;
             }
+            if (!resp.ok) {
+                await resp.body?.cancel();
+                throw new Error(`the logo host answered ${resp.status}`);
+            }
+
+            const bytes = await readCapped(resp, maxBytes);
+            const info = bytes && imageInfo(bytes);
+            if (!bytes || !info || info.width < 1 || info.height < 1 || info.width > maxSide || info.height > maxSide) {
+                return undefined;
+            }
+
+            const dataUri = `data:${info.type};base64,${Buffer.from(bytes).toString("base64")}`;
+            cache.set(url, dataUri);
+            return dataUri;
         },
     };
 }
 
-/** A drawn card: its URL changes with what it draws, so caches may keep it long. */
-export const CARD_CACHE_CONTROL = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800";
-/** The default image, or a card drawn without the logo it should have: kept briefly, so a passing failure heals. */
-export const FALLBACK_CACHE_CONTROL = "public, max-age=300, s-maxage=300";
+/** A drawn card at its own versioned URL: the URL changes with what it draws, so caches may keep it long. */
+const CARD_CACHE_CONTROL = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800";
+/** Redirects, the default image and cards drawn after a failed lookup: kept briefly, so a passing failure heals. */
+const SHORT_CACHE_CONTROL = "public, max-age=300, s-maxage=300";
 
 export interface TokenCardHandlerDeps {
     head: TokenHeadSource;
@@ -314,37 +449,72 @@ export interface TokenCardHandlerDeps {
     fallbackUrl: string;
 }
 
+const safely = async <T>(read: Promise<T | undefined>): Promise<T | undefined> => {
+    try {
+        return await read;
+    } catch {
+        return undefined;
+    }
+};
+
 /**
- * `GET /token/og?denom=`: the token's card as a PNG. A denom without a card (not a factory denom,
- * no bank metadata) and any failure redirect to the site's share image, never an error page. A logo
- * that cannot be fetched or drawn gives the monogram instead.
+ * `GET /token/og?denom=&v=`: the token's card as a PNG, drawn only at its own URL (`tokenCardPath`).
+ * Any other `v`, a missing one or any other parameter redirects there, so made-up URLs never cost a
+ * render. A denom without a card (not a factory denom, no bank metadata) and any failure redirect
+ * to the site's share image, never an error page. A logo that cannot be fetched or drawn gives the
+ * monogram. Only a card drawn with every lookup answered is cached long.
  */
 export function createTokenCardHandler({head, art, logos, renderer, fallbackUrl}: TokenCardHandlerDeps): (request: Request) => Promise<Response> {
     // Relative on purpose: behind the proxy the request's own origin is not the public one.
-    const fallback = () => new Response(null, {status: 302, headers: {Location: fallbackUrl, "Cache-Control": FALLBACK_CACHE_CONTROL}});
+    const redirect = (location: string) => new Response(null, {status: 302, headers: {Location: location, "Cache-Control": SHORT_CACHE_CONTROL}});
 
     const png = (bytes: ArrayBuffer, cacheControl: string) =>
         new Response(bytes, {status: 200, headers: {"Content-Type": "image/png", "Cache-Control": cacheControl}});
 
     return async (request) => {
         try {
-            const card = await loadTokenCard(new URL(request.url).searchParams.get("denom"), head, art);
-            if (!card) {
-                return fallback();
+            const params = new URL(request.url).searchParams;
+            const denoms = params.getAll("denom");
+            const denom = denoms.length === 1 ? denoms[0] : undefined;
+            if (!isCardDenom(denom)) {
+                return redirect(fallbackUrl);
             }
 
-            const logo = card.logoUrl ? await settle(logos.load(card.logoUrl)) : undefined;
-            if (logo) {
+            const data = await safely(head.get(denom));
+            if (!data) {
+                return redirect(fallbackUrl);
+            }
+
+            const {card, degraded} = await readCard(denom, data, art);
+            // Exactly `denom` and the current `v`, as tokenCardPath writes them; the redirect's target
+            // passes this check, so it cannot loop.
+            const versions = params.getAll("v");
+            if ([...params.keys()].length !== 2 || versions.length !== 1 || versions[0] !== cardVersion(card)) {
+                return redirect(tokenCardPath(denom, card));
+            }
+
+            let logo: string | undefined;
+            let logoFailed = false;
+            if (card.logoUrl) {
                 try {
-                    return png(await renderer.render(card, logo), CARD_CACHE_CONTROL);
+                    logo = await logos.load(card.logoUrl);
                 } catch {
-                    // A logo the renderer chokes on: draw the monogram instead.
+                    logoFailed = true;
                 }
             }
 
-            return png(await renderer.render(card, undefined), card.logoUrl ? FALLBACK_CACHE_CONTROL : CARD_CACHE_CONTROL);
+            if (logo) {
+                try {
+                    return png(await renderer.render(card, logo), degraded ? SHORT_CACHE_CONTROL : CARD_CACHE_CONTROL);
+                } catch {
+                    // A logo the renderer chokes on: draw the monogram instead, cached briefly.
+                    logoFailed = true;
+                }
+            }
+
+            return png(await renderer.render(card, undefined), degraded || logoFailed ? SHORT_CACHE_CONTROL : CARD_CACHE_CONTROL);
         } catch {
-            return fallback();
+            return redirect(fallbackUrl);
         }
     };
 }

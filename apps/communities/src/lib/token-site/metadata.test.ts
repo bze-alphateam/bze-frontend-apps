@@ -175,17 +175,29 @@ describe("tokenPageMetadata with the token's share card", () => {
         expect(meta.twitter?.images).toEqual([imageOf(meta).url]);
     });
 
-    it("changes the card's version with everything the card draws", async () => {
+    it("keeps the card's version while nothing drawn changes", async () => {
+        expect(await versionOf(art(LOGO, KIT))).toBe(await versionOf(art(LOGO, KIT)));
+        // the description is not drawn
+        expect(await versionOf(art(LOGO, KIT), {...HEAD, description: "new words"})).toBe(await versionOf(art(LOGO, KIT)));
+    });
+
+    const recolour = (key: keyof DenomBranding["dark"]): DenomBranding => ({...KIT, dark: {...KIT.dark, [key]: "#010203"}});
+
+    it.each<[string, () => Promise<string | undefined>]>([
+        ["name", () => versionOf(art(LOGO, KIT), {...HEAD, name: "Vidulum 2"})],
+        ["ticker", () => versionOf(art(LOGO, KIT), {...HEAD, ticker: "VDL2"})],
+        ["logo URL", () => versionOf(art(`${LOGO}?2`, KIT))],
+        ["logo URL (none)", () => versionOf(art(undefined, KIT))],
+        ["background colour", () => versionOf(art(LOGO, recolour("background")))],
+        ["text colour", () => versionOf(art(LOGO, recolour("text")))],
+        ["primary colour", () => versionOf(art(LOGO, recolour("primary")))],
+        ["secondary colour", () => versionOf(art(LOGO, recolour("secondary")))],
+    ])("changes the card's version with its %s", async (_field, changed) => {
         const base = await versionOf(art(LOGO, KIT));
 
-        expect(base).toBeDefined();
-        expect(await versionOf(art(LOGO, KIT))).toBe(base);
-        expect(await versionOf(art(`${LOGO}?2`, KIT))).not.toBe(base);
-        expect(await versionOf(art(undefined, KIT))).not.toBe(base);
-        expect(await versionOf(art(LOGO, undefined))).not.toBe(base);
-        expect(await versionOf(art(LOGO, {...KIT, dark: {...KIT.dark, secondary: "#000001"}}))).not.toBe(base);
-        expect(await versionOf(art(LOGO, KIT), {...HEAD, name: "Vidulum 2"})).not.toBe(base);
-        expect(await versionOf(art(LOGO, KIT), {...HEAD, ticker: "VDL2"})).not.toBe(base);
+        expect(base).toMatch(/^[0-9a-f]{8}$/);
+        expect(await changed()).toMatch(/^[0-9a-f]{8}$/);
+        expect(await changed()).not.toBe(base);
     });
 
     it("still shares the card, in the default colours without a logo, when the kit and logo reads fail", async () => {

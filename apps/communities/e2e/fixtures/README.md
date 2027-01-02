@@ -1,6 +1,6 @@
 # e2e fixtures
 
-One JSON file per request the e2e build makes to a mocked host. `lcd/` answers `https://lcd.e2e.test` and `agg/` answers `https://agg.e2e.test`. Each file is an envelope:
+One JSON file per request the e2e build makes to a mocked host. `lcd/` answers `https://lcd.e2e.test` and `agg/` answers `https://agg.e2e.test`. `server/` answers the app server's own requests (see `support/server-fetch.mjs`); its envelopes add a `host`. Each file is an envelope:
 
 ```json
 {
@@ -66,3 +66,11 @@ Unless a row says otherwise, every file was recorded on 2026-10-11 with `node e2
 | `scan/modules.json`, `scan/accounts.rewards.json`, `scan/accounts.dex.json` | `/api/scan/modules` and the rewards and tradebin module accounts | the Holders tab's supply split (reward budgets, on the DEX) |
 | `scan/accounts.creator.json`, `scan/accounts.activity.creator.noadmin.json` | NOAD's creator and its activity in NOAD (`?denom=`, limit 25) | the holder page; **trimmed**: activity to the newest 5 rows, `next_cursor` null. |
 | `lcd/rewards.denom_reward_participant.creator.noadmin.json`, `lcd/rewards.staking_reward_participant.creator.json`, `lcd/rewards.all_pending_unlock_participants.json` | the creator's NOAD holders pool position, its program stakes and every pending unlock | the holder page's Staked card (20 NOAD in the holders pool) |
+
+## Server fixtures (`server/`)
+
+Answered to the Next server, not the browser, for `token-share-card.spec.ts`:
+
+- `lcd.bank.denom_metadata.noadmin.json`: NoAdminToken's bank metadata by query string, recorded on 2027-01-02 from `https://testnet.getbze.com`.
+- `lcd.tokenfactory.denom_branding.noadmin.json`: the same answer as `lcd/tokenfactory.denom_branding.noadmin.json` (its brand kit).
+- `scan.registry_asset.noadmin.json`: its entry in the testnet explorer's asset list (no logo), recorded on 2027-01-02 and trimmed to the fields the card reads.
