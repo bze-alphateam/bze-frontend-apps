@@ -1,4 +1,5 @@
 import {readFileSync} from "node:fs";
+import {join} from "node:path";
 
 import {beforeEach, describe, expect, it, vi} from "vitest";
 import {DEFAULT_DENOM_BRANDING, type DenomBranding} from "@bze/bze-ui-kit/server";
@@ -275,7 +276,7 @@ describe("httpLogoLoader", () => {
 
 describe("httpLogoLoader with SVG logos", () => {
     // The registry's VDL logo, as raw GitHub serves it: svg, g, path and a <style> of two fill classes.
-    const VDL_SVG = Uint8Array.from(readFileSync(new URL("./fixtures/vdl.svg", import.meta.url)));
+    const VDL_SVG = Uint8Array.from(readFileSync(join(process.cwd(), "src/lib/token-site/fixtures/vdl.svg")));
     const NS = 'xmlns="http://www.w3.org/2000/svg"';
     const svg = (inner: string, attributes = "") => `<svg ${NS}${attributes} viewBox="0 0 10 10">${inner}</svg>`;
     const load = (body: string | Uint8Array<ArrayBuffer>) =>
