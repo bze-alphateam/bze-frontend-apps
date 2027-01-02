@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ChakraProvider } from '@chakra-ui/react'
 
-const { withdrawable, status, executeTransfer, limitState, paused } = vi.hoisted(() => ({
+const { withdrawable, status, executeTransfer, toastMock, limitState, paused } = vi.hoisted(() => ({
     paused: { urls: [] as string[] },
     limitState: { value: { stopped: false } as Record<string, unknown>, calls: [] as unknown[][] },
     executeTransfer: vi.fn(),
+    toastMock: { error: vi.fn(), warning: vi.fn() },
     withdrawable: { assets: [] as unknown[] },
     status: { channels: [] as string[], denoms: [] as string[], afterRefresh: undefined as undefined | {channels?: string[]; denoms?: string[]} },
 }))
@@ -38,16 +39,16 @@ vi.mock('../../hooks/usePausedMessages', () => ({
         return { paused: p, isPaused: p.length > 0 }
     },
 }))
-vi.mock('../../hooks/useBridgeTransfer', () => ({
-    useBridgeTransfer: () => ({ executeTransfer, isExecuting: false, progressMessage: '' }),
+// The real useBridgeTransfer runs: only the signing below it is replaced.
+vi.mock('../../hooks/useIbcBridgeTransfer', () => ({
+    useIbcBridgeTransfer: () => ({ executeIbcTransfer: executeTransfer, isExecuting: false, progressMessage: '' }),
 }))
+vi.mock('../../hooks/useToast', () => ({ useToast: () => ({ toast: toastMock }) }))
 vi.mock('../../hooks/useMaxSpendable', () => ({
     useMaxSpendable: () => ({ inputValue: '1', isReserving: false, gasFee: { displayAmount: '0', ticker: '' } }),
 }))
 vi.mock('../../hooks/useCanAffordTx', () => ({ useCanAffordTx: () => ({ canAfford: true, message: '' }) }))
-vi.mock('@interchain-kit/react', () => ({
-    useChain: () => ({ status: 'Connected', connect: vi.fn(), wallet: undefined }),
-}))
+vi.mock('@interchain-kit/react', async () => ({ useChain: (await import('../../hooks/test/fake-chains')).useFakeChain }))
 vi.mock('@interchain-kit/core', () => ({ WalletState: { Connected: 'Connected' } }))
 vi.mock('../../constants/chain', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../constants/chain')>()),
@@ -55,7 +56,17 @@ vi.mock('../../constants/chain', async (importOriginal) => ({
 }))
 
 import { createHiveGlowSystem } from '../../theme'
+import { chains } from '../../hooks/test/fake-chains'
 import { WithdrawForm } from './withdraw-form'
+
+const ADDR = {
+    osmo: 'osmo1current0000000000000000000000aaaaa',
+    osmoOther: 'osmo1other000000000000000000000000ccccc',
+    osmoStale: 'osmo1previous000000000000000000000bbbbb',
+    cosmos: 'cosmos1current00000000000000000000aaaaa',
+    bze: 'bze1current00000000000000000000000aaaaa',
+    bzeStale: 'bze1previous0000000000000000000000bbbbb',
+}
 
 const BLOCKED = 'Transfers of this token to and from other chains are stopped for now.'
 const ROUTE = 'Transfers on this route are stopped for now.'
@@ -81,6 +92,11 @@ const fill = async () => fireEvent.change(await screen.findByPlaceholderText('0.
 const submit = () => screen.getByRole('button', { name: 'Transfer' }) as HTMLButtonElement
 
 beforeEach(() => {
+    toastMock.error.mockReset()
+    toastMock.warning.mockReset()
+    chains.beezee = { cached: ADDR.bze, live: ADDR.bze }
+    chains.osmosis = { cached: ADDR.osmo, live: ADDR.osmo }
+    chains.cosmoshub = { cached: ADDR.cosmos, live: ADDR.cosmos }
     paused.urls = []
     status.channels = []
     status.denoms = []
@@ -161,6 +177,7 @@ describe('WithdrawForm guardian stops', () => {
         const { container } = render(<WithdrawForm />, { wrapper })
         pick(container, 0, 'ubze')
         await fill()
+        await screen.findByTitle(ADDR.osmo)
 
         fireEvent.click(submit())
 
@@ -172,6 +189,7 @@ describe('WithdrawForm guardian stops', () => {
         pick(container, 0, 'ubze')
         await fill()
         expect(submit().disabled).toBe(false)
+        await screen.findByTitle(ADDR.osmo)
         status.afterRefresh = { channels: ['channel-0'] }
 
         fireEvent.click(submit())
@@ -292,5 +310,144 @@ describe('WithdrawForm max', () => {
 
         await waitFor(() => expect((screen.getByPlaceholderText('0.00') as HTMLInputElement).value).not.toBe(''))
         expect(screen.queryByText(/might not leave enough for the transaction fee/)).toBeNull()
+    })
+})
+
+describe('WithdrawForm destination address', () => {
+    it('shows the shortened address once connected, before any amount, and the full one on a tap', async () => {
+        const { container } = render(<WithdrawForm />, { wrapper })
+        pick(container, 0, 'ubze')
+
+        const value = await screen.findByTitle(ADDR.osmo)
+        expect(screen.getByTestId('transfer-address-to').textContent).toContain('To')
+        expect(value.textContent).toBe('osmo1c…aaaaa')
+
+        fireEvent.click(value)
+        expect(value.textContent).toBe(ADDR.osmo)
+    })
+
+    it('copies the full address', async () => {
+        const writeText = vi.fn().mockResolvedValue(undefined)
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+        try {
+            const { container } = render(<WithdrawForm />, { wrapper })
+            pick(container, 0, 'ubze')
+            await screen.findByTitle(ADDR.osmo)
+
+            fireEvent.click(screen.getByRole('button', { name: 'Copy "To" address' }))
+
+            await waitFor(() => expect(writeText).toHaveBeenCalledWith(ADDR.osmo))
+        } finally {
+            Reflect.deleteProperty(navigator, 'clipboard')
+        }
+    })
+
+    it('shows the connect prompt and no address when the destination chain is not connected', async () => {
+        chains.osmosis = { cached: ADDR.osmoStale, live: ADDR.osmo, disconnected: true }
+        const { container } = render(<WithdrawForm />, { wrapper })
+        pick(container, 0, 'ubze')
+        await fill()
+
+        expect(screen.getByRole('button', { name: 'Connect to osmosis' })).toBeTruthy()
+        expect(screen.queryByTestId('transfer-address-to')).toBeNull()
+    })
+
+    it('never shows a restored address the wallet no longer uses', async () => {
+        let answer = () => {}
+        chains.osmosis = { cached: ADDR.osmoStale, live: ADDR.osmo, answers: new Promise<void>(r => { answer = () => r() }) }
+        const { container } = render(<WithdrawForm />, { wrapper })
+        pick(container, 0, 'ubze')
+        await fill()
+
+        expect(screen.getByTestId('transfer-address-to').textContent).toContain('Waiting for your wallet')
+        expect(screen.queryByTitle(ADDR.osmoStale)).toBeNull()
+
+        answer()
+
+        expect(await screen.findByTitle(ADDR.osmo)).toBeTruthy()
+        expect(screen.queryByTitle(ADDR.osmoStale)).toBeNull()
+    })
+
+    it('sends nothing when Transfer is pressed before the address is shown, and says why', async () => {
+        let answer = () => {}
+        chains.osmosis = { cached: ADDR.osmo, live: ADDR.osmo, answers: new Promise<void>(r => { answer = () => r() }) }
+        const { container } = render(<WithdrawForm />, { wrapper })
+        pick(container, 0, 'ubze')
+        await fill()
+        expect(screen.getByTestId('transfer-address-to').textContent).toContain('Waiting for your wallet')
+
+        fireEvent.click(submit())
+        answer()
+
+        await waitFor(() => expect(toastMock.warning).toHaveBeenCalledWith('Waiting for your wallet', expect.stringContaining('nothing was sent')))
+        expect(executeTransfer).not.toHaveBeenCalled()
+        expect(await screen.findByTitle(ADDR.osmo)).toBeTruthy()
+    })
+
+    it('ignores a slow read of the previous destination', async () => {
+        let answer = () => {}
+        chains.osmosis = { cached: ADDR.osmo, live: ADDR.osmo, answers: new Promise<void>(r => { answer = () => r() }) }
+        const { container } = render(<WithdrawForm />, { wrapper })
+        pick(container, 0, 'ubze')
+        await screen.findByTestId('transfer-address-to')
+        pick(container, 1, 'cosmoshub')
+        await screen.findByTitle(ADDR.cosmos)
+
+        await act(async () => { answer() })
+        await act(async () => {})
+
+        expect(screen.queryByTitle(ADDR.osmo)).toBeNull()
+        expect(screen.getByTitle(ADDR.cosmos)).toBeTruthy()
+    })
+
+    it('keeps the address of the new destination when a send-time read of the previous one ends late', async () => {
+        const { container } = render(<WithdrawForm />, { wrapper })
+        pick(container, 0, 'ubze')
+        await fill()
+        await screen.findByTitle(ADDR.osmo)
+        let answer = () => {}
+        chains.osmosis.live = ADDR.osmoOther
+        chains.osmosis.answers = new Promise<void>(r => { answer = () => r() })
+
+        fireEvent.click(submit())
+        pick(container, 1, 'cosmoshub')
+        await screen.findByTitle(ADDR.cosmos)
+        answer()
+
+        await waitFor(() => expect(toastMock.warning).toHaveBeenCalledTimes(1))
+        await act(async () => {})
+        expect(executeTransfer).not.toHaveBeenCalled()
+        expect(screen.queryByTitle(ADDR.osmoOther)).toBeNull()
+        expect(screen.getByTitle(ADDR.cosmos)).toBeTruthy()
+    })
+
+    it('follows the chosen destination', async () => {
+        const { container } = render(<WithdrawForm />, { wrapper })
+        pick(container, 0, 'ubze')
+        await screen.findByTitle(ADDR.osmo)
+
+        pick(container, 1, 'cosmoshub')
+
+        expect(await screen.findByTitle(ADDR.cosmos)).toBeTruthy()
+        expect(screen.queryByTitle(ADDR.osmo)).toBeNull()
+    })
+
+    it('sends nothing when the address changed since it was shown, and sends after a second confirmation', async () => {
+        const { container } = render(<WithdrawForm />, { wrapper })
+        pick(container, 0, 'ubze')
+        await fill()
+        await screen.findByTitle(ADDR.osmo)
+        chains.osmosis.live = ADDR.osmoOther
+
+        fireEvent.click(submit())
+
+        expect(await screen.findByTitle(ADDR.osmoOther)).toBeTruthy()
+        expect(toastMock.warning).toHaveBeenCalledTimes(1)
+        expect(executeTransfer).not.toHaveBeenCalled()
+        expect((screen.getByPlaceholderText('0.00') as HTMLInputElement).value).toBe('1')
+
+        fireEvent.click(submit())
+
+        await waitFor(() => expect(executeTransfer).toHaveBeenCalledWith(expect.objectContaining({ destAddress: ADDR.osmoOther })))
     })
 })
