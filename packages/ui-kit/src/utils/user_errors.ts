@@ -29,6 +29,10 @@ const errorsMap: { [key: string]: string } = {
     "unbonding delegation entry is not found at block height": "This unbonding entry no longer exists — it may have completed or been cancelled already. Refresh the page.",
     // Redelegate (cosmos x/staking ErrTransitiveRedelegation): stake moved into the source validator is still maturing
     "redelegation to this validator already in progress": "Stake that was just moved to this validator can't be moved again until the earlier move completes.",
+    // ErrMaxRedelegationEntries: the max_entries staking param is reached for this pair of validators
+    "too many redelegation entries for (delegator, src-validator, dst-validator) tuple": "You have too many stake moves still settling between these two validators. Wait for an earlier one to finish, or move a bigger amount in one go.",
+    // ErrTinyRedelegationAmount
+    "too few tokens to redelegate (truncates to zero tokens)": "This amount is too small to move. Enter a bigger amount.",
     // v8.3.0 refusals. The chain's raw texts are matched by substring (prefixes vary).
     // IBC rate limit (x/ratelimit, outgoing transfer over the daily quota)
     "exceeds quota": "This transfer is over today's limit for this route. Try a smaller amount or try again later.",
