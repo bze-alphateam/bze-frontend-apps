@@ -59,6 +59,11 @@ const nextConfig: NextConfig = {
     // monorepo root so workspace deps (ui-kit) land in the standalone output.
     output: "standalone",
     outputFileTracingRoot: path.join(appDir, "../.."),
+    // The token share card (/token/og) draws with next/og, which reads its font and wasm files at
+    // runtime. Tracing should find them; listing them keeps a standalone image from losing them.
+    outputFileTracingIncludes: {
+        "/token/og": ["./node_modules/next/dist/compiled/@vercel/og/**/*"],
+    },
     experimental: {
         optimizePackageImports: ["@chakra-ui/react", "@bze/bze-ui-kit"]
     },

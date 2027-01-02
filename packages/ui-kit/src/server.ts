@@ -14,3 +14,7 @@ export { appRobots, isTestnetBuild, robotsFloor, TESTNET_ROBOTS, tightenRobots }
 export type { RobotsRules, RobotsValue } from './utils/robots';
 export { DAO_SCAN_ROUTES, SCAN_BLOCK_ROUTE } from './dao/lib/scan-routes';
 export type { DaoScanRoute } from './dao/lib/scan-routes';
+// Pure brand-kit helpers, for server code that draws a token in its kit (share images).
+export { DEFAULT_DENOM_BRANDING } from './constants/branding';
+export { contrastText, readDenomBranding } from './utils/branding';
+export type { BrandingColors, BrandingPalette, DenomBranding } from './types/branding';

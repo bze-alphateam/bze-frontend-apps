@@ -1,8 +1,11 @@
 import {afterEach, describe, it, expect, vi} from "vitest";
+import type {Metadata} from "next";
+import type {DenomBranding} from "@bze/bze-ui-kit/server";
 
 import {SITE_DESCRIPTION, SITE_OG_IMAGE, SITE_TITLE} from "@/lib/site-head";
 
 import {restTokenHeadSource, type TokenHeadData, type TokenHeadSource, tokenPageMetadata, tokenPagePath} from "./metadata";
+import type {TokenArtSources} from "./share-card";
 
 const VDL = "factory/bze13gzq40che93tgfm9kzmkpjamah5nj0j73pyhqk/uvdl";
 const VDL_URL = "/token?denom=factory%2Fbze13gzq40che93tgfm9kzmkpjamah5nj0j73pyhqk%2Fuvdl";
@@ -145,5 +148,66 @@ describe("restTokenHeadSource", () => {
 
         expect(await restTokenHeadSource("", {fetchFn}).get(VDL)).toBeUndefined();
         expect(fetchFn).not.toHaveBeenCalled();
+    });
+});
+
+describe("tokenPageMetadata with the token's share card", () => {
+    const KIT: DenomBranding = {
+        font: "inter",
+        light: {background: "#FFFFFF", text: "#000000", primary: "#123456", secondary: "#654321"},
+        dark: {background: "#0A0A0A", text: "#FAFAFA", primary: "#ABCDEF", secondary: "#FEDCBA"},
+    };
+    const HEAD = {name: "Vidulum", ticker: "VDL", description: ""};
+    const LOGO = "https://raw.githubusercontent.com/cosmos/chain-registry/master/beezee/images/vdl.svg";
+    const CARD_URL = new RegExp(`^/token/og\\?denom=${encodeURIComponent(VDL)}&v=([0-9a-f]{8})$`);
+
+    const art = (logo?: string, kit?: DenomBranding): TokenArtSources => ({
+        logo: {get: vi.fn().mockResolvedValue(logo)},
+        branding: {get: vi.fn().mockResolvedValue(kit)},
+    });
+    const imageOf = (meta: Metadata) => (meta.openGraph?.images as Array<{url: string}>)[0];
+    const versionOf = async (a: TokenArtSources, head = HEAD) => imageOf(await tokenPageMetadata(VDL, source(head), undefined, a)).url.match(CARD_URL)?.[1];
+
+    it("points a known token's OG and Twitter image at its own versioned card", async () => {
+        const meta = await tokenPageMetadata(VDL, source(HEAD), undefined, art(LOGO, KIT));
+
+        expect(meta.openGraph?.images).toEqual([{url: expect.stringMatching(CARD_URL), width: 1200, height: 630, alt: "Vidulum (VDL) on BeeZee Communities"}]);
+        expect(meta.twitter?.images).toEqual([imageOf(meta).url]);
+    });
+
+    it("changes the card's version with everything the card draws", async () => {
+        const base = await versionOf(art(LOGO, KIT));
+
+        expect(base).toBeDefined();
+        expect(await versionOf(art(LOGO, KIT))).toBe(base);
+        expect(await versionOf(art(`${LOGO}?2`, KIT))).not.toBe(base);
+        expect(await versionOf(art(undefined, KIT))).not.toBe(base);
+        expect(await versionOf(art(LOGO, undefined))).not.toBe(base);
+        expect(await versionOf(art(LOGO, {...KIT, dark: {...KIT.dark, secondary: "#000001"}}))).not.toBe(base);
+        expect(await versionOf(art(LOGO, KIT), {...HEAD, name: "Vidulum 2"})).not.toBe(base);
+        expect(await versionOf(art(LOGO, KIT), {...HEAD, ticker: "VDL2"})).not.toBe(base);
+    });
+
+    it("still shares the card, in the default colours without a logo, when the kit and logo reads fail", async () => {
+        const failing: TokenArtSources = {
+            logo: {get: vi.fn().mockRejectedValue(new Error("scan down"))},
+            branding: {get: vi.fn().mockRejectedValue(new Error("501"))},
+        };
+
+        expect(await versionOf(failing)).toBe(await versionOf(art(undefined, undefined)));
+    });
+
+    it("keeps the site's share image for a token without metadata", async () => {
+        const meta = await tokenPageMetadata(VDL, source(undefined), undefined, art(LOGO, KIT));
+
+        expect(meta.openGraph?.images).toEqual([SITE_OG_IMAGE]);
+        expect(meta.twitter).toBeUndefined();
+    });
+
+    it("keeps the site's share image for a factory denom the card route does not draw", async () => {
+        const meta = await tokenPageMetadata("factory/notbze/uvdl", source(HEAD), undefined, art(LOGO, KIT));
+
+        expect(meta.openGraph?.images).toEqual([SITE_OG_IMAGE]);
+        expect(meta.twitter?.images).toEqual([SITE_OG_IMAGE.url]);
     });
 });

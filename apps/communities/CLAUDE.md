@@ -14,6 +14,9 @@ All shared code comes from `@bze/bze-ui-kit`; this app only contains communities
 ```
 src/
   app/              # Next.js pages (token directory at /, token pages at /token?denom=…) + api/skip proxy
+                    # token/og = the token's share card (og:image): route handler over lib/token-site/share-card.ts (bank metadata + kit from the node,
+                    #   logo from BZE Scan's asset list, fetched capped, drawn by next/og in the kit's dark palette; URL versioned by what it draws;
+                    #   anything without a card redirects to SITE_OG_IMAGE; 404 on a hidden build). Every token page head points at it.
   components/
     directory/      # Token directory (home): search, filters, sort, pages, brand-coloured cards
     token-site/     # The token page as a standalone site; kit/ = communities-only design kit (--ts-* vars),
