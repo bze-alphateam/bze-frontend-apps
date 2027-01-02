@@ -235,4 +235,25 @@ describe('prettyError — redelegation (x/staking)', () => {
     it('maps the same refusal when the fee simulation reports it', () => {
         expect(prettyError(`ABCI query failed (code 32): failed to execute message; message index: 0: ${REGISTERED}`)).toBe(TEXT)
     })
+
+    // The registered messages of ErrMaxRedelegationEntries and ErrTinyRedelegationAmount
+    describe.each([
+        [
+            'too many redelegation entries for (delegator, src-validator, dst-validator) tuple',
+            'You have too many stake moves still settling between these two validators. Wait for an earlier one to finish, or move a bigger amount in one go.',
+        ],
+        [
+            'too few tokens to redelegate (truncates to zero tokens)',
+            'This amount is too small to move. Enter a bigger amount.',
+        ],
+    ])('%s', (registered, text) => {
+        it('is mapped when the transaction fails on chain', () => {
+            expect(prettyError(`failed to execute message; message index: 0: ${registered}`)).toBe(text)
+        })
+
+        it('is mapped when the fee simulation reports it, with the gas and error suffixes', () => {
+            const log = `rpc error: code = Unknown desc = failed to execute message; message index: 0: ${registered} with gas used: '91234': unknown request`
+            expect(prettyError(log)).toBe(text)
+        })
+    })
 })
