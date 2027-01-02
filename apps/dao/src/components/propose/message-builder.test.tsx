@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {describe, expect, it, vi} from "vitest";
-import {fireEvent, render, screen, within} from "@testing-library/react";
+import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {customEntry, type ActionContext, type ActionFields} from "@bze/bze-ui-kit";
 import {ctxWith, DAO, DAO_ADDRESS, OTHER} from "@/test/composer-fixtures";
@@ -73,7 +73,7 @@ describe("the custom message's builder", () => {
         expect(screen.getByTestId("custom-json")).toHaveValue(fields.json);
     });
 
-    it("reopens with what was filled in, and starts over once the JSON was edited by hand", () => {
+    it("reopens with what was filled in, and starts over once the JSON was edited by hand", async () => {
         renderForm();
         open();
         choose("change admin", "/bze.tokenfactory.MsgChangeAdmin");
@@ -83,6 +83,8 @@ describe("the custom message's builder", () => {
         fireEvent.click(screen.getByTestId("custom-build"));
         expect(within(builder()).getByTestId("builder-input-newAdmin")).toHaveValue(OTHER);
         fireEvent.click(within(builder()).getByTestId("message-builder-close"));
+        // the dialog reports its close after the click, as the SubDAO dialog does
+        await waitFor(() => expect(screen.queryByTestId("message-builder")).toBeNull());
 
         fireEvent.change(screen.getByTestId("custom-json"), {target: {value: "{}"}});
         expect(screen.getByTestId("custom-build")).toHaveTextContent("Build the message");
