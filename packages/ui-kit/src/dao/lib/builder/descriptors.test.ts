@@ -1,4 +1,6 @@
-import {readFileSync, writeFileSync} from "node:fs";
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {describe, expect, it} from "vitest";
 import {generateDescriptors, installedBzejs} from "../../../../scripts/msg-descriptors";
@@ -89,9 +91,56 @@ describe("the message builder's descriptor table", () => {
 
     it.each(registeredMsgTypeUrls())("writes %s with every field set, and the codec reads all of it back", (typeUrl) => {
         const built = builderToJson(MSG_DESCRIPTORS, typeUrl, sampleMessage(MSG_DESCRIPTORS.types[typeUrl], 0), DAO);
-        expect(built).toMatchObject({ok: true});
-        if (!built.ok) return;
-        const read = msgValueToJson(typeUrl, msgValueFromJson(typeUrl, built.json));
-        expect(firstMismatch(built.json, read)).toBeNull();
+        // the only problems a full sample may have are the fields only raw JSON can write
+        if (!built.ok) expect(built.problems.filter((p) => !/raw JSON/.test(p.message))).toEqual([]);
+        const {"@type": _type, ...json} = JSON.parse(built.text) as Record<string, unknown>;
+        void _type;
+        const read = msgValueToJson(typeUrl, msgValueFromJson(typeUrl, json));
+        expect(firstMismatch(json, read)).toBeNull();
+    });
+
+    describe("the generator", () => {
+        /** A one-message bzejs dist, with the JSON key of `fooBar` written as `key`. */
+        const fakeDist = (key: string): string => {
+            const dir = mkdtempSync(join(tmpdir(), "msg-descriptors-"));
+            mkdirSync(join(dir, "t", "v1"), {recursive: true});
+            writeFileSync(join(dir, "t", "v1", "tx.d.ts"), [
+                "/**", " * @name MsgT", " * @package t.v1", " * @see proto type: t.v1.MsgT", " */",
+                "export interface MsgT {", "    fooBar: string;", "    count: bigint;", "}",
+                "export interface MsgTAmino {", `    ${key}?: string;`, "    count?: string;", "}",
+                "export interface MsgTAminoMsg {", '    type: "t/MsgT";', "    value: MsgTAmino;", "}",
+            ].join("\n"));
+            writeFileSync(join(dir, "t", "v1", "tx.js"), [
+                "exports.MsgT = {",
+                "    encode(message, writer = binary_1.BinaryWriter.create()) {",
+                "        if (message.fooBar !== \"\") { writer.uint32(10).string(message.fooBar); }",
+                "        if (message.count !== BigInt(0)) { writer.uint32(16).uint64(message.count); }",
+                "        return writer;",
+                "    },",
+                "    decode(input, length) {}",
+                "};",
+            ].join("\n"));
+            return dir;
+        };
+
+        it("names each JSON key by its field, never by its place", () => {
+            const dir = fakeDist("foo_bar");
+            try {
+                const out = generateDescriptors(dir, ["/t.v1.MsgT"], "0");
+                expect(out).toContain('"name": "foo_bar"');
+                expect(out).toContain('"kind": "uint64"');
+            } finally {
+                rmSync(dir, {recursive: true, force: true});
+            }
+        });
+
+        it("fails when a field has no JSON key of its name, instead of guessing one", () => {
+            const dir = fakeDist("foo_baz");
+            try {
+                expect(() => generateDescriptors(dir, ["/t.v1.MsgT"], "0")).toThrow(/t\.v1\.MsgT\.fooBar/);
+            } finally {
+                rmSync(dir, {recursive: true, force: true});
+            }
+        });
     });
 });

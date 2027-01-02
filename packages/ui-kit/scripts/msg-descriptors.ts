@@ -116,6 +116,12 @@ const elementOf = (node: ts.TypeNode): ts.TypeNode | null => {
     return null;
 };
 
+/**
+ * Fields whose JSON key is not the camelCase twin of the field's name, by `<proto name>.<field>`, with the key.
+ * None of the registered types needs one today; the generator fails instead of guessing.
+ */
+const AMINO_NAME_EXCEPTIONS: Record<string, string> = {};
+
 const camel = (s: string) => s.replace(/_([a-z0-9])/g, (_m, c: string) => c.toUpperCase());
 
 export function generateDescriptors(distDir: string, typeUrls: string[], version: string): string {
@@ -166,10 +172,13 @@ export function generateDescriptors(distDir: string, typeUrls: string[], version
         const body = encodeBodyOf(js, decl.name.text);
         const aminoProps = (amino?.members ?? []).filter(ts.isPropertySignature);
         const mainProps = decl.members.filter(ts.isPropertySignature);
-        mainProps.forEach((prop, i) => {
+        if (!amino) throw new Error(`${protoName}: no ${decl.name.text}Amino interface, so its JSON keys cannot be told`);
+        mainProps.forEach((prop) => {
             const mainName = prop.name.getText();
-            const aminoProp = aminoProps.find((a) => camel(a.name.getText()) === mainName) ?? aminoProps[i];
-            const name = aminoProp ? aminoProp.name.getText() : mainName;
+            // matched by name only: a guess by position could misname a JSON key after a bzejs upgrade
+            const aminoProp = aminoProps.find((a) => camel(a.name.getText()) === mainName);
+            const name = aminoProp?.name.getText() ?? AMINO_NAME_EXCEPTIONS[`${protoName}.${mainName}`];
+            if (!name) throw new Error(`${protoName}.${mainName}: no JSON key in ${decl.name.text}Amino matches it; add it to AMINO_NAME_EXCEPTIONS if that is right`);
             const field: GeneratedField = {name, kind: 'unsupported'};
             const doc = docOf(prop);
             if (prop.type) Object.assign(field, describeType(prop.type, mainName, body, protoName));

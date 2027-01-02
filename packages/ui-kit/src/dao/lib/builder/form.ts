@@ -35,7 +35,7 @@ export interface FieldProblem {
 
 export type BuiltMessage =
     | {ok: true; /** The body, without `@type`. */ json: Record<string, unknown>; /** The message as the JSON the custom message takes. */ text: string}
-    | {ok: false; problems: FieldProblem[]};
+    | {ok: false; problems: FieldProblem[]; /** What the form could write, to go on with in the raw JSON editor. */ text: string};
 
 /** Where the signer is: a top-level field, or a field of every row of a list (a multi send's inputs). */
 export type SignerLock = {field: string} | {list: string; field: string};
@@ -227,7 +227,11 @@ class Writer {
     }
 
     field(field: FieldDescriptor, value: FieldValue | undefined, path: string): unknown {
-        if (field.kind === 'unsupported') return undefined;
+        if (field.kind === 'unsupported') {
+            // never left out silently: the chain may need it, and only raw JSON can write it
+            this.problem(path, `The builder cannot fill this field${field.note ? ` (${field.note})` : ''}: go on in raw JSON to set it.`);
+            return undefined;
+        }
         if (field.kind === 'map') return this.map(value, path);
         if (field.repeated) {
             const rows = Array.isArray(value) ? (value as FieldValue[]) : [];
@@ -264,7 +268,10 @@ class Writer {
             return undefined;
         }
         if (field.ref === COIN) return this.coin(value, path, Boolean(field.required) || inList);
-        return this.message(field.ref, value, path);
+        const written = this.message(field.ref, value, path);
+        // a row nobody filled in is never sent as an empty message
+        if (inList && Object.keys(written).length === 0) this.problem(path, 'Empty row: fill it in or remove it.');
+        return written;
     }
 
     /** A coin is whole or left out: a denom and a whole amount, never half of one. */
@@ -317,9 +324,93 @@ export function builderToJson(table: DescriptorTable, typeUrl: string, values: M
     if (!protoName) return {ok: false, problems: [{path: '', message: `The builder does not know ${typeUrl}.`}]};
     const writer = new Writer(table);
     const json = writer.message(protoName, withSigner(values, signerLock(typeUrl), daoAddress), '');
-    if (writer.problems.length > 0) return {ok: false, problems: writer.problems};
-    return {ok: true, json, text: JSON.stringify({'@type': typeUrl, ...json}, null, 2)};
+    const text = JSON.stringify({'@type': typeUrl, ...json}, null, 2);
+    if (writer.problems.length > 0) return {ok: false, problems: writer.problems, text};
+    return {ok: true, json, text};
 }
+
+/** A field the form leaves at its default, and what the chain reads for it then. */
+export interface DefaultField {
+    path: string;
+    /** "empty text", "0", "No", "no coins", "not set", or the enum's zero value by name. */
+    reads: string;
+}
+
+/** What the chain reads for a field left at its default (proto3: empty and zero are the same). */
+const defaultReading = (table: DescriptorTable, field: FieldDescriptor): string => {
+    if (field.repeated || field.kind === 'map') return field.ref === COIN ? 'no coins' : 'none';
+    switch (field.kind) {
+        case 'string': return 'empty text';
+        case 'bytes': return 'empty';
+        case 'bool': return 'No';
+        case 'enum': return enumZeroName(table, field.ref) ?? '0';
+        case 'message': case 'any': case 'timestamp': return 'not set';
+        default: return '0';
+    }
+};
+
+/** The name of an enum's 0 value, the one the chain reads when the field is left out. */
+export const enumZeroName = (table: DescriptorTable, ref: string | undefined): string | null =>
+    (table.enums[ref ?? ''] ?? []).find(([, n]) => n === 0)?.[0] ?? null;
+
+const isEmptyCoin = (v: MessageValue) => (typeof v.denom !== 'string' || v.denom.trim() === '') && (typeof v.amount !== 'string' || v.amount.trim() === '');
+
+/**
+ * Every field the form leaves at its default, nested ones included, with what the chain will read for it: shown
+ * before the message is used, since a message that replaces a whole record (a config, metadata, params) also
+ * replaces what was left empty. The signer and the fields only raw JSON can write are left out of the list.
+ */
+export function defaultsLeft(table: DescriptorTable, typeUrl: string, values: MessageValue): DefaultField[] {
+    const out: DefaultField[] = [];
+    const lock = signerLock(typeUrl);
+    const walk = (protoName: string | undefined, value: MessageValue, path: string, top: boolean) => {
+        for (const field of messageOf(table, protoName)?.fields ?? []) {
+            if (field.kind === 'unsupported' || (top && isLockedPath(lock, [field.name]))) continue;
+            const here = pathOf(path, field.name);
+            const v = value[field.name];
+            const reads = () => out.push({path: here, reads: defaultReading(table, field)});
+            if (field.repeated || field.kind === 'map') {
+                const rows = Array.isArray(v) ? (v as FieldValue[]) : [];
+                if (rows.length === 0) reads();
+                else if (field.kind === 'message' && field.ref !== COIN) rows.forEach((row, i) => isMessageValue(row) && walk(field.ref, row, `${here}[${i}]`, false));
+                else if (field.kind === 'any') rows.forEach((row, i) => isAnyValue(row) && row.typeUrl && walk(table.types[row.typeUrl], row.value, `${here}[${i}]`, false));
+                continue;
+            }
+            switch (field.kind) {
+                case 'message':
+                    if (!isMessageValue(v) || (field.ref === COIN && isEmptyCoin(v))) reads();
+                    else if (field.ref !== COIN) walk(field.ref, v, here, false);
+                    break;
+                case 'any':
+                    if (!isAnyValue(v) || !v.typeUrl) reads();
+                    else walk(table.types[v.typeUrl], v.value, here, false);
+                    break;
+                case 'bool':
+                    if (v !== true) reads();
+                    break;
+                case 'enum':
+                    if (v === '' || v === '0' || v === undefined || v === null) reads();
+                    break;
+                default:
+                    if (typeof v !== 'string' || v === '') reads();
+            }
+        }
+    };
+    walk(table.types[typeUrl], values, '', true);
+    // a multi send's inputs are signed by the DAO: their address is always written
+    const listSigner = lock && 'list' in lock ? new RegExp(`^${lock.list}\\[\\d+\\]\\.${lock.field}$`) : null;
+    return listSigner ? out.filter((d) => !listSigner.test(d.path)) : out;
+}
+
+/** Messages that replace a whole record: every field is written, the empty ones too. */
+const REPLACE_ALL = new Set([
+    '/bze.dao.MsgUpdateDaoConfig', '/bze.dao.MsgUpdateMetadata', '/bze.dao.MsgUpdateElectorate',
+    '/bze.tokenfactory.MsgSetDenomMetadata', '/bze.tokenfactory.MsgSetDenomConfig', '/bze.tokenfactory.MsgSetDenomBranding',
+    '/ratelimit.v1.MsgUpdateRateLimit',
+]);
+
+/** Whether a message replaces a whole record (a config, metadata, a module's params), empty fields included. */
+export const replacesEverything = (typeUrl: string): boolean => REPLACE_ALL.has(typeUrl) || typeUrl.endsWith('.MsgUpdateParams');
 
 /** A JSON key with its case and underscores taken away: `new_admin`, `newAdmin` and `NewAdmin` are the same. */
 const loose = (name: string) => name.replace(/_/g, '').toLowerCase();

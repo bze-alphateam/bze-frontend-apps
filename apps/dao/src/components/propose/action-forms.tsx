@@ -69,7 +69,7 @@ const PayForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
 };
 
 /** The raw JSON editor's line: what it reads, and who signs. */
-export const customJsonHelp = (daoAddress: string): string =>
+const customJsonHelp = (daoAddress: string): string =>
     `Field names exactly as in the chain's proto files, enums as numbers, durations as nanoseconds. It runs as the DAO, so every signer must be the DAO's own address (${daoAddress}).`;
 
 /**

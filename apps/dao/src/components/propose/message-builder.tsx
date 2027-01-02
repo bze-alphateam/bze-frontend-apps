@@ -5,8 +5,9 @@ import BigNumber from 'bignumber.js';
 import {Button, chakra, CloseButton, Dialog, Field, Flex, Input, NativeSelect, Portal} from '@chakra-ui/react';
 import {LuPlus, LuX} from 'react-icons/lu';
 import {
-    builderToJson, builderTypeOptions, CoinPicker, COIN_MESSAGE, emptyElement, emptyMessageValue, hgVariant, initialBuilderValues, isAnyValue, isLockedPath,
-    isMessageValue, MSG_DESCRIPTORS, Notice, parseCustomMessage, registeredMsgTypeUrls, searchTypeOptions, signerLock, typeMessage, withSigner,
+    builderToJson, builderTypeOptions, CoinPicker, COIN_MESSAGE, defaultsLeft, emptyElement, emptyMessageValue, enumZeroName, fieldUnitHint, hgVariant,
+    initialBuilderValues, isAnyValue, isLockedPath, isMessageValue, MSG_DESCRIPTORS, Notice, parseCustomMessage, registeredMsgTypeUrls, replacesEverything,
+    searchTypeOptions, signerLock, typeMessage, withSigner,
     type ActionContext, type ActionFields, type FieldDescriptor, type FieldValue, type MapRow, type MessageValue, type MsgTypeOption, type SignerLock,
 } from '@bze/bze-ui-kit';
 import {inputProps, monoProps} from './forms';
@@ -70,6 +71,13 @@ const PLACEHOLDERS: Record<string, string> = {
 
 type Path = (string | number)[];
 
+let rowKeySeq = 0;
+/** A React key no row has had yet. */
+const nextRowKey = () => ++rowKeySeq;
+/** The keys of a list's rows: its own while they match the row count, else fresh ones. */
+const keysOf = (keys: Record<string, number[]>, path: string, count: number): number[] =>
+    keys[path]?.length === count ? keys[path] : Array.from({length: count}, (_v, i) => -(i + 1));
+
 /** Sets the value at `path` (message fields, list rows, and `value` inside a packed message), copying on the way. */
 function setIn(root: FieldValue, path: Path, next: FieldValue): FieldValue {
     if (path.length === 0) return next;
@@ -90,6 +98,10 @@ interface Env {
     /** Field problems by JSON path, shown once the user tried to use the message. */
     problems: Map<string, string>;
     set: (path: Path, value: FieldValue) => void;
+    /** Stable React keys of a list's rows (by the list's JSON path), so removing a row never hands its state to the next one. */
+    rowKeys: (path: string, count: number) => number[];
+    addRow: (at: Path, path: string, rows: FieldValue[], row: FieldValue) => void;
+    removeRow: (at: Path, path: string, rows: FieldValue[], index: number) => void;
     anyOptions: MsgTypeOption[];
 }
 
@@ -102,6 +114,8 @@ interface NodeProps {
     path: string;
     depth: number;
     env: Env;
+    /** The message the field belongs to (its proto name), for the unit of an amount. */
+    owner?: string;
 }
 
 const Problem = ({env, path}: {env: Env; path: string}) => {
@@ -134,7 +148,7 @@ const Group = ({children, testId}: {children: ReactNode; testId?: string}) => (
 
 const RawOnly = ({note, testId}: {note?: string; testId: string}) => (
     <chakra.span {...faint} color="hg.text.secondary" data-testid={testId}>
-        {`The builder cannot fill this field${note ? ` (${note})` : ''}. Leave it out, or go on in raw JSON to set it.`}
+        {`The builder cannot fill this field${note ? ` (${note})` : ''}: go on in raw JSON to set it.`}
     </chakra.span>
 );
 
@@ -143,7 +157,7 @@ const MessageFields = ({protoName, value, at, path, depth, env}: {protoName: str
     <>
         {(T.messages[protoName ?? '']?.fields ?? []).map((f) => (
             <FieldBlock
-                key={f.name} field={f} value={value[f.name]} at={[...at, f.name]} path={path ? `${path}.${f.name}` : f.name} depth={depth} env={env}
+                key={f.name} field={f} value={value[f.name]} at={[...at, f.name]} path={path ? `${path}.${f.name}` : f.name} depth={depth} env={env} owner={protoName}
             />
         ))}
     </>
@@ -151,40 +165,66 @@ const MessageFields = ({protoName, value, at, path, depth, env}: {protoName: str
 
 /** One field: its name, its kind, the control, the proto comment and its problem. */
 const FieldBlock = (props: NodeProps) => {
-    const {field, path, env} = props;
+    const {field, path, env, owner} = props;
+    const unit = fieldUnitHint(owner, field.name);
+    const control = field.kind === 'unsupported' ? <RawOnly note={field.note} testId={`builder-raw-only-${path}`} />
+        : field.kind === 'map' ? <MapInput {...props} />
+            : field.repeated ? <ListInput {...props} />
+                : <ElementInput {...props} inList={false} />;
+    const notes = (
+        <>
+            {unit && <chakra.span {...faint} color="hg.text.secondary" data-testid={`builder-unit-${path}`}>{unit}</chakra.span>}
+            {field.doc && <chakra.span {...faint}>{field.doc}</chakra.span>}
+            <Problem env={env} path={path} />
+        </>
+    );
+    const head = (
+        <>
+            <chakra.span {...label} fontFamily="mono">{field.name}</chakra.span>
+            <chakra.span {...faint}>{kindText(field)}</chakra.span>
+        </>
+    );
+    // several inputs (rows, a map's pairs, a coin's amount and denom, nested fields) are a fieldset, never one Field: each input keeps its own id
+    const several = field.repeated || ['map', 'message', 'any', 'unsupported'].includes(field.kind);
+    if (several) {
+        return (
+            <chakra.fieldset border="0" p="0" m="0" minW="0" display="flex" flexDirection="column" gap="6px" data-testid={`builder-field-${path}`}>
+                <chakra.legend p="0" mb="6px" display="flex" alignItems="baseline" gap="8px" flexWrap="wrap">{head}</chakra.legend>
+                {control}
+                {notes}
+            </chakra.fieldset>
+        );
+    }
     return (
         <Field.Root data-testid={`builder-field-${path}`}>
             <Flex align="baseline" gap="8px" wrap="wrap">
                 <Field.Label {...label} fontFamily="mono" m="0">{field.name}</Field.Label>
                 <chakra.span {...faint}>{kindText(field)}</chakra.span>
             </Flex>
-            {field.kind === 'unsupported' ? <RawOnly note={field.note} testId={`builder-raw-only-${path}`} />
-                : field.kind === 'map' ? <MapInput {...props} />
-                    : field.repeated ? <ListInput {...props} />
-                        : <ElementInput {...props} inList={false} />}
-            {field.doc && <chakra.span {...faint}>{field.doc}</chakra.span>}
-            <Problem env={env} path={path} />
+            {control}
+            {notes}
         </Field.Root>
     );
 };
 
 const ListInput = ({field, value, at, path, depth, env}: NodeProps) => {
     const rows = Array.isArray(value) ? (value as FieldValue[]) : [];
+    const keys = env.rowKeys(path, rows.length);
     const wide = field.kind === 'message' || field.kind === 'any';
     return (
         <Flex direction="column" gap="10px">
             {rows.map((row, i) => (
-                <Flex key={i} direction="column" gap="4px">
+                <Flex key={keys[i]} direction="column" gap="4px">
                     <Flex gap="8px" align={wide ? 'flex-start' : 'center'}>
                         <chakra.div flex="1" minW="0">
-                            <ElementInput field={field} value={row} at={[...at, i]} path={`${path}[${i}]`} depth={depth} env={env} inList />
+                            <ElementInput field={field} value={row} at={[...at, i]} path={`${path}[${i}]`} depth={depth} env={env} inList name={`${field.name} ${i + 1}`} />
                         </chakra.div>
-                        <RemoveButton name={`Remove row ${i + 1} of ${field.name}`} onClick={() => env.set(at, rows.filter((_r, j) => j !== i))} testId={`builder-remove-${path}[${i}]`} />
+                        <RemoveButton name={`Remove row ${i + 1} of ${field.name}`} onClick={() => env.removeRow(at, path, rows, i)} testId={`builder-remove-${path}[${i}]`} />
                     </Flex>
                     <Problem env={env} path={`${path}[${i}]`} />
                 </Flex>
             ))}
-            <RowButton onClick={() => env.set(at, [...rows, emptyElement(T, field, depth)])} testId={`builder-add-${path}`}>
+            <RowButton onClick={() => env.addRow(at, path, rows, emptyElement(T, field, depth))} testId={`builder-add-${path}`}>
                 <LuPlus aria-hidden /> {`Add ${field.ref === COIN_MESSAGE ? 'a coin' : 'a row'}`}
             </RowButton>
         </Flex>
@@ -193,30 +233,31 @@ const ListInput = ({field, value, at, path, depth, env}: NodeProps) => {
 
 const MapInput = ({field, value, at, path, env}: NodeProps) => {
     const rows = Array.isArray(value) ? (value as MapRow[]) : [];
+    const keys = env.rowKeys(path, rows.length);
     const setRow = (i: number, row: MapRow) => env.set(at, rows.map((r, j) => (j === i ? row : r)));
     return (
         <Flex direction="column" gap="10px">
             {rows.map(([key, text], i) => (
-                <Flex key={i} direction="column" gap="4px">
+                <Flex key={keys[i]} direction="column" gap="4px">
                     <Flex gap="8px" align="center">
                         <Input {...inputProps} {...monoProps} flex="1" placeholder="key" aria-label={`${field.name} key ${i + 1}`} value={key} onChange={(e) => setRow(i, [e.target.value, text])} data-testid={`builder-input-${path}[${i}].key`} />
                         <Input {...inputProps} flex="2" placeholder="value" aria-label={`${field.name} value ${i + 1}`} value={text} onChange={(e) => setRow(i, [key, e.target.value])} data-testid={`builder-input-${path}[${i}].value`} />
-                        <RemoveButton name={`Remove row ${i + 1} of ${field.name}`} onClick={() => env.set(at, rows.filter((_r, j) => j !== i))} testId={`builder-remove-${path}[${i}]`} />
+                        <RemoveButton name={`Remove row ${i + 1} of ${field.name}`} onClick={() => env.removeRow(at, path, rows, i)} testId={`builder-remove-${path}[${i}]`} />
                     </Flex>
                     <Problem env={env} path={`${path}[${i}]`} />
                 </Flex>
             ))}
-            <RowButton onClick={() => env.set(at, [...rows, ['', '']])} testId={`builder-add-${path}`}><LuPlus aria-hidden /> Add a row</RowButton>
+            <RowButton onClick={() => env.addRow(at, path, rows, ['', ''])} testId={`builder-add-${path}`}><LuPlus aria-hidden /> Add a row</RowButton>
         </Flex>
     );
 };
 
-const ElementInput = ({field, value, at, path, depth, env, inList}: NodeProps & {inList: boolean}) => {
+const ElementInput = ({field, value, at, path, depth, env, inList, name = field.name}: NodeProps & {inList: boolean; /** The accessible name (a row's number in a list). */ name?: string}) => {
     const testId = `builder-input-${path}`;
     if (isLockedPath(env.lock, at)) {
         return (
             <Flex direction="column" gap="4px">
-                <Input {...inputProps} {...monoProps} value={env.ctx.dao.address} readOnly aria-readonly="true" aria-label={`${field.name} (the DAO)`} color="fg.muted" data-testid={testId} data-locked="true" />
+                <Input {...inputProps} {...monoProps} value={env.ctx.dao.address} readOnly aria-readonly="true" aria-label={`${name} (the DAO)`} color="fg.muted" data-testid={testId} data-locked="true" />
                 <chakra.span {...faint} data-testid="builder-locked">{"The DAO signs this message, so this is always the DAO's own address."}</chakra.span>
             </Flex>
         );
@@ -225,16 +266,19 @@ const ElementInput = ({field, value, at, path, depth, env, inList}: NodeProps & 
         case 'bool':
             return (
                 <chakra.label display="inline-flex" alignItems="center" gap="8px" fontSize="14px" cursor="pointer">
-                    <chakra.input type="checkbox" w="18px" h="18px" checked={value === true} onChange={(e) => env.set(at, e.target.checked)} data-testid={testId} aria-label={field.name} />
+                    <chakra.input type="checkbox" w="18px" h="18px" checked={value === true} onChange={(e) => env.set(at, e.target.checked)} data-testid={testId} aria-label={name} />
                     Yes
                 </chakra.label>
             );
         case 'enum': {
             const values = T.enums[field.ref ?? ''] ?? [];
+            // the 0 value is what the chain reads for the field left out: it is named, never "not set"
+            const zero = enumZeroName(T, field.ref);
+            const picked = typeof value === 'string' && value !== '' ? value : zero !== null ? '0' : '';
             return (
                 <NativeSelect.Root>
-                    <NativeSelect.Field {...inputProps} value={typeof value === 'string' ? value : ''} onChange={(e) => env.set(at, e.target.value)} aria-label={field.name} data-testid={testId}>
-                        <option value="">Not set (the first value)</option>
+                    <NativeSelect.Field {...inputProps} value={picked} onChange={(e) => env.set(at, e.target.value)} aria-label={name} data-testid={testId}>
+                        {zero === null && <option value="">Not set (0)</option>}
                         {values.map(([name, n]) => <option key={n} value={String(n)}>{`${name} (${n})`}</option>)}
                     </NativeSelect.Field>
                     <NativeSelect.Indicator />
@@ -252,7 +296,7 @@ const ElementInput = ({field, value, at, path, depth, env, inList}: NodeProps & 
             }
             const removable = !field.required && !inList;
             const body = field.ref === COIN_MESSAGE
-                ? <CoinInput value={value} at={at} path={path} env={env} name={field.name} />
+                ? <CoinInput value={value} at={at} path={path} env={env} name={name} />
                 : <Group testId={`builder-group-${path}`}><MessageFields protoName={field.ref} value={value} at={at} path={path} depth={depth + 1} env={env} /></Group>;
             return (
                 <Flex direction="column" gap="6px">
@@ -286,7 +330,7 @@ const ElementInput = ({field, value, at, path, depth, env, inList}: NodeProps & 
                     {...(field.kind === 'string' || field.kind === 'bytes' ? monoProps : {})}
                     inputMode={['int32', 'uint32', 'int64', 'uint64'].includes(field.kind) ? 'numeric' : field.kind === 'decimal' || field.kind === 'float' || field.kind === 'duration' ? 'decimal' : undefined}
                     placeholder={PLACEHOLDERS[field.kind]}
-                    aria-label={field.name}
+                    aria-label={name}
                     value={typeof value === 'string' ? value : ''}
                     onChange={(e) => env.set(at, e.target.value)}
                     data-testid={testId}
@@ -358,8 +402,13 @@ export const MessageBuilderDialog = ({ctx, initial, onUse, onRaw, onClose}: Dial
     const [query, setQuery] = useState('');
     const [tried, setTried] = useState(false);
     const [checkError, setCheckError] = useState<string | null>(null);
+    /** The fields left at their default were shown; the next "Use" goes ahead. */
+    const [confirming, setConfirming] = useState(false);
+    /** Stable row keys per list path; a list without its own (reopened, or moved by a removed parent row) is numbered fresh. */
+    const [keys, setKeys] = useState<Record<string, number[]>>({});
 
     const lock = state ? signerLock(state.typeUrl) : null;
+    const defaults = state ? defaultsLeft(T, state.typeUrl, state.values) : [];
     const built = state ? builderToJson(T, state.typeUrl, state.values, ctx.dao.address) : null;
     const problems = new Map(tried && built && !built.ok ? built.problems.map((p) => [p.path, p.message] as const) : []);
     const unknownProblems = tried && built && !built.ok ? built.problems.filter((p) => p.path === '') : [];
@@ -372,13 +421,25 @@ export const MessageBuilderDialog = ({ctx, initial, onUse, onRaw, onClose}: Dial
         set: (path, value) => {
             if (!state) return;
             setCheckError(null);
+            setConfirming(false);
             setState({...state, values: withSigner(setIn(state.values, path, value) as MessageValue, lock, ctx.dao.address)});
+        },
+        rowKeys: (path, count) => keysOf(keys, path, count),
+        addRow: (at, path, rows, row) => {
+            setKeys({...keys, [path]: [...keysOf(keys, path, rows.length), nextRowKey()]});
+            env.set(at, [...rows, row]);
+        },
+        removeRow: (at, path, rows, index) => {
+            setKeys({...keys, [path]: keysOf(keys, path, rows.length).filter((_k, j) => j !== index)});
+            env.set(at, rows.filter((_r, j) => j !== index));
         },
     };
 
     const choose = (typeUrl: string) => {
         setTried(false);
         setCheckError(null);
+        setConfirming(false);
+        setKeys({});
         setState({typeUrl, values: initialBuilderValues(T, typeUrl, ctx.dao.address)});
     };
 
@@ -388,6 +449,11 @@ export const MessageBuilderDialog = ({ctx, initial, onUse, onRaw, onClose}: Dial
         const parsed = parseCustomMessage(built.text, ctx);
         if (!parsed.ok) {
             setCheckError(parsed.error);
+            return;
+        }
+        // a notice, not a block: the first "Use" lists what was left at its default, the second goes ahead
+        if (defaults.length > 0 && !confirming) {
+            setConfirming(true);
             return;
         }
         onUse(built.text, state);
@@ -449,6 +515,18 @@ export const MessageBuilderDialog = ({ctx, initial, onUse, onRaw, onClose}: Dial
                                             <span role="alert" data-testid="builder-check-error">{checkError}</span>
                                         </Notice>
                                     )}
+                                    {confirming && (
+                                        <Notice status="warning" title={replacesEverything(state.typeUrl) ? 'This message replaces every field, the empty ones too' : 'Some fields are left at their default'}>
+                                            <chakra.span display="block" data-testid="builder-defaults-intro">
+                                                {replacesEverything(state.typeUrl)
+                                                    ? 'Whatever the record holds now is replaced. For the fields left empty the chain will read:'
+                                                    : 'For the fields left empty the chain will read:'}
+                                            </chakra.span>
+                                            <chakra.ul m="0" mt="6px" ps="18px" data-testid="builder-defaults">
+                                                {defaults.map((d) => <li key={d.path}><chakra.span fontFamily="mono">{d.path}</chakra.span>{`: ${d.reads}`}</li>)}
+                                            </chakra.ul>
+                                        </Notice>
+                                    )}
                                 </Flex>
                             )}
                         </Dialog.Body>
@@ -456,10 +534,10 @@ export const MessageBuilderDialog = ({ctx, initial, onUse, onRaw, onClose}: Dial
                             {state ? (
                                 <>
                                     <Flex gap="4px" wrap="wrap">
-                                        <Button variant="ghost" color="hg.link" onClick={() => { setState(null); setTried(false); setCheckError(null); }} data-testid="builder-change-type">Change type</Button>
-                                        <Button variant="ghost" color="hg.link" disabled={!built?.ok} onClick={() => built?.ok && onRaw(built.text)} data-testid="builder-to-raw">Go on in raw JSON</Button>
+                                        <Button variant="ghost" color="hg.link" onClick={() => { setState(null); setTried(false); setCheckError(null); setConfirming(false); }} data-testid="builder-change-type">Change type</Button>
+                                        <Button variant="ghost" color="hg.link" onClick={() => built && onRaw(built.text)} data-testid="builder-to-raw">Go on in raw JSON</Button>
                                     </Flex>
-                                    <Button variant={hgVariant('primary')} onClick={use} data-testid="builder-use">Use this message</Button>
+                                    <Button variant={hgVariant('primary')} onClick={use} data-testid="builder-use">{confirming ? 'Use it as shown' : 'Use this message'}</Button>
                                 </>
                             ) : (
                                 <Button variant="ghost" color="hg.link" ms="auto" onClick={onClose} data-testid="builder-cancel">Cancel</Button>

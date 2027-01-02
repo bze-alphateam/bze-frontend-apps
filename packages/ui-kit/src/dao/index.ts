@@ -257,3 +257,6 @@ export {
     signerLock, typeMessage, withSigner, COIN as COIN_MESSAGE,
 } from './lib/builder/form';
 export type {AnyValue, BuiltMessage, FieldProblem, FieldValue, MapRow, MessageValue, SignerLock} from './lib/builder/form';
+export {defaultsLeft, enumZeroName, replacesEverything} from './lib/builder/form';
+export type {DefaultField} from './lib/builder/form';
+export {fieldUnitHint} from './lib/builder/units';

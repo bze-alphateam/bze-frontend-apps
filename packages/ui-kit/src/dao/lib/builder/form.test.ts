@@ -2,9 +2,12 @@ import {describe, expect, it} from "vitest";
 import {ctxWith, DAO_ADDRESS, OTHER, THIRD} from "../../test/composer-fixtures";
 import {parseCustomMessage} from "../actions/custom";
 import {MSG_DESCRIPTORS as T} from "./descriptors.generated";
+import type {DescriptorTable} from "./descriptor-types";
 import {
-    builderToJson, emptyElement, firstFieldTwin, initialBuilderValues, isLockedPath, signerLock, typeMessage, withSigner, type MessageValue,
+    builderToJson, defaultsLeft, emptyElement, firstFieldTwin, initialBuilderValues, isLockedPath, replacesEverything, signerLock, typeMessage, withSigner,
+    type MessageValue,
 } from "./form";
+import {fieldUnitHint} from "./units";
 
 const CHANGE_ADMIN = "/bze.tokenfactory.MsgChangeAdmin";
 const SEND = "/cosmos.bank.v1beta1.MsgSend";
@@ -158,6 +161,78 @@ describe("the builder's form", () => {
             const two = withSigner({...start, inputs: [{address: OTHER, coins: []}, {address: "", coins: []}]}, lock, DAO_ADDRESS);
             expect(two.inputs).toEqual([{address: DAO_ADDRESS, coins: []}, {address: DAO_ADDRESS, coins: []}]);
         });
+    });
+});
+
+describe("nothing is left out silently", () => {
+    it("a field only raw JSON can write blocks the message, and the JSON so far is kept for the raw editor", () => {
+        const built = builderToJson(T, "/cosmos.feegrant.v1beta1.MsgGrantAllowance", {granter: DAO_ADDRESS, grantee: OTHER, allowance: null}, DAO_ADDRESS);
+        expect(built).toMatchObject({ok: false, problems: [{path: "allowance", message: expect.stringMatching(/raw JSON/)}]});
+        expect(JSON.parse(built.text)).toEqual({"@type": "/cosmos.feegrant.v1beta1.MsgGrantAllowance", granter: DAO_ADDRESS, grantee: OTHER});
+        expect(problemsOf("/cosmos.authz.v1beta1.MsgGrant", {grantee: OTHER, grant: {expiration: ""}})).toContainEqual({path: "grant.authorization", message: expect.stringMatching(/raw JSON/)});
+    });
+
+    it("but not inside an optional message that is left out", () => {
+        const table: DescriptorTable = {
+            bzejs: "test",
+            types: {"/t.v1.MsgT": "t.v1.MsgT"},
+            messages: {
+                "t.v1.MsgT": {amino: "t/MsgT", fields: [{name: "note", kind: "string"}, {name: "inner", kind: "message", ref: "t.v1.Inner"}]},
+                "t.v1.Inner": {fields: [{name: "blob", kind: "unsupported", note: "an Any"}]},
+            },
+            enums: {},
+        };
+        expect(builderToJson(table, "/t.v1.MsgT", {note: "hi", inner: null}, DAO_ADDRESS)).toEqual({ok: true, json: {note: "hi"}, text: expect.any(String)});
+        expect(builderToJson(table, "/t.v1.MsgT", {note: "hi", inner: {blob: null}}, DAO_ADDRESS)).toMatchObject({ok: false, problems: [{path: "inner.blob"}]});
+    });
+
+    it("an untouched message row is an empty row, as a scalar one", () => {
+        const values = {...initialBuilderValues(T, MULTI_SEND, DAO_ADDRESS), outputs: [{address: "", coins: []}]};
+        expect(problemsOf(MULTI_SEND, values)).toContainEqual({path: "outputs[0]", message: "Empty row: fill it in or remove it."});
+        // the input row carries the DAO's address, so it is not empty; its missing coins are the chain's business
+        expect(problemsOf(MULTI_SEND, values).map((p) => p.path)).not.toContain("inputs[0]");
+    });
+
+    it("lists every field left at its default and what the chain reads for it", () => {
+        const values = initialBuilderValues(T, DAO_CONFIG, DAO_ADDRESS);
+        const left = defaultsLeft(T, DAO_CONFIG, values);
+        expect(left).toEqual(expect.arrayContaining([
+            {path: "dao_id", reads: "0"},
+            {path: "config.min_quorum", reads: "0"},
+            {path: "config.allow_expedite", reads: "No"},
+            {path: "config.deposit_refund_policy", reads: "ALWAYS"},
+            {path: "config.proposal_cost", reads: "not set"},
+        ]));
+        expect(left.map((d) => d.path)).not.toContain("authority");
+        expect(defaultsLeft(T, SEND, initialBuilderValues(T, SEND, DAO_ADDRESS))).toEqual([{path: "to_address", reads: "empty text"}, {path: "amount", reads: "no coins"}]);
+        expect(defaultsLeft(T, CHANGE_ADMIN, {creator: DAO_ADDRESS, denom: "factory/x/y", newAdmin: OTHER})).toEqual([]);
+        // a multi send's input address is the DAO's, never "left empty"
+        expect(defaultsLeft(T, MULTI_SEND, initialBuilderValues(T, MULTI_SEND, DAO_ADDRESS)).map((d) => d.path)).toEqual(["inputs[0].coins", "outputs"]);
+    });
+
+    it("knows the messages that replace a whole record", () => {
+        expect([DAO_CONFIG, "/bze.dao.MsgUpdateMetadata", REWARDS_PARAMS, "/bze.guardian.v1.MsgUpdateParams"].every(replacesEverything)).toBe(true);
+        expect(replacesEverything(SEND)).toBe(false);
+    });
+});
+
+describe("the unit of an amount", () => {
+    /** A field whose name says it may hold an amount; gas is not one. */
+    const AMOUNT_NAME = /amount|price|stake|lp_?tokens|min_?base|min_?quote|^coins$/i;
+    const NOT_AMOUNTS = new Set(["bze.rewards.Params.extraGasForExitStake"]);
+
+    it("is known for every registered field written as plain text or a number that looks like an amount", () => {
+        const missing = Object.entries(T.messages).flatMap(([name, msg]) => msg.fields
+            .filter((f) => ["string", "int32", "uint32", "int64", "uint64"].includes(f.kind) && AMOUNT_NAME.test(f.name) && !NOT_AMOUNTS.has(`${name}.${f.name}`))
+            .filter((f) => !fieldUnitHint(name, f.name))
+            .map((f) => `${name}.${f.name}`));
+        expect(missing).toEqual([]);
+    });
+
+    it("says the smallest unit for a staking amount and the denom form for a coins text", () => {
+        expect(fieldUnitHint("bze.rewards.MsgJoinStaking", "amount")).toMatch(/smallest unit/);
+        expect(fieldUnitHint("bze.burner.MsgFundBurner", "amount")).toMatch(/1000000ubze/);
+        expect(fieldUnitHint("bze.tokenfactory.MsgChangeAdmin", "newAdmin")).toBeUndefined();
     });
 });
 

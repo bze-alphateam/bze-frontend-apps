@@ -18,9 +18,9 @@ const Harness = ({ctx, initial, onFields}: {ctx: ActionContext; initial: ActionF
     );
 };
 
-const renderForm = (initial: ActionFields = {json: ""}) => {
+const renderForm = (initial: ActionFields = {json: ""}, over: Partial<ActionContext> = {}) => {
     const onFields = vi.fn();
-    render(<Harness ctx={ctxWith()} initial={initial} onFields={onFields} />);
+    render(<Harness ctx={ctxWith(over)} initial={initial} onFields={onFields} />);
     return {last: () => onFields.mock.lastCall?.[0] as ActionFields};
 };
 
@@ -32,6 +32,13 @@ const choose = (query: string, typeUrl: string) => {
 };
 const type = (path: string, value: string) => fireEvent.change(within(builder()).getByTestId(`builder-input-${path}`), {target: {value}});
 const use = () => fireEvent.click(within(builder()).getByTestId("builder-use"));
+/** "Use", past the list of fields left at their default. */
+const useAsShown = () => {
+    use();
+    expect(within(builder()).getByTestId("builder-defaults")).toBeInTheDocument();
+    expect(within(builder()).getByTestId("builder-use")).toHaveTextContent("Use it as shown");
+    use();
+};
 
 describe("the custom message's builder", () => {
     it("finds a type by its readable name or its type URL", () => {
@@ -108,8 +115,12 @@ describe("the custom message's builder", () => {
         type("proposal_id", "42");
         const option = within(builder()).getByTestId("builder-input-option");
         expect(within(option).getByRole("option", {name: "VOTE_OPTION_NO_WITH_VETO (4)"})).toBeInTheDocument();
+        // the 0 value is named, as the chain reads it, and is what the select shows at first
+        expect(option).toHaveValue("0");
+        expect(within(option).getByRole("option", {name: "VOTE_OPTION_UNSPECIFIED (0)"})).toBeInTheDocument();
+        expect(within(option).queryByRole("option", {name: /Not set/})).toBeNull();
         fireEvent.change(option, {target: {value: "1"}});
-        use();
+        useAsShown();
         expect(JSON.parse(last().json)).toEqual({"@type": "/cosmos.gov.v1.MsgVote", proposal_id: "42", voter: DAO_ADDRESS, option: 1});
     });
 
@@ -121,7 +132,7 @@ describe("the custom message's builder", () => {
         use();
         expect(within(builder()).getByTestId("builder-problem-proposal_id")).toHaveTextContent("18446744073709551615");
         type("proposal_id", "18446744073709551615");
-        use();
+        useAsShown();
         expect(JSON.parse(last().json).proposal_id).toBe("18446744073709551615");
     });
 
@@ -129,8 +140,13 @@ describe("the custom message's builder", () => {
         const {last} = renderForm();
         open();
         choose("grant allowance", "/cosmos.feegrant.v1beta1.MsgGrantAllowance");
-        expect(within(builder()).getByTestId("builder-raw-only-allowance")).toHaveTextContent("raw JSON");
+        expect(within(builder()).getByTestId("builder-raw-only-allowance")).toHaveTextContent("go on in raw JSON");
+        expect(within(builder()).getByTestId("builder-raw-only-allowance")).not.toHaveTextContent("Leave it out");
         type("grantee", OTHER);
+        // the chain needs the allowance: the builder never sends the message without it
+        use();
+        expect(within(builder()).getByTestId("builder-problem-allowance")).toHaveTextContent("raw JSON");
+        expect(last()).toBeUndefined();
         fireEvent.click(within(builder()).getByTestId("builder-to-raw"));
         expect(screen.queryByTestId("message-builder")).toBeNull();
         expect(JSON.parse(last().json)).toEqual({"@type": "/cosmos.feegrant.v1beta1.MsgGrantAllowance", granter: DAO_ADDRESS, grantee: OTHER});
@@ -156,8 +172,87 @@ describe("the custom message's builder", () => {
         expect(within(builder()).getByTestId("builder-input-msgs[0].creator")).not.toHaveAttribute("readonly");
         type("msgs[0].creator", OTHER);
         type("msgs[0].newAdmin", DAO_ADDRESS);
-        use();
+        useAsShown();
         expect(JSON.parse(last().json).msgs).toEqual([{type: "bze/x/tokenfactory/MsgChangeAdmin", value: {creator: OTHER, newAdmin: DAO_ADDRESS}}]);
+    });
+
+    it("lists the fields left at their default before the message is used, and says a metadata update replaces them all", () => {
+        const {last} = renderForm();
+        open();
+        choose("dao update metadata", "/bze.dao.MsgUpdateMetadata");
+        type("name", "Hive");
+        use();
+        expect(last()).toBeUndefined();
+        expect(within(builder()).getByText("This message replaces every field, the empty ones too")).toBeInTheDocument();
+        const list = within(builder()).getByTestId("builder-defaults");
+        expect(list).toHaveTextContent("dao_id: 0");
+        expect(list).toHaveTextContent("description: empty text");
+        expect(list).not.toHaveTextContent("name:");
+        expect(list).not.toHaveTextContent("authority");
+        // a change closes the notice: it is shown again for what is left
+        type("dao_id", "9");
+        expect(within(builder()).queryByTestId("builder-defaults")).toBeNull();
+    });
+
+    it("a message with nothing left at its default is used at once", () => {
+        const {last} = renderForm();
+        open();
+        choose("change admin", "/bze.tokenfactory.MsgChangeAdmin");
+        type("denom", "factory/bze1x/ulmn");
+        type("newAdmin", OTHER);
+        use();
+        expect(last().json).toContain("newAdmin");
+    });
+
+    it("an empty message row is refused, not sent as an empty message", () => {
+        renderForm();
+        open();
+        choose("send tokens to several", "/cosmos.bank.v1beta1.MsgMultiSend");
+        fireEvent.click(within(builder()).getByTestId("builder-add-outputs"));
+        use();
+        expect(within(builder()).getByTestId("builder-problem-outputs[0]")).toHaveTextContent("Empty row: fill it in or remove it.");
+    });
+
+    it("names the unit of an amount written as plain text", () => {
+        renderForm();
+        open();
+        choose("join staking", "/bze.rewards.MsgJoinStaking");
+        expect(within(builder()).getByTestId("builder-unit-amount")).toHaveTextContent("in the token's smallest unit");
+        expect(within(builder()).queryByTestId("builder-unit-reward_id")).toBeNull();
+    });
+
+    it("removing a middle row keeps each other row's values and its denom mode", () => {
+        const known = [{denom: "ubze", ticker: "BZE", name: "BeeZee", type: "Native"}];
+        renderForm({json: ""}, {knownCoins: known});
+        open();
+        choose("bank send tokens", "/cosmos.bank.v1beta1.MsgSend");
+        for (let i = 0; i < 3; i++) fireEvent.click(within(builder()).getByTestId("builder-add-amount"));
+        // rows 0 and 2 type their denom by hand, row 1 keeps the picker
+        fireEvent.click(within(builder()).getByTestId("builder-coin-mode-amount[0]"));
+        fireEvent.click(within(builder()).getByTestId("builder-coin-mode-amount[2]"));
+        type("amount[0].denom", "ubze");
+        type("amount[0].amount", "1");
+        type("amount[1].amount", "2");
+        type("amount[2].denom", "uvdl");
+        type("amount[2].amount", "3");
+        fireEvent.click(within(builder()).getByTestId("builder-remove-amount[1]"));
+        expect(within(builder()).getByTestId("builder-input-amount[0].denom")).toHaveValue("ubze");
+        expect(within(builder()).getByTestId("builder-input-amount[0].amount")).toHaveValue("1");
+        expect(within(builder()).getByTestId("builder-input-amount[1].denom")).toHaveValue("uvdl");
+        expect(within(builder()).getByTestId("builder-input-amount[1].amount")).toHaveValue("3");
+        expect(within(builder()).queryByTestId("builder-input-amount[2].amount")).toBeNull();
+    });
+
+    it("gives every input its own id, rows and a coin's two inputs included", () => {
+        renderForm();
+        open();
+        choose("bank send tokens", "/cosmos.bank.v1beta1.MsgSend");
+        fireEvent.click(within(builder()).getByTestId("builder-add-amount"));
+        fireEvent.click(within(builder()).getByTestId("builder-add-amount"));
+        const ids = Array.from(builder().querySelectorAll("input, select, textarea")).map((el) => el.id).filter(Boolean);
+        expect(ids.length).toBeGreaterThan(0);
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(within(builder()).getByRole("group", {name: /amount/})).toBeInTheDocument();
     });
 
     it("the raw JSON line names the rule the chain reads with", () => {
