@@ -331,7 +331,7 @@ describe("order book after the v8.3.0 in-tx execution", () => {
 
         const buy = await screen.findByRole("group", { name: "Buy HALT" });
         fill(buy, "Price", "1");
-        fill(buy, "Amount", "2");
+        fill(buy, "Amount", "1.25");
         fireEvent.click(within(buy).getByRole("button", { name: "Buy HALT" }));
 
         await waitFor(() => expect(mocks.clickable).toHaveBeenCalledWith(

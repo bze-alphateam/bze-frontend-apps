@@ -1,4 +1,5 @@
 import {describe, expect, it} from "vitest";
+import BigNumber from "bignumber.js";
 import type {TendermintEvent} from "@bze/bze-ui-kit";
 import {describeOrderResult, summarizeOrderTx, type OrderResultMarket} from "./order-result";
 
@@ -19,9 +20,11 @@ const refunded = (reason: string, amount: string, refund: string) =>
 
 // base 6 decimals, quote 6 decimals: micro prices equal display prices
 const market: OrderResultMarket = {
-    baseTicker: "BZE", quoteTicker: "USDC", baseDecimals: 6, quoteDecimals: 6, maxFills: async () => 250,
+    baseTicker: "BZE", quoteTicker: "USDC", baseDecimals: 6, quoteDecimals: 6, maxFills: async () => 250, hasTakerFee: true,
 };
-const text = (events: TendermintEvent[]) => describeOrderResult(summarizeOrderTx(events, ME), market);
+// `typed` is the micro amount the user typed; 0 leaves no part unaccounted for
+const text = (events: TendermintEvent[], typed = "0", on: OrderResultMarket = market) =>
+    describeOrderResult(summarizeOrderTx(events, ME), on, new BigNumber(typed));
 
 describe("summarizeOrderTx", () => {
     it("averages the price across 3 makers weighted by amount", () => {
@@ -112,13 +115,13 @@ describe("describeOrderResult", () => {
     it("converts the price with the quote and base decimals the right way round", async () => {
         const wide: OrderResultMarket = {...market, baseDecimals: 8, quoteDecimals: 6};
         // 1 BZE (1e8 micro) at a micro price of 3 is 3 * 10^(8-6) = 300 USDC
-        const result = await describeOrderResult(summarizeOrderTx([executed("100000000", "3")], ME), wide);
+        const result = await describeOrderResult(summarizeOrderTx([executed("100000000", "3")], ME), wide, new BigNumber("100000000"));
 
         expect(result).toBe("Bought 1 BZE at an average price of 300 USDC.");
     });
 
     it("says a fully filled order was bought at the average price", async () => {
-        expect(await text([executed("1000000", "1"), executed("1000000", "3")]))
+        expect(await text([executed("1000000", "1"), executed("1000000", "3")], "2000000"))
             .toBe("Bought 2 BZE at an average price of 2 USDC.");
     });
 
@@ -127,7 +130,7 @@ describe("describeOrderResult", () => {
     });
 
     it("adds what was placed after a partial fill", async () => {
-        expect(await text([executed("1000000", "2"), saved("250000", "3")]))
+        expect(await text([executed("1000000", "2"), saved("250000", "3")], "1250000"))
             .toBe("Bought 1 BZE at an average price of 2 USDC. 0.25 BZE placed on the order book at 3.");
     });
 
@@ -156,22 +159,82 @@ describe("describeOrderResult", () => {
     });
 
     it("appends the fill-cap sentence for max_fills_reached", async () => {
-        const result = await text([executed("1000000", "1"), refunded("max_fills_reached", "100", "100ubze")]);
+        const result = await text([executed("1000000", "1"), refunded("max_fills_reached", "500000", "500000ubze")], "1500000");
 
-        expect(result).toContain("Bought 1 BZE");
-        expect(result).toContain("at most 250 resting orders");
+        expect(result).toBe("Bought 1 of 1.5 BZE at an average price of 1 USDC. Part of your order was returned to you: one order can fill at most 250 resting orders. Place another order for the rest.");
     });
 
     it("appends the returned rest for the other reasons", async () => {
-        expect(await text([refunded("no_match", "2000000", "2000000ubze")])).toBe("The rest (2 BZE) was returned to you.");
+        expect(await text([executed("3000000", "1"), refunded("unfilled_remainder", "1000000", "1000000uusdc")], "4000000"))
+            .toBe("Bought 3 of 4 BZE at an average price of 1 USDC. The rest (1 BZE) was returned to you.");
     });
 
     it("omits a dust-only refund", async () => {
-        expect(await text([executed("1000000", "1"), refunded("below_min_amount", "3", "")]))
+        expect(await text([executed("1000000", "1"), refunded("below_min_amount", "3", "")], "1000003"))
             .toBe("Bought 1 BZE at an average price of 1 USDC.");
     });
 
     it("gives no text without order events, so the generic toast shows", async () => {
-        expect(await text([{type: "transfer", attributes: []}])).toBeUndefined();
+        expect(await text([{type: "transfer", attributes: []}], "10000000")).toBeUndefined();
+    });
+
+    it("says which part of the typed amount was never ordered", async () => {
+        // 2 at 1.1 and 2 at 1.15 filled of the 10 the user typed
+        expect(await text([executed("2000000", "1.1"), executed("2000000", "1.15")], "10000000"))
+            .toBe("Bought 4 of 10 BZE at an average price of 1.125 USDC. The other 6 BZE were not ordered.");
+        expect(await text([executed("4000000", "1", ME, "buy")], "10000000"))
+            .toBe("Sold 4 of 10 BZE at an average price of 1 USDC. The other 6 BZE were not ordered.");
+    });
+
+    it("shows every digit when rounding would make the filled and typed amounts equal", async () => {
+        expect(await text([executed("4000000", "1")], "4000001"))
+            .toBe("Bought 4 of 4.000001 BZE at an average price of 1 USDC. The other 0.000001 BZE were not ordered.");
+        expect(await text([executed("1234000000", "1")], "1234000100"))
+            .toBe("Bought 1,234 of 1,234.0001 BZE at an average price of 1 USDC. The other 0.0001 BZE were not ordered.");
+    });
+
+    it("uses the singular for exactly 1", async () => {
+        expect(await text([executed("4000000", "1")], "5000000"))
+            .toBe("Bought 4 of 5 BZE at an average price of 1 USDC. The other 1 BZE was not ordered.");
+    });
+
+    it("does not count a returned amount as never ordered", async () => {
+        // typed 10, sent 4: 3 filled, 1 returned, 6 never sent
+        expect(await text([executed("3000000", "1"), refunded("unfilled_remainder", "1000000", "1000000uusdc")], "10000000"))
+            .toBe("Bought 3 of 10 BZE at an average price of 1 USDC. 1 BZE was returned to you. The other 6 BZE were not ordered.");
+        expect(await text([executed("3000000", "1"), refunded("max_fills_reached", "1000000", "1000000uusdc")], "10000000"))
+            .toBe("Bought 3 of 10 BZE at an average price of 1 USDC. 1 BZE was returned to you: one order can fill at most 250 resting orders. Place another order for the rest. The other 6 BZE were not ordered.");
+    });
+
+    it("sums what several price levels returned", async () => {
+        expect(await text([
+            executed("1000000", "1"), refunded("unfilled_remainder", "1000000", "1000000uusdc"), refunded("no_match", "2000000", "2000000uusdc"),
+        ], "4000000")).toBe("Bought 1 of 4 BZE at an average price of 1 USDC. The rest (3 BZE) was returned to you.");
+    });
+
+    it("does not call a merged remainder unordered", async () => {
+        expect(await text([executed("1000000", "3"), amended("3", "250000", "600000")], "1250000"))
+            .toBe("Bought 1 BZE at an average price of 3 USDC. Added 0.25 BZE to your order at 3 (now 0.6 BZE; it moved to the back of the queue at this price).");
+    });
+
+    it("says nothing was bought when the orders were gone, and that the fee was charged", async () => {
+        expect(await text([refunded("no_match", "2000000", "2000000uusdc"), refunded("no_match", "2000000", "2000000uusdc")], "10000000"))
+            .toBe("Nothing was bought: the orders at your price could no longer be filled. Your funds were returned to you. The trading fee was still charged.");
+    });
+
+    it("keeps the fill cap as the reason when it was hit without a fill", async () => {
+        expect(await text([refunded("max_fills_reached", "2000000", "2000000uusdc")], "2000000"))
+            .toBe("Nothing was bought: one order can try at most 250 resting orders, and none of those could be filled. Your funds were returned to you. The trading fee was still charged.");
+    });
+
+    it("says nothing was sold for a sell", async () => {
+        const sell = ev("OrderMessageRefundedEvent", {order_id: "9", market_id: "m", order_type: "sell", owner: ME, amount: "5", refund: "5ubze", reason: "no_match"});
+
+        expect(await text([sell], "5")).toContain("Nothing was sold:");
+    });
+
+    it("leaves the fee out when the chain charges none", async () => {
+        expect(await text([refunded("no_match", "2000000", "2000000uusdc")], "2000000", {...market, hasTakerFee: false}))
+            .toBe("Nothing was bought: the orders at your price could no longer be filled. Your funds were returned to you.");
     });
 });
