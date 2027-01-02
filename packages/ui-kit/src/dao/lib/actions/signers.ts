@@ -41,6 +41,21 @@ const SIGNER_FIELD: Record<string, string> = {
     '/bze.dao.MsgUpdateMetadata': 'authority',
     '/bze.dao.MsgUpdateElectorate': 'authority',
     '/bze.dao.MsgUpdateMembers': 'authority',
+    '/bze.rewards.MsgUpdateParams': 'authority',
+    '/bze.tradebin.MsgUnhaltDenoms': 'authority',
+    '/bze.guardian.v1.MsgTightenRateLimit': 'signer',
+    '/bze.guardian.v1.MsgBlockDenom': 'signer',
+    '/bze.guardian.v1.MsgDisableMessages': 'signer',
+    '/bze.guardian.v1.MsgHaltTradingDenoms': 'signer',
+    '/bze.guardian.v1.MsgHaltChain': 'signer',
+    '/bze.guardian.v1.MsgPauseAutomation': 'signer',
+    '/bze.guardian.v1.MsgCloseChannel': 'signer',
+    '/bze.guardian.v1.MsgUnblockDenom': 'authority',
+    '/bze.guardian.v1.MsgResumeAutomation': 'authority',
+    '/bze.guardian.v1.MsgReopenChannel': 'authority',
+    '/bze.guardian.v1.MsgUpdateParams': 'authority',
+    '/cosmos.circuit.v1.MsgResetCircuitBreaker': 'authority',
+    '/ratelimit.v1.MsgUpdateRateLimit': 'authority',
 };
 
 /** Every other BZE module message names its signer `creator`. */

@@ -255,7 +255,7 @@ describe("a custom message", () => {
             const {min_quorum: _left, ...rest} = config();
             void _left;
             const result = parseCustomMessage(update({...rest, minQuorum: "0.4"}), ctxWith());
-            expect(result).toEqual({ok: false, error: expect.stringMatching(/"config.minQuorum" is not a field.*snake_case/)});
+            expect(result).toEqual({ok: false, error: expect.stringMatching(/"config.minQuorum" is not a field of this type. Did you mean "min_quorum"\?/)});
         });
 
         it.each([

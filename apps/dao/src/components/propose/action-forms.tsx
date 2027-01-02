@@ -1,10 +1,10 @@
 'use client';
 
-import type {ComponentType} from 'react';
+import {useState, type ComponentType} from 'react';
 import {Button, Field, Input, Textarea} from '@chakra-ui/react';
 import {chakra, Flex} from '@chakra-ui/react';
 import {
-    byCoinBalance, CoinPicker, Notice, payFormModel, ACCEPT_ID, NOMINATE_ID, WITHDRAW_ID, CUSTOM_ID,
+    byCoinBalance, CoinPicker, hgVariant, msgTypeName, Notice, payFormModel, ACCEPT_ID, NOMINATE_ID, WITHDRAW_ID, CUSTOM_ID,
     customPlaceholder, ELECTORATE_ID, MEMBERS_ID, METADATA_ID, PAY_ID, RULES_ID, SUB_ADMIN_ID, SUB_EXECUTE_ID, type ActionFields,
 } from '@bze/bze-ui-kit';
 import {
@@ -13,6 +13,7 @@ import {
 } from './forms';
 
 import {TOKEN_FORMS} from './token-forms';
+import {MessageBuilderDialog, readBuilderState} from './message-builder';
 
 export type {ActionFormProps};
 
@@ -67,30 +68,90 @@ const PayForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
     );
 };
 
-const CustomForm = ({fields, onChange, ctx, error}: ActionFormProps) => (
-    <Flex direction="column" gap="16px">
-        <Field.Root>
-            <Field.Label {...label}>Message (proto JSON with @type)</Field.Label>
-            <Textarea
-                {...textareaProps}
-                {...monoProps}
-                value={fields.json ?? ''}
-                onChange={(e) => onChange({...fields, json: e.target.value})}
-                rows={6}
-                placeholder={customPlaceholder(ctx.dao.address)}
-                data-testid="custom-json"
-            />
-            <Field.HelperText {...helper}>
-                {`In snake_case with enums as numbers. It runs as the DAO, so every signer must be the DAO's own address (${ctx.dao.address}).`}
-            </Field.HelperText>
-        </Field.Root>
-        {error && (
-            <Notice status="danger" title="The chain would refuse this">
-                <span role="alert" data-testid="action-error">{error}</span>
-            </Notice>
-        )}
-    </Flex>
-);
+/** The raw JSON editor's line: what it reads, and who signs. */
+const customJsonHelp = (daoAddress: string): string =>
+    `Field names exactly as in the chain's proto files, enums as numbers, durations as nanoseconds. It runs as the DAO, so every signer must be the DAO's own address (${daoAddress}).`;
+
+/** The value at a JSON path ("grant.authorization", "msgs[0].x") of a JSON text, undefined when it is not there or the text does not parse. */
+const valueAt = (json: string, path: string): unknown => {
+    let node: unknown;
+    try {
+        node = JSON.parse(json);
+    } catch {
+        return undefined;
+    }
+    for (const part of path.split(/\.|\[(\d+)\]/).filter((p) => p !== undefined && p !== '')) {
+        if (node === null || typeof node !== 'object') return undefined;
+        node = (node as Record<string, unknown>)[part];
+    }
+    return node;
+};
+
+/** The fields the builder handed over as raw-JSON-only (space-separated paths) that the JSON still lacks. */
+const stillMissing = (json: string, rawOnly: string): string[] =>
+    rawOnly.split(' ').filter((p) => p !== '' && valueAt(json, p) === undefined);
+
+/**
+ * Custom message (BFE-436): the builder first (search a type, one input per field), raw JSON as the advanced way.
+ * Both end in `fields.json`, which the entry checks with `parseCustomMessage`; `fields.builder` only lets Edit
+ * reopen the builder as it was.
+ */
+const CustomForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
+    const [building, setBuilding] = useState(false);
+    const state = readBuilderState(fields, ctx.dao.address);
+    const json = fields.json ?? '';
+    const name = state ? msgTypeName(state.typeUrl) : null;
+    const missing = stillMissing(json, fields.rawOnly ?? '');
+
+    return (
+        <Flex direction="column" gap="16px">
+            <Flex direction="column" gap="8px">
+                <Flex gap="10px" align="center" wrap="wrap">
+                    <Button variant={hgVariant(state ? 'secondary' : 'primary')} size="md" onClick={() => setBuilding(true)} data-testid="custom-build">
+                        {state ? 'Edit in the builder' : 'Build the message'}
+                    </Button>
+                </Flex>
+                <chakra.span {...helper} data-testid="custom-build-line">
+                    {name ? `Built: ${name}.` : 'Pick the message type and fill in one box per field.'}
+                </chakra.span>
+            </Flex>
+            <Field.Root>
+                <Field.Label {...label}>Or write it as JSON (advanced)</Field.Label>
+                <Textarea
+                    {...textareaProps}
+                    {...monoProps}
+                    value={json}
+                    onChange={(e) => onChange({...fields, json: e.target.value})}
+                    rows={6}
+                    placeholder={customPlaceholder(ctx.dao.address)}
+                    data-testid="custom-json"
+                />
+                <Field.HelperText {...helper} data-testid="custom-json-help">{customJsonHelp(ctx.dao.address)}</Field.HelperText>
+            </Field.Root>
+            {missing.length > 0 && (
+                <Notice status="warning" title="Still to add in the JSON">
+                    <span data-testid="custom-raw-missing">
+                        {`The builder cannot fill ${missing.map((p) => `"${p}"`).join(', ')}: add ${missing.length === 1 ? 'it' : 'them'} above.`}
+                    </span>
+                </Notice>
+            )}
+            {error && (
+                <Notice status="danger" title="The chain would refuse this">
+                    <span role="alert" data-testid="action-error">{error}</span>
+                </Notice>
+            )}
+            {building && (
+                <MessageBuilderDialog
+                    ctx={ctx}
+                    initial={state}
+                    onUse={(text, next) => { onChange({...fields, json: text, builder: JSON.stringify(next), rawOnly: ''}); setBuilding(false); }}
+                    onRaw={(text, rawOnly) => { onChange({...fields, json: text, builder: '', rawOnly: rawOnly.join(' ')}); setBuilding(false); }}
+                    onClose={() => setBuilding(false)}
+                />
+            )}
+        </Flex>
+    );
+};
 
 /**
  * The form of each registry entry, by `ActionEntry.id`. **Extension point:** a new entry in

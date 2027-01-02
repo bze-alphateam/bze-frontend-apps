@@ -70,7 +70,7 @@ export const CustomForm = ({fields, onChange, ctx}: FormProps) => (
         placeholder={customPlaceholder(ctx.dao.address)}
         value={fields.json ?? ""}
         onChange={(event) => onChange({...fields, json: event.target.value})}
-        hint={`In snake_case with enums as numbers. It runs as the DAO, so every signer must be the DAO's own address (${ctx.dao.address}).`}
+        hint={`Field names exactly as in the chain's proto files, enums as numbers, durations as nanoseconds. It runs as the DAO, so every signer must be the DAO's own address (${ctx.dao.address}).`}
     />
 );
 

@@ -27,6 +27,8 @@ src/
   dao/          # The headless DAO logic (no styled components): lib/ (Scan and chain adapters, loaders, models, view text,
                 #   actions/ = the action registry, propose/ = the composer), hooks/ (loading, paging, the transaction flows, the composer's state),
                 #   test/ (fixtures), index.ts = its exports. dao/lib/dao-chain.ts builds the live collaborators
+                #   lib/builder/ = the custom message's builder: descriptors.generated.ts is written from the installed @bze/bzejs
+                #   by scripts/msg-descriptors.ts (`pnpm --filter @bze/bze-ui-kit gen:msg-descriptors`; its drift test fails until you do)
   theme/        # Hive Glow: token values + createHiveGlowSystem(app), the Chakra system every app uses
   index.ts      # Barrel exports (~170 exports)
 ```

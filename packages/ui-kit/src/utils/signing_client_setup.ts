@@ -21,6 +21,8 @@ import {
     MsgDistributeDenomRewards, MsgJoinDenomReward, MsgClaimDenomRewards, MsgExitDenomReward,
     MsgDistributeStakingRewards,
 } from "@bze/bzejs/bze/rewards/tx";
+// the rewards module's params update (governance); a namespace import because MsgUpdateParams is a common name.
+import * as rewardsTx from "@bze/bzejs/bze/rewards/tx";
 import {MsgFundBurner, MsgStartRaffle, MsgJoinRaffle} from "@bze/bzejs/bze/burner/tx";
 import {
     MsgCreateDenom, MsgMint, MsgBurn, MsgChangeAdmin, MsgSetDenomMetadata, MsgSetDenomBranding,
@@ -93,6 +95,8 @@ const ALL_MSG_TYPES: MsgCodec[] = [
     // BZE rewards — denom rewards (chain v8.2.0)
     MsgCreateDenomReward, MsgCreateDenomRewardSchedule, MsgUpdateDenomRewardSchedule,
     MsgDistributeDenomRewards, MsgJoinDenomReward, MsgClaimDenomRewards, MsgExitDenomReward,
+    // BZE rewards — params update (governance, packed in a gov proposal or built in the DAO message builder)
+    rewardsTx.MsgUpdateParams,
     // BZE burner
     MsgFundBurner, MsgStartRaffle, MsgJoinRaffle,
     // BZE tokenfactory

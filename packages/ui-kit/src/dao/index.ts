@@ -250,3 +250,16 @@ export {useDaoActionContext} from './hooks/useDaoActionContext';
 export type {TokenKnowledge} from './hooks/useDaoActionContext';
 export {useProposalActionFlow} from './hooks/useProposalActionFlow';
 export type {DialogHead, DialogPurpose, ProposalActions, ProposalActionsInput, ProposalDialog, ProposalSigner} from './hooks/useProposalActionFlow';
+// the message builder of the custom message (BFE-436)
+export {MSG_DESCRIPTORS} from './lib/builder/descriptors.generated';
+export type {DescriptorTable, FieldDescriptor, FieldKind, MessageDescriptor} from './lib/builder/descriptor-types';
+export {builderTypeOptions, msgTypeName, searchTypeOptions} from './lib/builder/catalog';
+export type {MsgTypeOption} from './lib/builder/catalog';
+export {
+    builderToJson, emptyElement, emptyValue, emptyMessageValue, firstFieldTwin, initialBuilderValues, isAnyValue, isLockedPath, isMessageValue, messageOf,
+    signerLock, typeMessage, withSigner, COIN as COIN_MESSAGE,
+} from './lib/builder/form';
+export type {AnyValue, BuiltMessage, FieldProblem, FieldValue, MapRow, MessageValue, SignerLock} from './lib/builder/form';
+export {defaultsLeft, enumZeroName, replacesEverything} from './lib/builder/form';
+export type {DefaultField} from './lib/builder/form';
+export {fieldUnitHint} from './lib/builder/units';
