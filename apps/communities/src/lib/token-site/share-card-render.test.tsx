@@ -1,4 +1,6 @@
 // @vitest-environment node
+import {readFileSync} from "node:fs";
+
 import {afterAll, beforeAll, describe, expect, it, vi} from "vitest";
 
 import type {TokenHeadData} from "./metadata";
@@ -22,15 +24,16 @@ afterAll(() => {
 const DENOM = "factory/bze13gzq40che93tgfm9kzmkpjamah5nj0j73pyhqk/uvdl";
 const ART: TokenArtSources = {logo: {get: async () => undefined}, branding: {get: async () => undefined}};
 
-async function drawCard(head: TokenHeadData): Promise<Response> {
+async function drawCard(head: TokenHeadData, logo?: string): Promise<Response> {
+    const art: TokenArtSources = logo ? {...ART, logo: {get: async () => "https://logos.example.com/vdl.svg"}} : ART;
     const handler = createTokenCardHandler({
         head: {get: async () => head},
-        art: ART,
-        logos: {load: async () => undefined},
+        art,
+        logos: {load: async () => logo},
         renderer: ogCardRenderer,
         fallbackUrl: "/images/og-image.png?v=0000000f",
     });
-    const path = tokenCardPath(DENOM, await tokenCard(DENOM, head, ART));
+    const path = tokenCardPath(DENOM, await tokenCard(DENOM, head, art));
     return handler(new Request(`http://localhost${path}`));
 }
 
@@ -53,6 +56,17 @@ describe("the share card drawn by next/og", () => {
 
         expect(resp.status).toBe(200);
         expect(resp.headers.get("Content-Type")).toBe("image/png");
+        expect(await pngSize(resp)).toEqual({width: 1200, height: 630});
+        expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it("draws the registry's VDL SVG logo without reaching the network", async () => {
+        const svg = readFileSync(new URL("./fixtures/vdl.svg", import.meta.url));
+        const resp = await drawCard({name: "Vidulum", ticker: "VDL", description: ""}, `data:image/svg+xml;base64,${svg.toString("base64")}`);
+
+        expect(resp.status).toBe(200);
+        // drawn with the logo on the first try: a logo the renderer refused would give the short cache
+        expect(resp.headers.get("Cache-Control")).toContain("s-maxage=86400");
         expect(await pngSize(resp)).toEqual({width: 1200, height: 630});
         expect(fetchSpy).not.toHaveBeenCalled();
     });

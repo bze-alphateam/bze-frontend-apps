@@ -1,6 +1,7 @@
 import {type BrandingColors, DEFAULT_DENOM_BRANDING, type DenomBranding, readDenomBranding} from "@bze/bze-ui-kit/server";
 
 import type {TokenHeadData, TokenHeadSource} from "@/lib/token-site/metadata";
+import {isSafeSvg, MAX_SVG_BYTES} from "@/lib/token-site/safe-svg";
 
 /**
  * The token page's share card (og:image, twitter:image): the token's logo, name and ticker in its
@@ -192,6 +193,16 @@ const drawable = (text: string): string =>
         .replace(/ {2,}/g, " ")
         .trim();
 
+/**
+ * The monogram a card without a logo draws: up to three letters or digits of the ticker (else the
+ * name), upper-cased first and then filtered, because upper-casing can leave the font (µ → Μ).
+ */
+export const cardMonogram = ({ticker, name}: TokenCard): string =>
+    Array.from((ticker || name).toUpperCase())
+        .filter((char) => /[\p{L}\p{N}]/u.test(char) && DRAWABLE.test(char))
+        .slice(0, 3)
+        .join("") || "?";
+
 /** A card's texts: a name with nothing drawable falls back to the ticker, then to "Token". */
 function cardTexts(head: TokenHeadData): {name: string; ticker: string} {
     const ticker = drawable(head.ticker);
@@ -305,11 +316,7 @@ const MAX_LOGO_BYTES = 512 * 1024;
 /** Registry logos are at most 1024 px a side today; anything far bigger costs too much to draw. */
 const MAX_LOGO_SIDE = 2048;
 
-interface ImageInfo {
-    type: "image/png" | "image/jpeg";
-    width: number;
-    height: number;
-}
+type ImageInfo = {type: "image/png" | "image/jpeg"; width: number; height: number} | {type: "image/svg+xml"};
 
 const u16 = (b: Uint8Array, i: number) => (b[i] << 8) | b[i + 1];
 const u32 = (b: Uint8Array, i: number) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
@@ -331,18 +338,24 @@ function jpegSize(b: Uint8Array): {width: number; height: number} | undefined {
         if (JPEG_SOF.has(marker)) {
             return {height: u16(b, i + 5), width: u16(b, i + 7)};
         }
-        if (marker === 0xd9 || marker === 0xda) {
+        // End of image, start of scan, or a marker that has no length (TEM, RSTn, a second SOI)
+        // before the frame: not a JPEG we read the size of, so it is refused.
+        if (marker === 0xd9 || marker === 0xda || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
             return undefined;
         }
-        i += 2 + u16(b, i + 2);
+        const length = u16(b, i + 2);
+        if (length < 2) {
+            return undefined;
+        }
+        i += 2 + length;
     }
     return undefined;
 }
 
 /**
- * The image's type and size, told by its bytes (hosts like raw GitHub send images as text/plain).
- * Only PNG and JPEG are drawn: the one SVG among the registry's factory logos needs `<style>`,
- * which is exactly what an SVG would have to be refused for.
+ * The image's type (and a raster's size), told by its bytes: hosts like raw GitHub send images as
+ * text/plain. PNG and JPEG, and SVG only inside the allow-list of `isSafeSvg` (the registry's VDL
+ * logo is one).
  */
 function imageInfo(b: Uint8Array): ImageInfo | undefined {
     if (b.length >= 24 && u32(b, 0) === 0x89504e47 && u32(b, 4) === 0x0d0a1a0a && u32(b, 12) === 0x49484452) {
@@ -351,6 +364,15 @@ function imageInfo(b: Uint8Array): ImageInfo | undefined {
     if (b.length >= 4 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) {
         const size = jpegSize(b);
         return size && {type: "image/jpeg", ...size};
+    }
+    if (b.length <= MAX_SVG_BYTES) {
+        let text: string;
+        try {
+            text = new TextDecoder("utf-8", {fatal: true}).decode(b);
+        } catch {
+            return undefined;
+        }
+        return isSafeSvg(text) ? {type: "image/svg+xml"} : undefined;
     }
     return undefined;
 }
@@ -390,7 +412,7 @@ async function readCapped(resp: Response, maxBytes: number): Promise<Uint8Array 
 /**
  * Fetches a logo for the renderer: https only, `no-store` (so nothing but this code reads the
  * body, and the size cap holds), no redirects (one could point anywhere), capped in time, bytes and
- * pixels. Only PNG and JPEG are drawn. The renderer gets the bytes as a `data:` URI, so it never
+ * pixels. PNG, JPEG and allow-listed SVG are drawn. The renderer gets the bytes as a `data:` URI, so it never
  * fetches anything itself. Accepted logos are kept in `cache`.
  */
 export function httpLogoLoader({
@@ -424,7 +446,7 @@ export function httpLogoLoader({
 
             const bytes = await readCapped(resp, maxBytes);
             const info = bytes && imageInfo(bytes);
-            if (!bytes || !info || info.width < 1 || info.height < 1 || info.width > maxSide || info.height > maxSide) {
+            if (!bytes || !info || (info.type !== "image/svg+xml" && (info.width < 1 || info.height < 1 || info.width > maxSide || info.height > maxSide))) {
                 return undefined;
             }
 
@@ -486,10 +508,13 @@ export function createTokenCardHandler({head, art, logos, renderer, fallbackUrl}
             }
 
             const {card, degraded} = await readCard(denom, data, art);
-            // Exactly `denom` and the current `v`, as tokenCardPath writes them; the redirect's target
-            // passes this check, so it cannot loop.
+            // Exactly `denom` and the current `v`, as tokenCardPath writes them, or a redirect there.
+            // Only a card read with every lookup answered is redirected: a failed lookup gives another
+            // version for a while, so redirecting then would send the good URL to the degraded one and,
+            // once it heals, back again, both cached. A degraded card is drawn wherever it is asked
+            // for, cached briefly, so no two URLs ever redirect to each other.
             const versions = params.getAll("v");
-            if ([...params.keys()].length !== 2 || versions.length !== 1 || versions[0] !== cardVersion(card)) {
+            if (!degraded && ([...params.keys()].length !== 2 || versions.length !== 1 || versions[0] !== cardVersion(card))) {
                 return redirect(tokenCardPath(denom, card));
             }
 

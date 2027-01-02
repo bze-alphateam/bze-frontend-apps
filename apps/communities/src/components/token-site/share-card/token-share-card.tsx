@@ -1,6 +1,6 @@
 import {contrastText} from "@bze/bze-ui-kit/server";
 
-import {CARD_HEIGHT, CARD_WIDTH, type TokenCard} from "@/lib/token-site/share-card";
+import {CARD_HEIGHT, CARD_WIDTH, cardMonogram, type TokenCard} from "@/lib/token-site/share-card";
 
 /**
  * The token's share card, drawn by `next/og` (Satori): only the CSS Satori knows, so every box with
@@ -27,14 +27,11 @@ const nameSize = (length: number) => (length <= 12 ? 76 : length <= 18 ? 56 : 44
 const NAME_MAX = 24;
 const TICKER_MAX = 12;
 
-const monogramOf = ({ticker, name}: TokenCard) =>
-    Array.from(ticker || name).filter((char) => /[\p{L}\p{N}]/u.test(char)).slice(0, 3).join("").toUpperCase() || "?";
-
 const oneLine = {display: "flex", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: TEXT_WIDTH} as const;
 
 export function TokenShareCard({card, logo}: {card: TokenCard; logo?: string}) {
     const {background, text, primary, secondary} = card.colors;
-    const monogram = monogramOf(card);
+    const monogram = cardMonogram(card);
     const name = clip(card.name, NAME_MAX);
 
     return (

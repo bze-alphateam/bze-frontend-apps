@@ -38,6 +38,13 @@ describe("TokenShareCard", () => {
         expect(screen.queryByTestId("token-share-card-logo")).not.toBeInTheDocument();
     });
 
+    it("keeps only what the font draws in the monogram, after upper-casing", () => {
+        // µ and ÿ are Latin-1, but their capitals (Greek Μ, Ÿ U+0178) are not
+        render(<TokenShareCard card={{...CARD, ticker: "µÿx", logoUrl: undefined}}/>);
+
+        expect(monogram()).toHaveTextContent(/^X$/);
+    });
+
     it("makes the monogram from the name when the ticker is empty, and leaves the ticker line out", () => {
         render(<TokenShareCard card={{...CARD, name: "Token", ticker: ""}}/>);
 
