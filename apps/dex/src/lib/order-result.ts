@@ -172,8 +172,12 @@ export const describeOrderResult = async (summary: OrderTxSummary, market: Order
     if (!filled && !resting && cameBack) {
         // The chain takes the taker fee once per message, also when nothing matched.
         const fee = market.hasTakerFee ? ' The trading fee was still charged.' : '';
+        // the cap counts the resting orders the chain skips too, so it can be hit without a fill
+        const why = summary.returned.some(r => r.reason === MAX_FILLS_REACHED_REASON)
+            ? `one order can try at most ${await market.maxFills()} resting orders, and none of those could be filled`
+            : 'the orders at your price could no longer be filled';
 
-        return `Nothing was ${summary.side === 'sell' ? 'sold' : 'bought'}: the orders at your price could no longer be filled. Your funds were returned to you.${fee}`;
+        return `Nothing was ${summary.side === 'sell' ? 'sold' : 'bought'}: ${why}. Your funds were returned to you.${fee}`;
     }
 
     const notOrdered = amountNotOrdered(summary, uTypedAmount);

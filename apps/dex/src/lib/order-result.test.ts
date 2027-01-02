@@ -210,6 +210,11 @@ describe("describeOrderResult", () => {
             .toBe("Nothing was bought: the orders at your price could no longer be filled. Your funds were returned to you. The trading fee was still charged.");
     });
 
+    it("keeps the fill cap as the reason when it was hit without a fill", async () => {
+        expect(await text([refunded("max_fills_reached", "2000000", "2000000uusdc")], "2000000"))
+            .toBe("Nothing was bought: one order can try at most 250 resting orders, and none of those could be filled. Your funds were returned to you. The trading fee was still charged.");
+    });
+
     it("says nothing was sold for a sell", async () => {
         const sell = ev("OrderMessageRefundedEvent", {order_id: "9", market_id: "m", order_type: "sell", owner: ME, amount: "5", refund: "5ubze", reason: "no_match"});
 
