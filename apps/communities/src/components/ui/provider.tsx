@@ -9,7 +9,6 @@ import {
 import { ChainProvider } from "@interchain-kit/react"
 import { beePocketWallet } from "@bze/beepocket-connector";
 import { keplrWallet } from "@interchain-kit/keplr-extension";
-import { leapWallet } from "@interchain-kit/leap-extension";
 
 import {getAssetLists, getWalletChainsNames, EvmProvider, createEvmConfig, createHiveGlowSystem, createWalletConnectWallet, splitComingSoonWallets, WalletPickModal} from "@bze/bze-ui-kit";
 
@@ -33,7 +32,7 @@ const walletConnect = createWalletConnectWallet({
 });
 
 // BeePocket stays "Coming soon" (listed, not connectable) unless NEXT_PUBLIC_BEEPOCKET_ENABLED=true.
-const {wallets, comingSoon} = splitComingSoonWallets([beePocketWallet, keplrWallet, leapWallet, walletConnect])
+const {wallets, comingSoon} = splitComingSoonWallets([beePocketWallet, keplrWallet, walletConnect])
 
 const system = createHiveGlowSystem('communities')
 

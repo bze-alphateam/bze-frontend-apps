@@ -254,7 +254,7 @@ export function VoteFlow({proposal, params, power, currentVote, initialChoice, r
                 <chakra.span fontSize="13px" lineHeight="1.5" color="fg.muted" maxW="320px">
                     {isPhone
                         ? `Confirm the ${chosen.label} vote in your wallet app. Nothing is sent until you approve.`
-                        : `Confirm the ${chosen.label} vote in Keplr, Leap or your WalletConnect app. Nothing is sent until you approve.`}
+                        : `Confirm the ${chosen.label} vote in your wallet. Nothing is sent until you approve.`}
                 </chakra.span>
                 <chakra.span fontSize="12px" color="hg.text.faint">{progressTrack || 'Waiting for signature…'}</chakra.span>
             </Flex>
