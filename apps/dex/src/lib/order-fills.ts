@@ -22,8 +22,9 @@ export const buildFillEntries = (orders: FillSource[]): FillSource[] => {
     return Array.from(byPrice, ([price, amount]) => ({price, amount: amount.toFixed(0)}));
 }
 
-export const maxFillsReachedMessage = (maxFills: number): string =>
-    `Part of your order was returned to you: one order can fill at most ${maxFills} resting orders. Place another order for the rest.`;
+/** `returned` names what came back, e.g. "1 BZE" when the text also lists other amounts. */
+export const maxFillsReachedMessage = (maxFills: number, returned = 'Part of your order'): string =>
+    `${returned} was returned to you: one order can fill at most ${maxFills} resting orders. Place another order for the rest.`;
 
 export const MERGE_HINT = "You already have an order at this price. This adds to it, and the combined order moves to the back of the queue at this price.";
 
