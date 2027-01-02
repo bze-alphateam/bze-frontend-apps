@@ -28,6 +28,7 @@ src/
     useProposal.ts             # One proposal + params + bonded tokens; live tally polled only while voting
     useVoter.ts                # Connected wallet: voting power (bonded validators only), its vote + its validators' votes per open proposal
     useIsPhone.ts              # Below `md`, for markup that differs by width (dialog vs bottom sheet)
+    useHallOfFame.ts           # BZE Scan's Hall of Fame, re-read every 5 min; null until it answers and on any failure (section + badges hidden)
     useOpenProposalsSummary.ts # Open proposals + the wallet's own votes and power for the nav badge / dashboard banner; module-wide store, one load per 60 s shared by all consumers, invalidated by the vote flow
   components/guardian/ + lib/guardian/ + query/guardian.ts
                     # Unlisted /guardian page (noindex, no nav link): one form per x/guardian emergency message, pure builders
@@ -36,10 +37,12 @@ src/
                     # effect (circuit reset first, unblock, reopen, resume, tradebin unhalt, ratelimit update), signed by the gov module
                     # account; any wallet may submit it, deposit rules from the gov params, proposal id from the submit_proposal event
   lib/
-    scan-proxy.ts   # Server side of /api/scan: forwards Scan's proposal list + pages, keeps decided ones forever
+    scan-proxy.ts   # Server side of /api/scan: forwards Scan's proposal list + pages (keeps decided ones forever) and validators/hall-of-fame (never kept)
+    hall-of-fame.ts # Scan's Hall of Fame read tolerantly + the rule worded from its `rules` object (wording mirrors Scan's UI, kept in step by hand)
     governance/     # Pure gov helpers: scan (Scan's proposal API mapped onto the chain's shapes), tally + checks, kind/title, dates, describe/ (Scan's message describers), details (deposit, final checks, timeline), voter (power, votes, vote choices), summary (badge count, banner copy), safeUrl
   query/
     proposals.ts    # Proposal list + pages: BZE Scan first, the chain as fallback; decided proposals kept for the session
+    hall-of-fame.ts # Hall of Fame loader (injected fetcher, 10 s timeout)
 ```
 
 ### Look (Hive Glow)
@@ -52,3 +55,5 @@ src/
 Proposals (the open and finished lists, a proposal page) come from BZE Scan's API through the app's own `/api/scan` route (Scan sends no CORS headers for this app): the chain's `proposal_status` filter scans a node's whole proposal archive and took 15 s on mainnet. A decided proposal never changes, so the route keeps it in memory for good and marks it immutable; anything open is always read fresh. When Scan is down, the open proposals and a proposal page fall back to the chain's REST, so voting never depends on Scan; the finished list shows a retry. Everything else (params, tallies, votes, delegations) reads x/gov v1 through ui-kit's `query/gov.ts`, which returns the chain's REST JSON as is (`types/gov.ts`: string ids, RFC 3339 times, enum names). Deposit-period proposals are never shown. BZE Scan links use ui-kit's `getExplorerProposal*URL` (`NEXT_PUBLIC_EXPLORER_URL`). A proposal's summary is untrusted: it only goes through `components/governance/markdown.tsx` (no raw HTML, `safeUrl`, images as links). `lib/governance/describe/` and `markdown.tsx` are ports of BZE Scan's `ui/src/render/proposals` and markdown component; keep them in step. Test fixtures are real mainnet proposals (`lib/governance/fixtures/`).
 
 Voting: `useVoter` layers the wallet's data on top of the wallet-free `useGovernance` / `useProposal`; a validator votes from its own account (`valoperToAccountAddress` in ui-kit). `vote-flow.tsx` sends one gov v1 `MsgVote` through `useSDKTx` (amino by default) and, on success, the page re-reads the vote and the tally, and `invalidateOpenProposalsSummary()` refreshes the nav badge and the dashboard banner (`governance-callout.tsx`, rendered in `StakingOverview`'s `callout` slot).
+
+Hall of Fame (dashboard, above All Validators; `components/staking/hall-of-fame.tsx`): the members BZE Scan's `validators/hall-of-fame` returns, in its order, matched to the chain's validators (unmatched ones skipped), with a crown badge on them in the full list. The app never decides who qualifies; a clause of the explanation is only shown when `rules` carries its value, so explorers on older or newer versions never make it claim a condition they don't state.
