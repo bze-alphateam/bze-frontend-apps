@@ -18,6 +18,10 @@ vi.mock("next/navigation", () => ({
     usePathname: () => "/",
     useSearchParams: () => searchParamsMock.current,
 }));
+// No Hall of Fame here: the hook is stubbed so no fetch happens.
+vi.mock("@/hooks/useHallOfFame", () => ({
+    useHallOfFame: () => null,
+}));
 vi.mock("@/hooks/useNativeStakingData", () => ({
     useNativeStakingData: () => useStakingDataMock(),
 }));

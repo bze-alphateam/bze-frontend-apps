@@ -1,10 +1,11 @@
 import {isFinalScanStatus} from "./governance/scan";
 
-// Server side: the staking app's `/api/scan/*` route forwards the proposal list
-// and proposal pages to BZE Scan's API (which sends no CORS headers for this
-// app). A decided proposal never changes, so its page, and a list page past
-// the first holding only decided ones, is kept in memory for good and marked
-// immutable for browsers. Anything still open is always read fresh.
+// Server side: the staking app's `/api/scan/*` route forwards the proposal list,
+// proposal pages and the validators' Hall of Fame to BZE Scan's API (which
+// sends no CORS headers for this app). A decided proposal never changes, so its
+// page, and a list page past the first holding only decided ones, is kept in
+// memory for good and marked immutable for browsers. Anything still open, and
+// the Hall of Fame, is always read fresh.
 
 export type Fetcher = (url: string, init: {signal: AbortSignal}) => Promise<Response>;
 
@@ -18,6 +19,8 @@ export interface ScanProxyOptions {
 }
 
 const LIST_PARAMS = ["status", "cursor", "limit"];
+/** The Hall of Fame: one page, no query parameters, never kept. */
+const HALL_OF_FAME = "validators/hall-of-fame";
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
 const json = (body: string, status: number, cacheControl: string) =>
@@ -43,7 +46,8 @@ export function createScanProxyHandler(options: ScanProxyOptions) {
     const GET = async (req: Request, context: {params: Promise<{path: string[]}>}): Promise<Response> => {
         const path = (await context.params).path.join("/");
         const isList = path === "proposals";
-        if (!isList && !/^proposals\/\d+$/.test(path)) return json('{"error":"not found"}', 404, "no-store");
+        const isHallOfFame = path === HALL_OF_FAME;
+        if (!isList && !isHallOfFame && !/^proposals\/\d+$/.test(path)) return json('{"error":"not found"}', 404, "no-store");
 
         const incoming = new URL(req.url).searchParams;
         const query = new URLSearchParams();
@@ -68,6 +72,7 @@ export function createScanProxyHandler(options: ScanProxyOptions) {
             return json('{"error":"BZE Scan unavailable"}', 502, "no-store");
         }
         if (!response.ok) return json(text, response.status === 404 ? 404 : 502, "no-store");
+        if (isHallOfFame) return json(text, 200, "no-store");
 
         let body: unknown;
         try {
