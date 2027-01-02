@@ -245,7 +245,8 @@ describe("the unit of an amount", () => {
         "fee", "fee_dest", "font", "from_address", "gas_surcharge", "grantee", "granter", "guardian", "limit", "lock", "market_id", "maxPrizeDenomsPerDr",
         "max_percent_recv", "max_percent_send", "members", "memo", "metadata", "min_quorum", "msg_type_url", "msg_type_urls", "name", "newAdmin", "nominee",
         "order_id", "order_type", "picture", "pool_id", "primary", "prize_denom", "proposal_id", "proposer", "publisher", "quote", "ratio", "reason", "receiver",
-        "remove", "revision_height", "revision_number", "reward_id", "routes", "schedule_id", "secondary", "sender", "signer", "slots", "sr_ids", "staking_denom",
+        "remove", "revision_height", "revision_number", "reward_id", "routes", "schedule_id", "secondary", "sender", "signer", "slots", "source_channel", "source_port",
+        "sr_ids", "staking_denom",
         "subdenom", "summary", "symbol", "text", "threshold", "tickets", "timeout_timestamp", "title", "to_address", "transfer_fee", "uri", "uri_hash", "url",
         "validator_address", "validator_dst_address", "validator_src_address", "voter", "weight", "withdraw_address",
     ]);
