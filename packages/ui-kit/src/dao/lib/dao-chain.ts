@@ -8,6 +8,8 @@ import {getDenomReward, getDenomRewardParticipations} from '../../query/denom_re
 import {getRestClient} from '../../query/client';
 import {getDenomConfigInfo} from '../../query/denom_config';
 import {getFactoryDenomAdmin, getFactoryDenomAuthority} from '../../query/factory';
+import {getAllGranterGrants} from '../../query/authz';
+import type {TokenControlChain} from './token-control';
 import {getStakingRewardDenom} from '../../query/staking_reward_denom';
 import {getAllSupplyMetadata} from '../../query/supply';
 import {getDaoStakeSources, getTxEvents, getTxLanding} from '../../query/dao_sources';
@@ -262,3 +264,15 @@ export const liveNominationChain: NominationChain = {
 
 /** The nominee fields' DAO name search (Scan) and address lookup (chain). */
 export const liveDaoSearch: DaoSearchClient = createDaoSearch(liveDaoScan, {getDaoByAddress});
+
+/** The fresh chain reads of the token-control check (BFE-106): no read here answers from a cache. */
+export const liveTokenControlChain: TokenControlChain = {
+    async authority(denom) {
+        const authority = await getFactoryDenomAuthority(denom);
+        return authority ? {admin: authority.admin, mintable: authority.mintable} : undefined;
+    },
+    daoByAddress: getDaoByAddress,
+    controller: getDaoController,
+    granterGrants: getAllGranterGrants,
+    stakingDenom: getStakingRewardDenom,
+};

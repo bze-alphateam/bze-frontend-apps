@@ -17,6 +17,8 @@ import {validatorRowId} from '@/lib/stake-link';
 import {useState, type ReactNode} from 'react';
 import {ValidatorAvatar} from './validator-avatar';
 import {CopyStakeLinkButton} from './copy-stake-link-button';
+import {HallOfFameBadge} from './hall-of-fame';
+import type {HallOfFame} from '@/lib/hall-of-fame';
 import {cardsGrid, InfoRow, SectionHeader, softButton} from '@/components/ui/staking/parts';
 import type {ValidatorSDKType} from '@bze/bzejs/cosmos/staking/v1beta1/staking';
 
@@ -29,14 +31,17 @@ interface ValidatorsListProps {
     highlightedOperator?: string | null;
     /** Buttons next to the search (Refresh, when My Validators is not shown). */
     actions?: ReactNode;
+    /** BZE Scan's Hall of Fame: its members get a crown. Null or absent: nobody is marked. */
+    fame?: HallOfFame | null;
 }
 
-export function ValidatorsList({validators, onStake, logos, highlightedOperator, actions}: ValidatorsListProps) {
+export function ValidatorsList({validators, onStake, logos, highlightedOperator, actions, fame}: ValidatorsListProps) {
     const {nativeAsset} = useAssets();
     const decimals = nativeAsset?.decimals ?? 6;
     const [search, setSearch] = useState('');
 
     const filtered = filterValidators(validators, search);
+    const members = new Map((fame?.items ?? []).map((m) => [m.operator_address, m]));
 
     return (
         <Flex as="section" id={VALIDATORS_ANCHOR} direction="column" gap="16px" scrollMarginTop="96px">
@@ -65,6 +70,7 @@ export function ValidatorsList({validators, onStake, logos, highlightedOperator,
                     const votingPower = uAmountToBigNumberAmount(new BigNumber(validator.tokens), decimals);
                     const commission = formatCommissionRate(validator.commission?.commission_rates?.rate);
                     const isHighlighted = validator.operator_address === highlightedOperator;
+                    const member = members.get(validator.operator_address);
 
                     return (
                         <HgCard
@@ -94,6 +100,7 @@ export function ValidatorsList({validators, onStake, logos, highlightedOperator,
                                             <chakra.strong fontSize="15px" whiteSpace="nowrap" overflow="hidden" textOverflow="ellipsis">
                                                 {validator.description?.moniker || truncateAddress(validator.operator_address)}
                                             </chakra.strong>
+                                            {member && fame && <HallOfFameBadge member={member} rules={fame.rules} />}
                                             {validator.jailed && <StatusPill tone="danger">Jailed</StatusPill>}
                                         </Flex>
                                     </Flex>

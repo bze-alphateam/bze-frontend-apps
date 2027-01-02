@@ -8,7 +8,6 @@ const m = vi.hoisted(() => ({
 
 vi.mock("@/hooks/useDaoAdmin", () => ({
     useDaoAdmin: (address?: string) => m.useDaoAdmin(address),
-    useDaoController: () => undefined,
 }));
 vi.mock("@bze/bze-ui-kit", async (importActual) => {
     const actual = await importActual<typeof import("@bze/bze-ui-kit")>();

@@ -12,11 +12,15 @@ const POOL = "bze1communitypooladdress0000000000000000";
 const useDenomConfig = vi.fn();
 const getAddressDenomBalance = vi.fn();
 const getFactoryDenomAuthority = vi.fn();
+// the token-control check (BFE-106); by default still running
+const checkRunning = () => ({control: undefined as unknown, loading: true, retry: () => {}});
+const useTokenControl = vi.fn(checkRunning);
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
     useDenomConfig: (denom: string) => useDenomConfig(denom),
     getAddressDenomBalance: (address: string, denom: string) => getAddressDenomBalance(address, denom),
     getFactoryDenomAuthority: (denom: string) => getFactoryDenomAuthority(denom),
+    useTokenControl: (denom?: string) => useTokenControl(denom),
 }));
 
 import {TokenDetails} from "./token-details";
@@ -42,6 +46,7 @@ describe("TokenDetails fee settings", () => {
         useDenomConfig.mockReset();
         getAddressDenomBalance.mockReset();
         getFactoryDenomAuthority.mockReset().mockResolvedValue({admin: "bze1admin", mintable: true});
+        useTokenControl.mockReset().mockImplementation(checkRunning);
     });
 
     it("shows all three settings with the community pool and its balance", async () => {
@@ -120,5 +125,46 @@ describe("TokenDetails fee settings", () => {
         useDenomConfig.mockReturnValue(undefined);
         renderDetails();
         expect(screen.queryByTestId("fee-settings")).toBeNull();
+    });
+});
+
+describe("TokenDetails supply control tooltip (BFE-106)", () => {
+    const HONEY = {id: "7", name: "Honey Guild"};
+
+    beforeEach(() => {
+        useDenomConfig.mockReset().mockReturnValue(config("", "0", "0"));
+        getAddressDenomBalance.mockReset();
+        getFactoryDenomAuthority.mockReset().mockResolvedValue({admin: "bze1daoaccount0000000000000000000000000000", mintable: true});
+        useTokenControl.mockReset().mockImplementation(checkRunning);
+    });
+
+    it.each<[string, unknown, string]>([
+        ["a wallet admin", {kind: "wallet", admin: "bze1admin", mintable: true}, "One address can mint HONEY and change it."],
+        ["a DAO one address can act for", {
+            kind: "one-address", admin: "bze1daoaccount", mintable: true, dao: HONEY,
+            reason: {kind: "pending-account", dao: HONEY, account: "bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l"},
+        }, "A handover of DAO Honey Guild to the account bze1z3…qwg3l is pending."],
+        ["a stake DAO", {kind: "vote", admin: "bze1daoaccount", mintable: true, dao: HONEY, chain: [HONEY]}, "No single address can change this token without a DAO vote."],
+        ["a member-list DAO", {kind: "member-list", admin: "bze1daoaccount", mintable: false, dao: HONEY, chain: [HONEY], lists: [{dao: HONEY, members: 4, needed: 3}]},
+            "Changes need a vote of a fixed list of 4 members."],
+        ["a failed check", {kind: "unknown", admin: "bze1daoaccount", mintable: true, dao: HONEY}, "Could not check who controls DAO Honey Guild."],
+    ])("%s: the admin has the check's one line as its tooltip", async (_name, control, line) => {
+        useTokenControl.mockImplementation(() => ({control, loading: false, retry: () => {}}));
+        renderDetails();
+
+        const admin = await screen.findByTestId("supply-control");
+        expect(useTokenControl).toHaveBeenCalledWith(TOKEN);
+        expect(admin).toHaveAttribute("data-control", (control as {kind: string}).kind);
+        // the admin itself still reads as before; the line comes with it
+        expect(admin).toHaveTextContent(/^Admin /);
+        expect(screen.getByTestId("supply-control-line")).toHaveTextContent(line);
+    });
+
+    it("no tooltip while the check runs", async () => {
+        renderDetails();
+
+        const admin = await screen.findByTestId("supply-control");
+        expect(admin).not.toHaveAttribute("data-control");
+        expect(screen.queryByTestId("supply-control-line")).not.toBeInTheDocument();
     });
 });

@@ -104,6 +104,7 @@ function TokenPageBody({ asset }: { asset: Asset }) {
                         asset={asset}
                         admin={admin}
                         daoAdmin={daoAdmin}
+                        mintable={mintable}
                         adminState={state}
                         supplyDisplay={supplyDisplay}
                         supply={supply}
